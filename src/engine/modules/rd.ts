@@ -1,0 +1,1068 @@
+import { interpolateAnchors } from '../interpolator';
+import type {
+  BodyStyleDefinition,
+  CommodityId,
+  EraDefinition,
+  StaticGameDataset,
+} from '../types/dataSchemas';
+import type {
+  ChassisSpec,
+  CompanyState,
+  ComponentDesign,
+  EngineSpec,
+  TransmissionSpec,
+  VehicleAttributes,
+  VehicleModel,
+} from '../types/gameState';
+import type {
+  StartComponentRdPayload,
+  StartFaceliftPayload,
+  StartModelDesignPayload,
+} from '../types/commands';
+import type { ComponentPreviewResult, VehiclePreviewResult } from '../../worker/protocol';
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+export function computeRacHorsepower(cylinders: number, boreMm: number): number {
+  return 0.4 * Math.pow(boreMm / 25.4, 2) * cylinders;
+}
+
+function defaultEngineSpec(): EngineSpec {
+  return {
+    cylinders: 2,
+    layout: 'inline',
+    boreMm: 82,
+    strokeMm: 95,
+    displacementCc: 1003,
+    valvetrain: 'sv',
+    cooling: 'water',
+    ignition: 'magneto',
+    hasElectricStarter: false,
+    powerFocus: 45,
+    durabilityFocus: 55,
+    costFocus: 45,
+  };
+}
+
+function defaultTransmissionSpec(): TransmissionSpec {
+  return {
+    gears: 3,
+    shiftType: 'sliding_mesh',
+    ratioFocus: 50,
+  };
+}
+
+function defaultChassisSpec(): ChassisSpec {
+  return {
+    frameType: 'steel_ladder',
+    wheelbaseMm: 2450,
+    suspensionType: 'leaf_solid',
+    brakeType: 'rear_mechanical',
+    ruggednessFocus: 50,
+  };
+}
+
+function hasTechPattern(unlockedTechIds: string[], patterns: string[]): boolean {
+  return unlockedTechIds.some((id) => patterns.some((p) => id.includes(p)));
+}
+
+export function previewComponentDesign(
+  draft: StartComponentRdPayload,
+  era: EraDefinition,
+  unlockedTechIds: string[],
+): ComponentPreviewResult {
+  const techMaturity = Math.min(18, unlockedTechIds.length * 1.4);
+  const eraProgressYears = Math.max(0, era.startYear - 1900);
+  const eraBonus = eraProgressYears * 0.14;
+
+  if (draft.type === 'engine') {
+    const rawSpec = draft.engineSpec ?? defaultEngineSpec();
+    const boreMm = clamp(rawSpec.boreMm, 45, 150);
+    const strokeMm = clamp(rawSpec.strokeMm, 50, 160);
+    const cylinders = rawSpec.cylinders;
+    const displacementCc = Math.round(
+      (Math.PI / 4) * Math.pow(boreMm / 10, 2) * (strokeMm / 10) * cylinders,
+    );
+    const dispLiters = displacementCc / 1000;
+    const powerFocus = clamp(rawSpec.powerFocus, 0, 100);
+    const durabilityFocus = clamp(rawSpec.durabilityFocus, 0, 100);
+    const costFocus = clamp(rawSpec.costFocus, 0, 100);
+
+    const hasOhv = hasTechPattern(unlockedTechIds, ['ohv']);
+    const hasOhc = hasTechPattern(unlockedTechIds, ['ohc', 'supercharger']);
+    const hasWater = hasTechPattern(unlockedTechIds, ['water_cool']);
+    const hasMagneto = hasTechPattern(unlockedTechIds, ['magneto']);
+    const hasStarter = hasTechPattern(unlockedTechIds, ['starter']);
+    const hasSupercharger = hasTechPattern(unlockedTechIds, ['supercharger']);
+
+    const valvetrainPerfMult =
+      rawSpec.valvetrain === 'ohc'
+        ? hasOhc
+          ? 1.4
+          : 1.22
+        : rawSpec.valvetrain === 'ohv'
+          ? hasOhv
+            ? 1.24
+            : 1.14
+          : 1.0;
+    const valvetrainCost =
+      rawSpec.valvetrain === 'ohc'
+        ? hasOhc
+          ? 46
+          : 68
+        : rawSpec.valvetrain === 'ohv'
+          ? hasOhv
+            ? 22
+            : 34
+          : 0;
+    const valvetrainRel =
+      rawSpec.valvetrain === 'ohc'
+        ? hasOhc
+          ? 2
+          : -8
+        : rawSpec.valvetrain === 'ohv'
+          ? hasOhv
+            ? 3
+            : -4
+          : 2;
+
+    const layoutCostMult =
+      rawSpec.layout === 'v' ? 1.15 : rawSpec.layout === 'boxer' ? 1.1 : 1.0;
+    const layoutWeightMult =
+      rawSpec.layout === 'v' ? 0.9 : rawSpec.layout === 'boxer' ? 0.94 : 1.0;
+    const layoutComfort =
+      rawSpec.layout === 'boxer' ? 3 : rawSpec.layout === 'v' ? 2 : 0;
+    const layoutPerf =
+      rawSpec.layout === 'v' ? 3 : rawSpec.layout === 'boxer' ? 2 : 0;
+
+    const coolingCost =
+      rawSpec.cooling === 'water' ? (hasWater ? 14 : 22) : -12;
+    const coolingWeight = rawSpec.cooling === 'water' ? 18 : -14;
+    const coolingRel =
+      rawSpec.cooling === 'water'
+        ? hasWater
+          ? 6
+          : 2
+        : dispLiters > 2.2
+          ? -6
+          : 0;
+
+    const ignitionCost = rawSpec.ignition === 'battery_coil' ? 12 : 0;
+    const ignitionRel =
+      rawSpec.ignition === 'battery_coil' ? 3 : hasMagneto ? 4 : 1;
+    const ignitionPerf = rawSpec.ignition === 'battery_coil' ? 3 : 1;
+    const ignitionComfort = rawSpec.ignition === 'battery_coil' ? 2 : 0;
+
+    const starterCost = rawSpec.hasElectricStarter ? (hasStarter ? 22 : 34) : 0;
+    const starterWeight = rawSpec.hasElectricStarter ? 14 : 0;
+    const starterComfort = rawSpec.hasElectricStarter ? 7 : 0;
+    const starterSafety = rawSpec.hasElectricStarter ? 5 : 0;
+    const starterRel = rawSpec.hasElectricStarter ? (hasStarter ? 3 : -2) : 0;
+
+    const performance =
+      (5.5 + cylinders * 1.45 + Math.sqrt(dispLiters) * 4.2) *
+        valvetrainPerfMult *
+        (0.75 + 0.48 * (powerFocus / 100)) +
+      (hasSupercharger ? 5 : 0) +
+      layoutPerf +
+      ignitionPerf +
+      techMaturity * 0.28 +
+      eraBonus * 0.35 -
+      costFocus * 0.03;
+
+    const efficiency =
+      26 -
+      dispLiters * 3.1 -
+      (powerFocus / 100) * 8.5 +
+      (rawSpec.valvetrain === 'ohv' ? 3 : rawSpec.valvetrain === 'ohc' ? 2 : 0) +
+      costFocus * 0.03 +
+      techMaturity * 0.25;
+
+    const reliability =
+      11 +
+      (durabilityFocus / 100) * 14 -
+      Math.max(0, powerFocus - 50) * 0.14 -
+      (costFocus / 100) * 6.5 +
+      valvetrainRel +
+      coolingRel +
+      ignitionRel +
+      starterRel +
+      techMaturity * 0.4;
+
+    const comfort =
+      1 +
+      cylinders * 1.4 +
+      durabilityFocus * 0.03 +
+      layoutComfort +
+      ignitionComfort +
+      starterComfort -
+      Math.max(0, powerFocus - 70) * 0.08;
+
+    const safety = 1 + starterSafety + durabilityFocus * 0.03;
+
+    const weightKg = Math.round(
+      (55 +
+        cylinders * 16 +
+        dispLiters * 14 +
+        durabilityFocus * 0.28 -
+        costFocus * 0.12 +
+        coolingWeight +
+        starterWeight) *
+        layoutWeightMult,
+    );
+
+    const rawUnitCost =
+      (48 +
+        cylinders * 17 +
+        dispLiters * 13 +
+        valvetrainCost +
+        coolingCost +
+        ignitionCost +
+        starterCost +
+        powerFocus * 0.35 +
+        durabilityFocus * 0.32) *
+      layoutCostMult *
+      (1 - 0.26 * (costFocus / 100));
+
+    const racHorsepower = Number(computeRacHorsepower(cylinders, boreMm).toFixed(2));
+    const complianceTags: string[] = [];
+    if (rawSpec.cooling === 'water') {
+      complianceTags.push('water_cooling');
+    }
+    if (rawSpec.valvetrain === 'ohv') {
+      complianceTags.push('ohv_engine');
+    } else if (rawSpec.valvetrain === 'ohc') {
+      complianceTags.push('ohc_engine');
+    }
+    if (rawSpec.hasElectricStarter) {
+      complianceTags.push('electric_starter');
+    }
+    if (rawSpec.ignition === 'battery_coil' || hasMagneto) {
+      complianceTags.push('electric_ignition');
+    }
+
+    const rdRequiredPoints = Math.round(
+      100 +
+        cylinders * 14 +
+        (rawSpec.valvetrain === 'ohc' ? 55 : rawSpec.valvetrain === 'ohv' ? 28 : 0) +
+        (rawSpec.hasElectricStarter ? 20 : 0) +
+        powerFocus * 0.25 +
+        durabilityFocus * 0.2,
+    );
+
+    return {
+      unitCostUsd: Math.max(40, Math.round(rawUnitCost)),
+      weightKg: Math.max(40, weightKg),
+      racHorsepower,
+      rdRequiredPoints,
+      complianceTags,
+      stats: {
+        performance: Math.max(1, Number(performance.toFixed(1))),
+        efficiency: Math.max(1, Number(efficiency.toFixed(1))),
+        reliability: Math.max(1, Number(reliability.toFixed(1))),
+        comfort: Math.max(0, Number(comfort.toFixed(1))),
+        safety: Math.max(0, Number(safety.toFixed(1))),
+      },
+    };
+  }
+
+  if (draft.type === 'transmission') {
+    const spec = draft.transmissionSpec ?? defaultTransmissionSpec();
+    const gears = spec.gears;
+    const ratioFocus = clamp(spec.ratioFocus, 0, 100);
+    const hasSynchromesh = hasTechPattern(unlockedTechIds, ['synchromesh']);
+
+    const performance =
+      3 +
+      gears * 1.8 +
+      (spec.shiftType === 'synchromesh' ? 3 : 0) +
+      (ratioFocus / 100) * 3.5 +
+      techMaturity * 0.28 +
+      eraBonus * 0.15;
+
+    const efficiency =
+      4 +
+      gears * 2.0 +
+      (spec.shiftType === 'synchromesh' ? 2 : spec.shiftType === 'planetary' ? 1 : 0) +
+      (ratioFocus / 100) * 3.0 -
+      Math.max(0, 30 - ratioFocus) * 0.05 +
+      techMaturity * 0.25;
+
+    const reliability =
+      5 +
+      (spec.shiftType === 'planetary'
+        ? 5
+        : spec.shiftType === 'synchromesh'
+          ? hasSynchromesh
+            ? 5
+            : -2
+          : 2) -
+      Math.max(0, ratioFocus - 75) * 0.1 +
+      techMaturity * 0.28;
+
+    const comfort =
+      1 +
+      gears * 1.2 +
+      (spec.shiftType === 'synchromesh' ? 6 : spec.shiftType === 'planetary' ? 4 : -1) +
+      techMaturity * 0.22;
+
+    const unitCostUsd =
+      34 +
+      gears * 14 +
+      (spec.shiftType === 'synchromesh'
+        ? hasSynchromesh
+          ? 26
+          : 42
+        : spec.shiftType === 'planetary'
+          ? 14
+          : 0);
+
+    const weightKg = 32 + gears * 6 + (spec.shiftType === 'planetary' ? 8 : 0);
+    const rdRequiredPoints =
+      90 +
+      gears * 16 +
+      (spec.shiftType === 'synchromesh' ? 45 : spec.shiftType === 'planetary' ? 18 : 0);
+
+    const complianceTags: string[] = [];
+    if (gears >= 3) {
+      complianceTags.push('three_speed_gearbox');
+    }
+    if (spec.shiftType === 'synchromesh') {
+      complianceTags.push('synchromesh');
+    }
+
+    return {
+      unitCostUsd,
+      weightKg,
+      racHorsepower: 0,
+      rdRequiredPoints,
+      complianceTags,
+      stats: {
+        performance: Math.max(1, Number(performance.toFixed(1))),
+        efficiency: Math.max(1, Number(efficiency.toFixed(1))),
+        reliability: Math.max(1, Number(reliability.toFixed(1))),
+        comfort: Math.max(0, Number(comfort.toFixed(1))),
+      },
+    };
+  }
+
+  // Chassis
+  const spec = draft.chassisSpec ?? defaultChassisSpec();
+  const wheelbaseMm = clamp(spec.wheelbaseMm, 1700, 4000);
+  const ruggedness = clamp(spec.ruggednessFocus, 0, 100);
+  const wbFactor = (wheelbaseMm - 2000) / 1000;
+
+  const hasFourWheel = hasTechPattern(unlockedTechIds, ['four_wheel']);
+  const hasHydraulic = hasTechPattern(unlockedTechIds, ['hydraulic']);
+  const hasIndependent = hasTechPattern(unlockedTechIds, ['independent']);
+  const hasUnibody = hasTechPattern(unlockedTechIds, ['unibody']);
+
+  const frameMap = {
+    wood_ladder: { cost: 52, weight: 165, safety: 5, rel: 6, comf: 3, perf: 1, eff: 2 },
+    steel_ladder: { cost: 78, weight: 205, safety: 11, rel: 11, comf: 4, perf: 2, eff: 0 },
+    backbone: { cost: 108, weight: 185, safety: 15, rel: 12, comf: 6, perf: 4, eff: 2 },
+    unibody: {
+      cost: hasUnibody ? 132 : 168,
+      weight: 155,
+      safety: 24,
+      rel: hasUnibody ? 15 : 8,
+      comf: 10,
+      perf: 5,
+      eff: 6,
+    },
+  }[spec.frameType];
+
+  const suspCost =
+    spec.suspensionType === 'coil_independent' ? (hasIndependent ? 36 : 56) : 0;
+  const suspComf = spec.suspensionType === 'coil_independent' ? 14 : 4;
+  const suspSafety = spec.suspensionType === 'coil_independent' ? 5 : 0;
+  const suspPerf = spec.suspensionType === 'coil_independent' ? 4 : 0;
+  const suspRel =
+    spec.suspensionType === 'coil_independent' ? (hasIndependent ? 2 : -4) : 2;
+
+  const brakeCost =
+    spec.brakeType === 'four_wheel_hydraulic'
+      ? hasHydraulic
+        ? 40
+        : 62
+      : spec.brakeType === 'four_wheel_mechanical'
+        ? hasFourWheel
+          ? 22
+          : 34
+        : 0;
+  const brakeSafety =
+    spec.brakeType === 'four_wheel_hydraulic'
+      ? 22
+      : spec.brakeType === 'four_wheel_mechanical'
+        ? 14
+        : 3;
+  const brakePerf =
+    spec.brakeType === 'four_wheel_hydraulic'
+      ? 4
+      : spec.brakeType === 'four_wheel_mechanical'
+        ? 2
+        : 0;
+  const brakeRel =
+    spec.brakeType === 'four_wheel_hydraulic' ? (hasHydraulic ? 3 : -4) : 1;
+
+  const safety =
+    frameMap.safety +
+    suspSafety +
+    brakeSafety +
+    wbFactor * 3 +
+    ruggedness * 0.05 +
+    techMaturity * 0.35;
+  const reliability =
+    frameMap.rel +
+    suspRel +
+    brakeRel +
+    ruggedness * 0.1 +
+    techMaturity * 0.3;
+  const comfort =
+    frameMap.comf +
+    suspComf +
+    wbFactor * 6 +
+    techMaturity * 0.25;
+  const performance =
+    frameMap.perf +
+    suspPerf +
+    brakePerf -
+    wbFactor * 1.2 +
+    eraBonus * 0.15;
+  const efficiency =
+    frameMap.eff +
+    3 -
+    wbFactor * 2.5 -
+    ruggedness * 0.04;
+
+  const unitCostUsd = Math.round(
+    frameMap.cost + suspCost + brakeCost + wbFactor * 28 + ruggedness * 0.28,
+  );
+  const weightKg = Math.round(
+    frameMap.weight + wbFactor * 55 + ruggedness * 0.65,
+  );
+
+  const complianceTags: string[] = [];
+  if (spec.frameType === 'steel_ladder' || spec.frameType === 'backbone') {
+    complianceTags.push('steel_ladder_frame');
+  }
+  if (
+    spec.brakeType === 'four_wheel_mechanical' ||
+    spec.brakeType === 'four_wheel_hydraulic'
+  ) {
+    complianceTags.push('four_wheel_brakes');
+  }
+  if (spec.brakeType === 'four_wheel_hydraulic') {
+    complianceTags.push('hydraulic_brakes');
+  }
+  if (spec.frameType === 'unibody') {
+    complianceTags.push('unibody');
+  }
+  if (spec.suspensionType === 'coil_independent') {
+    complianceTags.push('independent_suspension');
+  }
+
+  const rdRequiredPoints = Math.round(
+    95 +
+      (spec.frameType === 'unibody' ? 75 : spec.frameType === 'backbone' ? 35 : 10) +
+      (spec.suspensionType === 'coil_independent' ? 38 : 0) +
+      (spec.brakeType === 'four_wheel_hydraulic'
+        ? 45
+        : spec.brakeType === 'four_wheel_mechanical'
+          ? 20
+          : 0),
+  );
+
+  return {
+    unitCostUsd: Math.max(45, unitCostUsd),
+    weightKg: Math.max(110, weightKg),
+    racHorsepower: 0,
+    rdRequiredPoints,
+    complianceTags,
+    stats: {
+      safety: Math.max(1, Number(safety.toFixed(1))),
+      reliability: Math.max(1, Number(reliability.toFixed(1))),
+      comfort: Math.max(1, Number(comfort.toFixed(1))),
+      performance: Math.max(1, Number(performance.toFixed(1))),
+      efficiency: Math.max(1, Number(efficiency.toFixed(1))),
+    },
+  };
+}
+
+export function createComponentFromPayload(
+  id: string,
+  draft: StartComponentRdPayload,
+  era: EraDefinition,
+  unlockedTechIds: string[],
+  quarterIndex: number,
+): ComponentDesign {
+  const preview = previewComponentDesign(draft, era, unlockedTechIds);
+
+  let engineSpec = draft.engineSpec ? { ...draft.engineSpec } : undefined;
+  if (draft.type === 'engine') {
+    const base = engineSpec ?? defaultEngineSpec();
+    base.displacementCc = Math.round(
+      (Math.PI / 4) *
+        Math.pow(clamp(base.boreMm, 45, 150) / 10, 2) *
+        (clamp(base.strokeMm, 50, 160) / 10) *
+        base.cylinders,
+    );
+    engineSpec = base;
+  }
+
+  return {
+    id,
+    name: draft.name.trim() || `${draft.type}-${id}`,
+    type: draft.type,
+    engineSpec,
+    transmissionSpec: draft.type === 'transmission' ? { ...(draft.transmissionSpec ?? defaultTransmissionSpec()) } : undefined,
+    chassisSpec: draft.type === 'chassis' ? { ...(draft.chassisSpec ?? defaultChassisSpec()) } : undefined,
+    isSupplierPart: false,
+    status: 'in_rd',
+    rdProgress: 0,
+    rdRequired: preview.rdRequiredPoints,
+    unitCostUsd: preview.unitCostUsd,
+    weightKg: preview.weightKg,
+    racHorsepower: preview.racHorsepower,
+    complianceTags: [...preview.complianceTags],
+    stats: { ...preview.stats },
+    designedQuarter: quarterIndex,
+  };
+}
+
+function computePlatformSharingDiscountPct(
+  engineId: string,
+  transmissionId: string,
+  chassisId: string,
+  existingModels: VehicleModel[],
+  excludeModelId?: string,
+): number {
+  const others = excludeModelId
+    ? existingModels.filter((m) => m.id !== excludeModelId)
+    : existingModels;
+  if (others.length === 0) {
+    return 0;
+  }
+
+  let discount = 0;
+  if (others.some((m) => m.chassisId === chassisId)) {
+    discount += 25;
+  }
+  if (others.some((m) => m.engineId === engineId)) {
+    discount += 20;
+  }
+  if (others.some((m) => m.transmissionId === transmissionId)) {
+    discount += 15;
+  }
+
+  return clamp(discount, 0, 60);
+}
+
+function computeVehicleInternal(
+  params: {
+    bodyStyleId: string;
+    engineId: string;
+    transmissionId: string;
+    chassisId: string;
+    interiorLevel: VehicleModel['interiorLevel'];
+    bodyMaterial: VehicleModel['bodyMaterial'];
+    qaLevel: number;
+    cutCornersActive: boolean;
+    subsystemTechIds: string[];
+    supplierKitIds: string[];
+    platformSharingDiscountPct: number;
+  },
+  components: ComponentDesign[],
+  era: EraDefinition,
+  dataset: StaticGameDataset,
+  commodityPrices: Record<CommodityId, number>,
+): {
+  attributes: VehicleAttributes;
+  safetyStars: number;
+  unitCostUsd: number;
+  weightKg: number;
+  racHorsepower: number;
+  bodyStyle: BodyStyleDefinition | undefined;
+} {
+  const bodyStyle =
+    dataset.bodyStyles.find((b) => b.id === params.bodyStyleId) ?? dataset.bodyStyles[0];
+  const engine = components.find((c) => c.id === params.engineId);
+  const transmission = components.find((c) => c.id === params.transmissionId);
+  const chassis = components.find((c) => c.id === params.chassisId);
+
+  const interiorMap = {
+    basic: { cost: 25, weight: 25, comfort: 3, style: 4, safety: 0, reliability: 2 },
+    standard: { cost: 65, weight: 55, comfort: 9, style: 9, safety: 1, reliability: 1 },
+    comfort: { cost: 145, weight: 95, comfort: 19, style: 16, safety: 3, reliability: 0 },
+    luxury: { cost: 310, weight: 150, comfort: 34, style: 28, safety: 6, reliability: -2 },
+  }[params.interiorLevel];
+
+  const isAllSteel = params.bodyMaterial === 'all_steel';
+  const materialWeight = isAllSteel ? 20 : 0;
+  const materialBaseCost = isAllSteel ? 45 : 0;
+  const materialSafety = isAllSteel ? 12 : 2;
+  const materialRel = isAllSteel ? 7 : 2;
+  const materialStyle = isAllSteel ? 6 : 3;
+
+  const qaLevel = clamp(params.qaLevel, 0.5, 1.5);
+  const qaCostMult = 1 + (qaLevel - 1.0) * 0.14;
+  const qaRelDelta = (qaLevel - 1.0) * 18;
+  const qaSafetyDelta = (qaLevel - 1.0) * 8;
+
+  const shortcutCostMult = params.cutCornersActive ? 0.86 : 1.0;
+  const shortcutRelDelta = params.cutCornersActive ? -10 : 0;
+  const shortcutSafetyDelta = params.cutCornersActive ? -6 : 0;
+
+  const steelIdx = (commodityPrices.steel ?? 100) / 100;
+  const rubberIdx = (commodityPrices.rubber ?? 100) / 100;
+  const woodIdx = (commodityPrices.wood_textile ?? 100) / 100;
+
+  const bodyMaterialCommodityFactor = isAllSteel
+    ? 0.65 * steelIdx + 0.15 * rubberIdx + 0.2 * woodIdx
+    : 0.4 * steelIdx + 0.15 * rubberIdx + 0.45 * woodIdx;
+  const componentCommodityFactor = 0.72 * steelIdx + 0.14 * rubberIdx + 0.14 * 1.0;
+
+  const totalWeightKg = Math.round(
+    (bodyStyle?.weightKgBase ?? 680) +
+      (engine?.weightKg ?? 120) +
+      (transmission?.weightKg ?? 45) +
+      (chassis?.weightKg ?? 200) +
+      interiorMap.weight +
+      materialWeight,
+  );
+
+  // Sum raw attributes
+  const raw: VehicleAttributes = {
+    performance: 2,
+    comfort: 2,
+    reliability: 2,
+    safety: 2,
+    efficiency: 3,
+    style: 14,
+  };
+
+  for (const comp of [engine, transmission, chassis]) {
+    if (!comp) continue;
+    raw.performance += comp.stats.performance ?? 0;
+    raw.comfort += comp.stats.comfort ?? 0;
+    raw.reliability += comp.stats.reliability ?? 0;
+    raw.safety += comp.stats.safety ?? 0;
+    raw.efficiency += comp.stats.efficiency ?? 0;
+    raw.style += comp.stats.style ?? 0;
+  }
+
+  raw.comfort += interiorMap.comfort + (bodyStyle?.svgGeometry.hasOpenCabin ? 0 : 7);
+  raw.style += interiorMap.style + materialStyle;
+  raw.safety +=
+    interiorMap.safety +
+    materialSafety +
+    qaSafetyDelta +
+    shortcutSafetyDelta +
+    (bodyStyle?.svgGeometry.hasOpenCabin ? 0 : 3);
+  raw.reliability += interiorMap.reliability + materialRel + qaRelDelta + shortcutRelDelta;
+
+  // Body style aerodynamics & era relevance
+  const dragCd = bodyStyle?.dragCdBase ?? 0.72;
+  raw.efficiency += Math.max(-6, (0.78 - dragCd) * 28) - Math.max(0, totalWeightKg - 750) / 155;
+  raw.performance += Math.max(-4, (950 - totalWeightKg) / 140);
+
+  if (bodyStyle && bodyStyle.popularityAnchors.length > 0) {
+    const eraMidYear = Math.round((era.startYear + era.endYear) / 2);
+    const popAtEra = interpolateAnchors(bodyStyle.popularityAnchors, eraMidYear, 2).weight;
+    raw.style += popAtEra * 16 + (isAllSteel ? 3 : 0);
+  }
+
+  // Installed subsystem technologies
+  let techCostDelta = 0;
+  for (const techId of params.subsystemTechIds) {
+    const tech = dataset.technologies.find((t) => t.id === techId);
+    if (!tech) continue;
+    techCostDelta += tech.unitCostDeltaUsd;
+    raw.performance += tech.attributeEffects.performance ?? 0;
+    raw.comfort += tech.attributeEffects.comfort ?? 0;
+    raw.reliability += tech.attributeEffects.reliability ?? 0;
+    raw.safety += tech.attributeEffects.safety ?? 0;
+    raw.efficiency += tech.attributeEffects.efficiency ?? 0;
+    raw.style += tech.attributeEffects.style ?? 0;
+  }
+
+  // Installed supplier kits
+  let kitCostDelta = 0;
+  for (const kitId of params.supplierKitIds) {
+    for (const supplier of dataset.suppliers) {
+      const offering = supplier.catalogOfferings.find((o) => o.offeringId === kitId);
+      if (!offering) continue;
+      kitCostDelta += offering.unitPriceUsd;
+      raw.performance += offering.baseStats.performance ?? 0;
+      raw.comfort += offering.baseStats.comfort ?? 0;
+      raw.reliability += offering.baseStats.reliability ?? 0;
+      raw.safety += offering.baseStats.safety ?? 0;
+      raw.efficiency += offering.baseStats.efficiency ?? 0;
+      raw.style += offering.baseStats.style ?? 0;
+      break;
+    }
+  }
+
+  // Era normalization against attributeNormalizationCaps -> 0..100
+  const attributes: VehicleAttributes = {
+    performance: clamp(
+      Math.round((raw.performance / Math.max(1, era.attributeNormalizationCaps.performance)) * 100),
+      1,
+      100,
+    ),
+    comfort: clamp(
+      Math.round((raw.comfort / Math.max(1, era.attributeNormalizationCaps.comfort)) * 100),
+      1,
+      100,
+    ),
+    reliability: clamp(
+      Math.round((raw.reliability / Math.max(1, era.attributeNormalizationCaps.reliability)) * 100),
+      1,
+      100,
+    ),
+    safety: clamp(
+      Math.round((raw.safety / Math.max(1, era.attributeNormalizationCaps.safety)) * 100),
+      1,
+      100,
+    ),
+    efficiency: clamp(
+      Math.round((raw.efficiency / Math.max(1, era.attributeNormalizationCaps.efficiency)) * 100),
+      1,
+      100,
+    ),
+    style: clamp(
+      Math.round((raw.style / Math.max(1, era.attributeNormalizationCaps.style)) * 100),
+      1,
+      100,
+    ),
+  };
+
+  const safetyStars = clamp(Number((1.0 + (attributes.safety / 100) * 4.0).toFixed(1)), 1.0, 5.0);
+
+  const componentCostSum =
+    ((engine?.unitCostUsd ?? 90) +
+      (transmission?.unitCostUsd ?? 55) +
+      (chassis?.unitCostUsd ?? 80)) *
+    componentCommodityFactor;
+  const bodyAssemblyCost =
+    110 * (bodyStyle?.costMultiplier ?? 1.0) * bodyMaterialCommodityFactor;
+  const sharingProductionDiscount = 1 - params.platformSharingDiscountPct * 0.001;
+
+  const rawUnitCost =
+    (componentCostSum +
+      bodyAssemblyCost +
+      materialBaseCost +
+      interiorMap.cost +
+      techCostDelta +
+      kitCostDelta) *
+    qaCostMult *
+    shortcutCostMult *
+    sharingProductionDiscount;
+
+  return {
+    attributes,
+    safetyStars,
+    unitCostUsd: Math.max(90, Math.round(rawUnitCost)),
+    weightKg: Math.max(300, totalWeightKg),
+    racHorsepower: engine?.racHorsepower ?? 8,
+    bodyStyle,
+  };
+}
+
+export function previewVehicleModel(
+  draft: StartModelDesignPayload,
+  components: ComponentDesign[],
+  era: EraDefinition,
+  dataset: StaticGameDataset,
+  commodityPrices: Record<CommodityId, number>,
+  existingModels: VehicleModel[] = [],
+): VehiclePreviewResult {
+  const platformSharingDiscountPct = computePlatformSharingDiscountPct(
+    draft.engineId,
+    draft.transmissionId,
+    draft.chassisId,
+    existingModels,
+  );
+
+  const computed = computeVehicleInternal(
+    {
+      bodyStyleId: draft.bodyStyleId,
+      engineId: draft.engineId,
+      transmissionId: draft.transmissionId,
+      chassisId: draft.chassisId,
+      interiorLevel: draft.interiorLevel,
+      bodyMaterial: draft.bodyMaterial,
+      qaLevel: draft.qaLevel,
+      cutCornersActive: draft.cutCornersActive,
+      subsystemTechIds: draft.subsystemTechIds,
+      supplierKitIds: draft.supplierKitIds,
+      platformSharingDiscountPct,
+    },
+    components,
+    era,
+    dataset,
+    commodityPrices,
+  );
+
+  const baseModelRd =
+    185 +
+    ((computed.bodyStyle?.costMultiplier ?? 1) > 1.1 ? 35 : 15) +
+    (draft.interiorLevel === 'luxury' ? 40 : draft.interiorLevel === 'comfort' ? 20 : 0) +
+    (draft.bodyMaterial === 'all_steel' ? 25 : 0) +
+    draft.subsystemTechIds.length * 14;
+
+  const rdRequiredPoints = Math.max(
+    60,
+    Math.round(baseModelRd * (1 - platformSharingDiscountPct / 100)),
+  );
+
+  return {
+    attributes: computed.attributes,
+    safetyStars: computed.safetyStars,
+    unitCostUsd: computed.unitCostUsd,
+    weightKg: computed.weightKg,
+    racHorsepower: computed.racHorsepower,
+    rdRequiredPoints,
+    platformSharingDiscountPct,
+  };
+}
+
+export function recomputeModelAttributesAndCosts(
+  model: VehicleModel,
+  components: ComponentDesign[],
+  era: EraDefinition,
+  dataset: StaticGameDataset,
+  commodityPrices: Record<CommodityId, number>,
+): void {
+  const computed = computeVehicleInternal(
+    {
+      bodyStyleId: model.bodyStyleId,
+      engineId: model.engineId,
+      transmissionId: model.transmissionId,
+      chassisId: model.chassisId,
+      interiorLevel: model.interiorLevel,
+      bodyMaterial: model.bodyMaterial,
+      qaLevel: model.qaLevel,
+      cutCornersActive: model.cutCornersActive,
+      subsystemTechIds: model.subsystemTechIds,
+      supplierKitIds: model.supplierKitIds,
+      platformSharingDiscountPct: model.platformSharingDiscountPct,
+    },
+    components,
+    era,
+    dataset,
+    commodityPrices,
+  );
+
+  model.attributes = computed.attributes;
+  model.safetyStars = computed.safetyStars;
+  model.unitCostUsd = computed.unitCostUsd;
+  model.weightKg = computed.weightKg;
+  model.racHorsepower = computed.racHorsepower;
+}
+
+export function createVehicleModelFromPayload(
+  id: string,
+  draft: StartModelDesignPayload,
+  company: CompanyState,
+  era: EraDefinition,
+  dataset: StaticGameDataset,
+  commodityPrices: Record<CommodityId, number>,
+): VehicleModel {
+  const preview = previewVehicleModel(
+    draft,
+    company.components,
+    era,
+    dataset,
+    commodityPrices,
+    company.models,
+  );
+
+  const regionalPrices: Record<string, number> = {};
+  const regionalSalesEnabled: Record<string, boolean> = {};
+  const enabledSet = new Set(draft.enabledRegionIds);
+
+  for (const region of dataset.regions) {
+    regionalPrices[region.id] = Math.max(100, Math.round(draft.initialPriceUsd));
+    regionalSalesEnabled[region.id] = enabledSet.has(region.id);
+  }
+
+  return {
+    id,
+    name: draft.name.trim() || `Modell ${id}`,
+    bodyStyleId: draft.bodyStyleId,
+    engineId: draft.engineId,
+    transmissionId: draft.transmissionId,
+    chassisId: draft.chassisId,
+    interiorLevel: draft.interiorLevel,
+    bodyMaterial: draft.bodyMaterial,
+    qaLevel: clamp(draft.qaLevel, 0.5, 1.5),
+    cutCornersActive: draft.cutCornersActive,
+    subsystemTechIds: [...draft.subsystemTechIds],
+    supplierKitIds: [...draft.supplierKitIds],
+    status: 'in_rd',
+    rdProgress: 0,
+    rdRequired: preview.rdRequiredPoints,
+    ageQuarters: 0,
+    faceliftCount: 0,
+    attributes: preview.attributes,
+    safetyStars: preview.safetyStars,
+    unitCostUsd: preview.unitCostUsd,
+    weightKg: preview.weightKg,
+    racHorsepower: preview.racHorsepower,
+    fleetOnRoad: 0,
+    regionalPrices,
+    regionalSalesEnabled,
+    grayAreaBypasses: {},
+    complianceByRegion: {},
+    platformSharingDiscountPct: preview.platformSharingDiscountPct,
+    lastQuarterUnitsSold: 0,
+    lastQuarterRevenueUsd: 0,
+    lastQuarterProfitUsd: 0,
+    cumulativeUnitsSold: 0,
+  };
+}
+
+export function applyFaceliftToModel(
+  model: VehicleModel,
+  payload: StartFaceliftPayload,
+  company: CompanyState,
+  era: EraDefinition,
+  dataset: StaticGameDataset,
+  commodityPrices: Record<CommodityId, number>,
+): VehicleModel {
+  const updated: VehicleModel = {
+    ...model,
+    engineId: payload.engineId ?? model.engineId,
+    transmissionId: payload.transmissionId ?? model.transmissionId,
+    chassisId: payload.chassisId ?? model.chassisId,
+    interiorLevel: payload.interiorLevel ?? model.interiorLevel,
+    bodyMaterial: payload.bodyMaterial ?? model.bodyMaterial,
+    qaLevel: clamp(payload.qaLevel ?? model.qaLevel, 0.5, 1.5),
+    cutCornersActive: payload.cutCornersActive ?? model.cutCornersActive,
+    subsystemTechIds: payload.subsystemTechIds ? [...payload.subsystemTechIds] : [...model.subsystemTechIds],
+    supplierKitIds: payload.supplierKitIds ? [...payload.supplierKitIds] : [...model.supplierKitIds],
+    regionalPrices: { ...model.regionalPrices },
+    regionalSalesEnabled: { ...model.regionalSalesEnabled },
+    grayAreaBypasses: { ...model.grayAreaBypasses },
+    complianceByRegion: { ...model.complianceByRegion },
+    status: 'facelift',
+    rdProgress: 0,
+  };
+
+  let extraPoints = 0;
+  if (payload.engineId && payload.engineId !== model.engineId) extraPoints += 25;
+  if (payload.chassisId && payload.chassisId !== model.chassisId) extraPoints += 25;
+  if (payload.transmissionId && payload.transmissionId !== model.transmissionId) extraPoints += 15;
+
+  updated.platformSharingDiscountPct = Math.max(
+    model.platformSharingDiscountPct,
+    computePlatformSharingDiscountPct(
+      updated.engineId,
+      updated.transmissionId,
+      updated.chassisId,
+      company.models,
+      model.id,
+    ),
+  );
+
+  updated.rdRequired = Math.max(55, Math.round(model.rdRequired * 0.25 + extraPoints));
+  recomputeModelAttributesAndCosts(updated, company.components, era, dataset, commodityPrices);
+  return updated;
+}
+
+export function advanceCompanyRd(
+  company: CompanyState,
+  dataset: StaticGameDataset,
+  _era: EraDefinition,
+  currentQuarter: number,
+  rdSpeedMultiplier: number,
+): { newlyUnlockedTechIds: string[]; completedModelNames: string[]; logs: string[] } {
+  const newlyUnlockedTechIds: string[] = [];
+  const completedModelNames: string[] = [];
+  const logs: string[] = [];
+
+  // Age already-active models by 1 quarter before new completions occur
+  for (const model of company.models) {
+    if (model.status === 'active') {
+      model.ageQuarters += 1;
+    }
+  }
+
+  const inRdComponents = company.components.filter((c) => c.status === 'in_rd');
+  const inRdModels = company.models.filter(
+    (m) => m.status === 'in_rd' || m.status === 'facelift',
+  );
+  const activeQueueCount =
+    (company.activeTechProject ? 1 : 0) + inRdComponents.length + inRdModels.length;
+
+  if (activeQueueCount === 0 || company.rdBudgetUsd <= 0) {
+    return { newlyUnlockedTechIds, completedModelNames, logs };
+  }
+
+  const basePoints =
+    145 *
+    Math.pow(company.rdBudgetUsd / 3500, 0.85) *
+    Math.max(0.1, rdSpeedMultiplier);
+
+  const parallelEfficiency = Math.pow(activeQueueCount, 0.25);
+  const pointsPerQueue = (basePoints * parallelEfficiency) / activeQueueCount;
+
+  // 1. Advance active technology project
+  if (company.activeTechProject) {
+    company.activeTechProject.progressPoints += pointsPerQueue;
+    if (company.activeTechProject.progressPoints >= company.activeTechProject.requiredPoints) {
+      const techId = company.activeTechProject.techId;
+      if (!company.unlockedTechIds.includes(techId)) {
+        company.unlockedTechIds.push(techId);
+      }
+      newlyUnlockedTechIds.push(techId);
+      const techDef = dataset.technologies.find((t) => t.id === techId);
+      logs.push(`Forschung abgeschlossen: ${techDef?.name ?? techId}`);
+      company.activeTechProject = null;
+    }
+  }
+
+  // 2. Advance components in R&D
+  for (const comp of inRdComponents) {
+    comp.rdProgress += pointsPerQueue;
+    if (comp.rdProgress >= comp.rdRequired) {
+      comp.rdProgress = comp.rdRequired;
+      comp.status = 'ready';
+      comp.designedQuarter = currentQuarter;
+      logs.push(`Bauteil serienreif: ${comp.name}`);
+    }
+  }
+
+  // 3. Advance models in R&D or facelift
+  for (const model of inRdModels) {
+    const componentsReady = [model.engineId, model.transmissionId, model.chassisId].every(
+      (compId) => company.components.find((c) => c.id === compId)?.status === 'ready',
+    );
+
+    if (componentsReady) {
+      model.rdProgress += pointsPerQueue;
+    } else {
+      // Allow pre-integration work up to 85% while waiting on core components
+      model.rdProgress = Math.min(model.rdRequired * 0.85, model.rdProgress + pointsPerQueue * 0.7);
+    }
+
+    if (componentsReady && model.rdProgress >= model.rdRequired) {
+      const wasFacelift = model.status === 'facelift';
+      model.rdProgress = model.rdRequired;
+      model.status = 'active';
+      if (wasFacelift) {
+        model.ageQuarters = 0;
+        model.faceliftCount += 1;
+        logs.push(`Facelift abgeschlossen: ${model.name}`);
+      } else {
+        logs.push(`Neues Modell serienreif: ${model.name}`);
+      }
+      completedModelNames.push(model.name);
+    }
+  }
+
+  return { newlyUnlockedTechIds, completedModelNames, logs };
+}

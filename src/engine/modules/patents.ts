@@ -1,0 +1,157 @@
+import type { EraDefinition, StaticGameDataset } from '../types/dataSchemas';
+import type { GameState, PatentRecord } from '../types/gameState';
+
+export function grantPatentIfEligible(
+  techId: string,
+  ownerCompanyId: string,
+  state: GameState,
+  era: EraDefinition,
+  dataset?: StaticGameDataset,
+): PatentRecord | null {
+  if (dataset) {
+    const techDef = dataset.technologies.find((t) => t.id === techId);
+    if (techDef && !techDef.patentable) {
+      return null;
+    }
+  }
+
+  const alreadyPatented = state.patents.some((p) => p.techId === techId);
+  if (alreadyPatented) {
+    return null;
+  }
+
+  const allCompanies = [state.playerCompany, ...state.aiCompanies];
+  const unlockedByCompetitor = allCompanies.some(
+    (c) => c.id !== ownerCompanyId && c.unlockedTechIds.includes(techId),
+  );
+  if (unlockedByCompetitor) {
+    return null;
+  }
+
+  let defaultRoyalty = 18;
+  if (dataset) {
+    const techDef = dataset.technologies.find((t) => t.id === techId);
+    if (techDef) {
+      defaultRoyalty = Math.max(10, Math.round(Math.abs(techDef.unitCostDeltaUsd) * 0.55));
+    }
+  }
+
+  const patent: PatentRecord = {
+    techId,
+    ownerCompanyId,
+    grantedQuarter: state.date.totalQuartersElapsed,
+    expiresQuarter: state.date.totalQuartersElapsed + era.patentDurationQuarters,
+    policy: ownerCompanyId === state.playerCompany.id ? 'exclusive' : 'open_license',
+    royaltyPerUnitUsd: defaultRoyalty,
+    licenseeCompanyIds: [],
+  };
+
+  state.patents.push(patent);
+  return patent;
+}
+
+export function expirePatents(state: GameState): string[] {
+  const currentQ = state.date.totalQuartersElapsed;
+  const active: PatentRecord[] = [];
+  const news: string[] = [];
+
+  for (const patent of state.patents) {
+    if (currentQ >= patent.expiresQuarter) {
+      news.push(`Patent abgelaufen (${patent.techId}): Technologie ist nun frei verfügbar.`);
+    } else {
+      active.push(patent);
+    }
+  }
+
+  state.patents = active;
+  return news;
+}
+
+export function settlePatentRoyalties(
+  state: GameState,
+  dataset: StaticGameDataset,
+  producedByCompanyModel: Record<string, Record<string, number>>,
+): { netByCompanyId: Record<string, number>; news: string[] } {
+  const allCompanies = [state.playerCompany, ...state.aiCompanies];
+  const companyMap = new Map(allCompanies.map((c) => [c.id, c]));
+  const techMap = new Map(dataset.technologies.map((t) => [t.id, t]));
+
+  const netByCompanyId: Record<string, number> = {};
+  for (const company of allCompanies) {
+    netByCompanyId[company.id] = 0;
+  }
+
+  const news: string[] = [];
+
+  for (const patent of state.patents) {
+    if (patent.policy === 'exclusive' || patent.royaltyPerUnitUsd <= 0) {
+      continue;
+    }
+
+    const owner = companyMap.get(patent.ownerCompanyId);
+    if (!owner) {
+      continue;
+    }
+
+    const techDef = techMap.get(patent.techId);
+    const techTags = new Set(techDef?.complianceTags ?? []);
+    let patentRevenueThisQuarter = 0;
+
+    for (const licenseeId of patent.licenseeCompanyIds) {
+      if (licenseeId === patent.ownerCompanyId) {
+        continue;
+      }
+
+      const licensee = companyMap.get(licenseeId);
+      if (!licensee) {
+        continue;
+      }
+
+      const producedModels = producedByCompanyModel[licenseeId] ?? {};
+      for (const [modelId, units] of Object.entries(producedModels)) {
+        if (units <= 0) {
+          continue;
+        }
+
+        const model = licensee.models.find((m) => m.id === modelId);
+        if (!model) {
+          continue;
+        }
+
+        let usesTech = model.subsystemTechIds.includes(patent.techId);
+        if (!usesTech && techTags.size > 0) {
+          const componentIds = [model.engineId, model.transmissionId, model.chassisId];
+          usesTech = componentIds.some((compId) => {
+            const comp = licensee.components.find((c) => c.id === compId);
+            return comp ? comp.complianceTags.some((tag) => techTags.has(tag)) : false;
+          });
+        }
+
+        if (!usesTech) {
+          continue;
+        }
+
+        const rpu = patent.royaltyPerUnitUsd;
+        const tier1 = Math.min(units, 150) * rpu;
+        const tier2 = Math.max(0, Math.min(units - 150, 350)) * rpu * 0.45;
+        const tier3 = Math.max(0, units - 500) * rpu * 0.15;
+        const fee = Math.min(12000, Math.round(tier1 + tier2 + tier3));
+        if (fee > 0) {
+          netByCompanyId[licenseeId] = (netByCompanyId[licenseeId] ?? 0) - fee;
+          netByCompanyId[patent.ownerCompanyId] = (netByCompanyId[patent.ownerCompanyId] ?? 0) + fee;
+          patentRevenueThisQuarter += fee;
+        }
+      }
+    }
+
+    if (patentRevenueThisQuarter > 0) {
+      const techLabel = techDef?.name ?? patent.techId;
+      const ownerLabel = owner.name ?? owner.id;
+      news.push(
+        `Lizenzabrechnung "${techLabel}": ${ownerLabel} erhält ${patentRevenueThisQuarter.toLocaleString('en-US')} USD.`,
+      );
+    }
+  }
+
+  return { netByCompanyId, news };
+}

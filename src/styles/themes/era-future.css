@@ -1,0 +1,119 @@
+/* Post-MVP Erweiterungs-Themes (1950s–2020s) — hohe Kontraste, ohne Lila-auf-Dunkel */
+
+html[data-era='1950s'] {
+  color-scheme: light;
+  --bg-canvas: #EDEAE0;
+  --bg-surface: #F9F7F1;
+  --bg-elevated: #FFFFFF;
+  --bg-subtle: #DFDDD2;
+  --font-display: 'Josefin Sans', 'Inter', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --text-primary: #142B35;
+  --text-secondary: #2F4F5C;
+  --text-muted: #526770;
+  --text-on-accent: #F9F7F1;
+  --accent-primary: #165B6D;
+  --accent-secondary: #C45233;
+  --accent-text: #9E391E;
+  --border-primary: #165B6D;
+  --border-subtle: #C9C7BC;
+  --radius-card: 10px;
+  --radius-control: 8px;
+}
+
+html[data-era='1970s'] {
+  color-scheme: light;
+  --bg-canvas: #ECE5D8;
+  --bg-surface: #F7F2E8;
+  --bg-elevated: #FFFDF8;
+  --bg-subtle: #DED5C5;
+  --font-display: 'Inter', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --text-primary: #2B241E;
+  --text-secondary: #4D4036;
+  --text-muted: #6A5D52;
+  --text-on-accent: #FFFDF8;
+  --accent-primary: #A64B1C;
+  --accent-secondary: #4F6834;
+  --accent-text: #7F3510;
+  --border-primary: #8C4A22;
+  --border-subtle: #CFC4B2;
+  --radius-card: 6px;
+}
+
+html[data-era='1980s'] {
+  color-scheme: dark;
+  --bg-canvas: #12171A;
+  --bg-surface: #1A2226;
+  --bg-elevated: #222C31;
+  --bg-subtle: #161C20;
+  --font-display: 'IBM Plex Mono', monospace;
+  --font-body: 'Inter', sans-serif;
+  --text-primary: #EAF1EC;
+  --text-secondary: #C3D2C8;
+  --text-muted: #8FA398;
+  --text-on-accent: #12171A;
+  --accent-primary: #3EC28F;
+  --accent-secondary: #E0A23B;
+  --accent-text: #5ED4A6;
+  --border-primary: #3EC28F;
+  --border-subtle: #2F3D45;
+  --status-green-bg: #153326;
+  --status-green-border: #3EC28F;
+  --status-green-text: #8AE8C2;
+  --status-yellow-bg: #362A12;
+  --status-yellow-border: #E0A23B;
+  --status-yellow-text: #F6CB7E;
+  --status-red-bg: #391818;
+  --status-red-border: #DC5D55;
+  --status-red-text: #F9A29C;
+}
+
+html[data-era='2000s'] {
+  color-scheme: light;
+  --bg-canvas: #E6EBF0;
+  --bg-surface: #F4F7FA;
+  --bg-elevated: #FFFFFF;
+  --bg-subtle: #D8E0E8;
+  --font-display: 'Inter', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --text-primary: #142230;
+  --text-secondary: #2E4257;
+  --text-muted: #526477;
+  --text-on-accent: #FFFFFF;
+  --accent-primary: #1A5B96;
+  --accent-secondary: #2B7A78;
+  --accent-text: #154C7E;
+  --border-primary: #4A7AA5;
+  --border-subtle: #C2CDD8;
+  --radius-card: 10px;
+}
+
+html[data-era='2020s'] {
+  color-scheme: dark;
+  --bg-canvas: #0E141B;
+  --bg-surface: #161F29;
+  --bg-elevated: #1E2A37;
+  --bg-subtle: #121922;
+  --font-display: 'Inter', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --text-primary: #EEF3F7;
+  --text-secondary: #C2CED9;
+  --text-muted: #8FA0B0;
+  --text-on-accent: #0E141B;
+  --accent-primary: #3DB8C9;
+  --accent-secondary: #E3A84B;
+  --accent-text: #6AD0DE;
+  --border-primary: #3DB8C9;
+  --border-subtle: #2B3948;
+  --status-green-bg: #143329;
+  --status-green-border: #3EC48E;
+  --status-green-text: #8EEAC2;
+  --status-yellow-bg: #382B14;
+  --status-yellow-border: #E3A84B;
+  --status-yellow-text: #F7D188;
+  --status-red-bg: #3C1819;
+  --status-red-border: #DF6058;
+  --status-red-text: #FAA29B;
+  --radius-card: 12px;
+}

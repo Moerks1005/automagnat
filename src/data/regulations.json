@@ -1,0 +1,203 @@
+[
+  {
+    "id": "reg_uk_rac_hp_tax_1910",
+    "name": "Britische RAC-Steuer-PS-Abgabe",
+    "description": "Großbritannien besteuert Automobile progressiv nach der RAC-Bohrungsformel und benachteiligt großvolumige Kurzhuber.",
+    "regionIds": ["uk_ireland"],
+    "announceYear": 1909,
+    "announceQuarter": 2,
+    "effectiveYear": 1910,
+    "effectiveQuarter": 1,
+    "enforcementType": "penalty",
+    "requirement": {
+      "maxDisplacementTaxFormula": {
+        "type": "rac_hp",
+        "threshold": 12,
+        "penaltyPerPointUsd": 14
+      }
+    },
+    "grayAreaBypass": {
+      "label": "Bohrungs- & Leistungsangaben für RAC-Prüfung kleinrechnen",
+      "costReductionOrAvoidancePct": 0.75,
+      "quarterlyDetectionChance": 0.035,
+      "scandalFineUsd": 45000,
+      "imagePenaltyReliability": -12
+    }
+  },
+  {
+    "id": "reg_fr_fiscal_hp_1912",
+    "name": "Französische Puissance-Fiscale-Steuer",
+    "description": "Frankreich erhebt eine progressive Fahrzeugsteuer auf Basis rechnerischer Steuer-PS, die kompakte Motoren bevorzugt.",
+    "regionIds": ["france_benelux"],
+    "announceYear": 1911,
+    "announceQuarter": 1,
+    "effectiveYear": 1912,
+    "effectiveQuarter": 1,
+    "enforcementType": "penalty",
+    "requirement": {
+      "maxDisplacementTaxFormula": {
+        "type": "rac_hp",
+        "threshold": 14,
+        "penaltyPerPointUsd": 12
+      }
+    },
+    "grayAreaBypass": {
+      "label": "CV-Steuerformel durch geschönte Drehzahl- & Prüfdaten drücken",
+      "costReductionOrAvoidancePct": 0.70,
+      "quarterlyDetectionChance": 0.04,
+      "scandalFineUsd": 42000,
+      "imagePenaltyReliability": -10
+    }
+  },
+  {
+    "id": "reg_us_headlights_1920",
+    "name": "US-Nachtbeleuchtungs-Vorschrift",
+    "description": "Zulassung in den US-Kernstaaten setzt standardisierte elektrische Frontscheinwerfer voraus.",
+    "regionIds": ["us_northeast", "us_midwest", "us_west_south"],
+    "announceYear": 1918,
+    "announceQuarter": 3,
+    "effectiveYear": 1920,
+    "effectiveQuarter": 1,
+    "enforcementType": "mandate",
+    "requirement": {
+      "requiredComplianceTags": ["electric_headlights"]
+    }
+  },
+  {
+    "id": "reg_eu_headlights_1922",
+    "name": "Europäische Lichtanlagen-Verordnung",
+    "description": "Karbidlampen verlieren in West- und Nordeuropa die Straßenverkehrszulassung; elektrische Scheinwerfer werden Pflicht.",
+    "regionIds": ["uk_ireland", "central_europe", "france_benelux", "nordics"],
+    "announceYear": 1920,
+    "announceQuarter": 4,
+    "effectiveYear": 1922,
+    "effectiveQuarter": 1,
+    "enforcementType": "mandate",
+    "requirement": {
+      "requiredComplianceTags": ["electric_headlights"]
+    }
+  },
+  {
+    "id": "reg_uk_safety_rating_1925",
+    "name": "RAC- & Versicherungs-Sicherheitsprüfung",
+    "description": "Britische Automobilclubs veröffentlichen Brems- und Struktur-Bewertungen, die Käufervertrauen und Tarife prägen.",
+    "regionIds": ["uk_ireland"],
+    "announceYear": 1924,
+    "announceQuarter": 1,
+    "effectiveYear": 1925,
+    "effectiveQuarter": 1,
+    "enforcementType": "rating_factor",
+    "requirement": {
+      "minSafetyScore": 45
+    }
+  },
+  {
+    "id": "reg_de_hubraumsteuer_1928",
+    "name": "Mitteleuropäische Hubraum- & Steuerformel-Reform",
+    "description": "Schärfere Besteuerung hubraumstarker Motoren im DACH-Raum erzwingt effizientere Konstruktionen.",
+    "regionIds": ["central_europe"],
+    "announceYear": 1926,
+    "announceQuarter": 4,
+    "effectiveYear": 1928,
+    "effectiveQuarter": 1,
+    "enforcementType": "penalty",
+    "requirement": {
+      "maxDisplacementTaxFormula": {
+        "type": "rac_hp",
+        "threshold": 16,
+        "penaltyPerPointUsd": 16
+      }
+    },
+    "grayAreaBypass": {
+      "label": "Steuerformel-Umgehung über exportdeklarierte Hubraumwerte",
+      "costReductionOrAvoidancePct": 0.65,
+      "quarterlyDetectionChance": 0.045,
+      "scandalFineUsd": 55000,
+      "imagePenaltyReliability": -14
+    }
+  },
+  {
+    "id": "reg_us_safety_rating_1928",
+    "name": "Nordamerikanische Straßenverkehrssicherheits-Norm",
+    "description": "Steigende Reisegeschwindigkeiten führen zu offiziellen Bremsweg- und Chassis-Mindestbewertungen in USA und Kanada.",
+    "regionIds": ["us_northeast", "us_midwest", "us_west_south", "canada"],
+    "announceYear": 1926,
+    "announceQuarter": 3,
+    "effectiveYear": 1928,
+    "effectiveQuarter": 1,
+    "enforcementType": "rating_factor",
+    "requirement": {
+      "minSafetyScore": 52
+    }
+  },
+  {
+    "id": "reg_uk_safety_glass_1931",
+    "name": "Britischer Road Traffic Act (Sicherheitsglas)",
+    "description": "Schreibt splitterfreies Verbund-Sicherheitsglas für Frontscheiben aller Neuzulassungen in Großbritannien vor.",
+    "regionIds": ["uk_ireland"],
+    "announceYear": 1929,
+    "announceQuarter": 4,
+    "effectiveYear": 1931,
+    "effectiveQuarter": 1,
+    "enforcementType": "mandate",
+    "requirement": {
+      "requiredComplianceTags": ["safety_glass"]
+    },
+    "grayAreaBypass": {
+      "label": "Ungeprüftes Teil-Hartglas als Verbund-Sicherheitsglas deklarieren",
+      "costReductionOrAvoidancePct": 0.80,
+      "quarterlyDetectionChance": 0.05,
+      "scandalFineUsd": 75000,
+      "imagePenaltyReliability": -16
+    }
+  },
+  {
+    "id": "reg_us_safety_glass_1934",
+    "name": "Sicherheitsglas-Zulassungspflicht (US-Ostküste & Midwest)",
+    "description": "Verbund-Sicherheitsglas wird in den führenden US-Bundesstaaten zur zwingenden Zulassungsvoraussetzung.",
+    "regionIds": ["us_northeast", "us_midwest"],
+    "announceYear": 1932,
+    "announceQuarter": 3,
+    "effectiveYear": 1934,
+    "effectiveQuarter": 1,
+    "enforcementType": "mandate",
+    "requirement": {
+      "requiredComplianceTags": ["safety_glass"]
+    },
+    "grayAreaBypass": {
+      "label": "Abnahme-Zertifikat für Frontscheiben durch Sonderprüfung umgehen",
+      "costReductionOrAvoidancePct": 0.80,
+      "quarterlyDetectionChance": 0.055,
+      "scandalFineUsd": 90000,
+      "imagePenaltyReliability": -18
+    }
+  },
+  {
+    "id": "reg_eu_safety_glass_1935",
+    "name": "Kontinentaleuropäische Sicherheitsglas-Pflicht",
+    "description": "Mitteleuropa, Frankreich/Benelux und Skandinavien verlangen Sicherheitsglas für neue Pkw-Modelle.",
+    "regionIds": ["central_europe", "france_benelux", "nordics"],
+    "announceYear": 1933,
+    "announceQuarter": 3,
+    "effectiveYear": 1935,
+    "effectiveQuarter": 1,
+    "enforcementType": "mandate",
+    "requirement": {
+      "requiredComplianceTags": ["safety_glass"]
+    }
+  },
+  {
+    "id": "reg_eu_euro_7_2026",
+    "name": "Euro-7-Abgas- & Bremsstaubnorm (Post-MVP)",
+    "description": "Strikte Partikel- und Schadstoffgrenzwerte für europäische Neuwagenflotten ab 2026.",
+    "regionIds": ["central_europe", "france_benelux", "southern_europe", "nordics"],
+    "announceYear": 2024,
+    "announceQuarter": 1,
+    "effectiveYear": 2026,
+    "effectiveQuarter": 4,
+    "enforcementType": "mandate",
+    "requirement": {
+      "requiredComplianceTags": ["euro7_aftertreatment"]
+    }
+  }
+]

@@ -1,0 +1,100 @@
+/* Epoche 3 (1929–1935): Weltwirtschaftskrise & Stromlinie — Art-Déco-Schiefer, Elfenbein, Champagner-Gold (KEIN Lila!) */
+html[data-era='1930s'] {
+  color-scheme: dark;
+
+  --bg-canvas: #141A22;
+  --bg-surface: #1D2530;
+  --bg-elevated: #252F3D;
+  --bg-subtle: #18202A;
+  --bg-pattern: radial-gradient(circle at 50% 0%, rgba(212, 175, 106, 0.08), transparent 55%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(212, 175, 106, 0.03) 0px,
+      rgba(212, 175, 106, 0.03) 1px,
+      transparent 1px,
+      transparent 48px
+    );
+  --bg-pattern-size: 100% 100%, 48px 100%;
+  --overlay-scrim: rgba(7, 10, 14, 0.74);
+
+  --font-display: 'Josefin Sans', 'Inter', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-ui: 'Josefin Sans', 'Inter', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+
+  --text-primary: #F3EFE6;
+  --text-secondary: #D4CEC2;
+  --text-muted: #A1AAB5;
+  --text-on-accent: #141A22;
+
+  --accent-primary: #D4AF6A;
+  --accent-secondary: #A9B7C6;
+  --accent-text: #E5C687;
+  --accent-soft: rgba(212, 175, 106, 0.16);
+
+  --border-primary: #D4AF6A;
+  --border-subtle: #334052;
+  --border-inner: rgba(212, 175, 106, 0.22);
+  --radius-card: 2px;
+  --radius-control: 2px;
+  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.34);
+  --shadow-elevated: 0 16px 36px rgba(0, 0, 0, 0.56);
+
+  --status-green-bg: #173326;
+  --status-green-border: #48A872;
+  --status-green-text: #92E3B4;
+  --status-yellow-bg: #3A2C13;
+  --status-yellow-border: #D49B38;
+  --status-yellow-text: #F7CE82;
+  --status-red-bg: #3D1819;
+  --status-red-border: #DC6058;
+  --status-red-text: #F9A49D;
+
+  --chart-primary: #D4AF6A;
+  --chart-primary-fill: rgba(212, 175, 106, 0.22);
+  --chart-reference: #8FB2CC;
+  --chart-grid: rgba(243, 239, 230, 0.14);
+  --chart-series-1: #D4AF6A;
+  --chart-series-2: #8FB2CC;
+  --chart-series-3: #6FC496;
+  --chart-series-4: #E07A68;
+
+  --silhouette-stroke: #F3EFE6;
+  --silhouette-fill: #263140;
+  --silhouette-accent: #D4AF6A;
+  --silhouette-glass: rgba(169, 183, 198, 0.24);
+  --silhouette-wheel: #0E1319;
+  --silhouette-ground: rgba(212, 175, 106, 0.38);
+
+  --map-ocean: #121820;
+  --map-graticule: rgba(212, 175, 106, 0.14);
+  --map-land-default: #293444;
+  --map-land-stroke: #56657A;
+  --map-land-selected: #D4AF6A;
+}
+
+/* Art-Déco geometrische Linienakzente für 1930s */
+html[data-era='1930s'] .era-card {
+  border: 1px solid var(--border-subtle);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(212, 175, 106, 0.45) 15%,
+    rgba(212, 175, 106, 0.45) 85%,
+    transparent 100%
+  );
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+  background-position: top center;
+  box-shadow:
+    inset 0 0 0 1px rgba(212, 175, 106, 0.08),
+    var(--shadow-card);
+}
+
+html[data-era='1930s'] .era-card-accent {
+  border: 1px solid var(--border-primary);
+  box-shadow:
+    inset 0 2px 0 0 var(--accent-primary),
+    inset 0 -1px 0 0 rgba(212, 175, 106, 0.4),
+    var(--shadow-card);
+}

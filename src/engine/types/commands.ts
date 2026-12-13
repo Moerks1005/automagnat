@@ -1,0 +1,81 @@
+import type { FactoryTierId, ImageAxis, ManagerRole } from './dataSchemas';
+import type {
+  BodyMaterial,
+  ChassisSpec,
+  ComponentType,
+  DifficultyPreset,
+  EngineSpec,
+  InteriorLevel,
+  TransmissionSpec,
+} from './gameState';
+
+export interface NewGameConfig {
+  companyName: string;
+  homeRegionId: string;
+  difficulty: DifficultyPreset;
+  seed: number;
+  namePackId?: string;
+}
+
+export interface StartComponentRdPayload {
+  name: string;
+  type: ComponentType;
+  engineSpec?: EngineSpec;
+  transmissionSpec?: TransmissionSpec;
+  chassisSpec?: ChassisSpec;
+}
+
+export interface StartModelDesignPayload {
+  name: string;
+  bodyStyleId: string;
+  engineId: string;
+  transmissionId: string;
+  chassisId: string;
+  interiorLevel: InteriorLevel;
+  bodyMaterial: BodyMaterial;
+  qaLevel: number;
+  cutCornersActive: boolean;
+  subsystemTechIds: string[];
+  supplierKitIds: string[];
+  initialPriceUsd: number;
+  enabledRegionIds: string[];
+}
+
+export interface StartFaceliftPayload {
+  modelId: string;
+  engineId?: string;
+  transmissionId?: string;
+  chassisId?: string;
+  interiorLevel?: InteriorLevel;
+  bodyMaterial?: BodyMaterial;
+  qaLevel?: number;
+  cutCornersActive?: boolean;
+  subsystemTechIds?: string[];
+  supplierKitIds?: string[];
+}
+
+export type PlayerCommand =
+  | { type: 'startComponentRd'; payload: StartComponentRdPayload }
+  | { type: 'buySupplierComponent'; payload: { supplierId: string; offeringId: string; customName?: string } }
+  | { type: 'startModelDesign'; payload: StartModelDesignPayload }
+  | { type: 'startFacelift'; payload: StartFaceliftPayload }
+  | { type: 'discontinueModel'; payload: { modelId: string } }
+  | { type: 'setModelPrice'; payload: { modelId: string; regionId: string; priceUsd: number } }
+  | { type: 'toggleModelRegion'; payload: { modelId: string; regionId: string; enabled: boolean } }
+  | { type: 'setModelQaAndShortcut'; payload: { modelId: string; qaLevel: number; cutCornersActive: boolean } }
+  | { type: 'toggleGrayAreaBypass'; payload: { modelId: string; regionId: string; regulationId: string; enabled: boolean } }
+  | { type: 'startTechResearch'; payload: { techId: string } }
+  | { type: 'setPatentPolicy'; payload: { techId: string; policy: 'exclusive' | 'open_license' | 'regional_exclusive'; royaltyPerUnitUsd: number } }
+  | { type: 'licensePatent'; payload: { techId: string } }
+  | { type: 'buildFactory'; payload: { regionId: string; name: string; tier: FactoryTierId } }
+  | { type: 'upgradeFactory'; payload: { factoryId: string; targetTier: FactoryTierId } }
+  | { type: 'assignFactoryModel'; payload: { factoryId: string; modelId: string | null } }
+  | { type: 'setFactoryProduction'; payload: { factoryId: string; targetUnits: number } }
+  | { type: 'setExportAllocations'; payload: { factoryId: string; allocations: Record<string, number> } }
+  | { type: 'takeLoan'; payload: { loanType: 'bank_loan' | 'bond'; principalUsd: number; termQuarters: number } }
+  | { type: 'repayLoan'; payload: { loanId: string; amountUsd: number } }
+  | { type: 'setBudgets'; payload: { rdBudgetUsd: number; marketingBudgetUsd: number; marketingFocus: ImageAxis } }
+  | { type: 'hireManager'; payload: { archetypeId: string } }
+  | { type: 'fireManager'; payload: { role: ManagerRole } }
+  | { type: 'updateManagerRules'; payload: { role: ManagerRole; enabled: boolean; rules: Record<string, boolean | number | string> } }
+  | { type: 'resolveBoardEvent'; payload: { eventId: string; choiceId: string } };

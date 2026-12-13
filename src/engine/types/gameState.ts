@@ -1,0 +1,284 @@
+import type {
+  AttributeKey,
+  CommodityId,
+  EventDefinition,
+  FactoryTierId,
+  ImageAxis,
+  ManagerRole,
+  RegionMacroAnchor,
+} from './dataSchemas';
+
+export type DifficultyPreset = 'realistic' | 'hardcore' | 'pioneer';
+
+export type VehicleAttributes = Record<AttributeKey, number>;
+export type BrandImage = Record<ImageAxis, number>;
+
+export type ComponentType = 'engine' | 'transmission' | 'chassis';
+
+export interface EngineSpec {
+  cylinders: 1 | 2 | 4 | 6 | 8;
+  layout: 'inline' | 'v' | 'boxer';
+  boreMm: number;
+  strokeMm: number;
+  displacementCc: number;
+  valvetrain: 'sv' | 'ohv' | 'ohc';
+  cooling: 'air' | 'water';
+  ignition: 'magneto' | 'battery_coil';
+  hasElectricStarter: boolean;
+  powerFocus: number;      // 0..100
+  durabilityFocus: number; // 0..100
+  costFocus: number;       // 0..100
+}
+
+export interface TransmissionSpec {
+  gears: 2 | 3 | 4;
+  shiftType: 'sliding_mesh' | 'synchromesh' | 'planetary';
+  ratioFocus: number; // 0 (Anzug/Steigung) .. 100 (Vmax/Reisetempo)
+}
+
+export interface ChassisSpec {
+  frameType: 'wood_ladder' | 'steel_ladder' | 'backbone' | 'unibody';
+  wheelbaseMm: number;
+  suspensionType: 'leaf_solid' | 'coil_independent';
+  brakeType: 'rear_mechanical' | 'four_wheel_mechanical' | 'four_wheel_hydraulic';
+  ruggednessFocus: number; // 0..100
+}
+
+export interface ComponentDesign {
+  id: string;
+  name: string;
+  type: ComponentType;
+  engineSpec?: EngineSpec;
+  transmissionSpec?: TransmissionSpec;
+  chassisSpec?: ChassisSpec;
+  isSupplierPart: boolean;
+  supplierId?: string;
+  offeringId?: string;
+  status: 'in_rd' | 'ready';
+  rdProgress: number;
+  rdRequired: number;
+  unitCostUsd: number;
+  weightKg: number;
+  racHorsepower: number;
+  complianceTags: string[];
+  stats: Partial<VehicleAttributes>;
+  designedQuarter: number;
+}
+
+export type InteriorLevel = 'basic' | 'standard' | 'comfort' | 'luxury';
+export type BodyMaterial = 'wood_steel' | 'all_steel';
+
+export interface UnmetRegulationDetail {
+  regulationId: string;
+  type: 'mandate' | 'penalty' | 'rating_factor';
+  detail: string;
+  canGrayBypass: boolean;
+}
+
+export interface ModelComplianceResult {
+  status: 'compliant' | 'penalized' | 'banned';
+  penaltyPerUnitUsd: number;
+  unmetRegulations: UnmetRegulationDetail[];
+  effectiveSafetyStars: number;
+}
+
+export interface VehicleModel {
+  id: string;
+  name: string;
+  bodyStyleId: string;
+  engineId: string;
+  transmissionId: string;
+  chassisId: string;
+  interiorLevel: InteriorLevel;
+  bodyMaterial: BodyMaterial;
+  qaLevel: number;           // 0.5 .. 1.5 (1.0 = Standard)
+  cutCornersActive: boolean; // Riskante Material-/QS-Einsparung (-14 % Kosten, erhöhtes Rückrufrisiko)
+  subsystemTechIds: string[];
+  supplierKitIds: string[];
+  status: 'in_rd' | 'facelift' | 'active' | 'discontinued';
+  rdProgress: number;
+  rdRequired: number;
+  ageQuarters: number;
+  faceliftCount: number;
+  attributes: VehicleAttributes;
+  safetyStars: number; // 1.0 .. 5.0
+  unitCostUsd: number;
+  weightKg: number;
+  racHorsepower: number;
+  fleetOnRoad: number;
+  regionalPrices: Record<string, number>;
+  regionalSalesEnabled: Record<string, boolean>;
+  grayAreaBypasses: Record<string, string[]>; // regionId -> regulationIds
+  complianceByRegion: Record<string, ModelComplianceResult>;
+  platformSharingDiscountPct: number;
+  lastQuarterUnitsSold: number;
+  lastQuarterRevenueUsd: number;
+  lastQuarterProfitUsd: number;
+  cumulativeUnitsSold: number;
+}
+
+export interface FactoryState {
+  id: string;
+  regionId: string;
+  name: string;
+  tier: FactoryTierId;
+  capacityPerQuarter: number;
+  fixedCostPerQuarterUsd: number;
+  status: 'building' | 'retooling' | 'active';
+  quartersRemaining: number;
+  pendingTier?: FactoryTierId;
+  assignedModelId: string | null;
+  targetProductionUnits: number;
+  exportAllocations: Record<string, number>; // regionId -> Anteilgewicht (0..100)
+  lastQuarterProducedUnits: number;
+  workforce?: unknown;
+}
+
+export interface LoanRecord {
+  id: string;
+  type: 'bank_loan' | 'bond' | 'emergency_overdraft';
+  principalUsd: number;
+  remainingUsd: number;
+  annualRatePct: number;
+  quartersRemaining: number;
+  quarterlyPaymentUsd: number;
+}
+
+export interface ManagerState {
+  role: ManagerRole;
+  archetypeId: string;
+  hiredQuarter: number;
+  enabled: boolean;
+  rules: Record<string, boolean | number | string>;
+}
+
+export interface ActivePlayerModifier {
+  id: string;
+  sourceEventId: string;
+  choiceId: string;
+  expiresQuarter: number;
+  productionCostMultiplier?: number;
+  demandMultiplier?: number;
+  rdSpeedMultiplier?: number;
+  restrictedExportRegions?: string[];
+  guaranteedRevenuePerQuarterUsd?: number;
+}
+
+export interface ActiveGrayAreaRisk {
+  id: string;
+  source: 'regulation_bypass' | 'event_choice';
+  label: string;
+  modelId?: string;
+  regionId?: string;
+  regulationId?: string;
+  quarterlyDetectionChance: number;
+  scandalCashPenaltyUsd: number;
+  scandalImagePenalty: number;
+  startedQuarter: number;
+}
+
+export interface ActiveTechProject {
+  techId: string;
+  progressPoints: number;
+  requiredPoints: number;
+}
+
+export interface CompanyState {
+  id: string;
+  isPlayer: boolean;
+  name?: string;
+  homeRegionId: string;
+  cashUsd: number;
+  loans: LoanRecord[];
+  factories: FactoryState[];
+  components: ComponentDesign[];
+  models: VehicleModel[];
+  unlockedTechIds: string[];
+  activeTechProject: ActiveTechProject | null;
+  managers: Partial<Record<ManagerRole, ManagerState>>;
+  globalImage: BrandImage;
+  regionalImages: Record<string, BrandImage>;
+  regionalInventory: Record<string, Record<string, number>>; // regionId -> modelId -> units
+  inventoryAgeQuarters: Record<string, Record<string, number>>;
+  dealerPresence: Record<string, number>; // regionId -> 0..1
+  marketingBudgetUsd: number;
+  marketingFocus: ImageAxis;
+  rdBudgetUsd: number;
+  activePlayerModifiers: ActivePlayerModifier[];
+  activeGrayAreaRisks: ActiveGrayAreaRisk[];
+  insolvencyQuarters: number;
+  totalUnitsSold: number;
+  totalRevenueUsd: number;
+  lastQuarterProfitUsd: number;
+  creditRatingScore: number; // 0..100
+  parentCompanyId?: string;
+  publicListing?: unknown;
+}
+
+export interface PatentRecord {
+  techId: string;
+  ownerCompanyId: string;
+  grantedQuarter: number;
+  expiresQuarter: number;
+  policy: 'exclusive' | 'open_license' | 'regional_exclusive';
+  royaltyPerUnitUsd: number;
+  licenseeCompanyIds: string[];
+}
+
+export interface ActiveRegulationState {
+  regulationId: string;
+  status: 'announced' | 'active';
+  quartersUntilEffective: number;
+}
+
+export interface ActiveEventState {
+  eventId: string;
+  expiresQuarter: number;
+  affectedRegionIds: string[] | 'global';
+  macroModifiers: EventDefinition['macroModifiers'];
+}
+
+export interface RegionRuntimeState {
+  regionId: string;
+  macro: RegionMacroAnchor;
+  effectiveDemandMultiplier: number;
+  activeBodyStyleWeights: Record<string, number>;
+  totalMarketSizeUnits: number;
+  companyMarketShares: Record<string, number>;
+}
+
+export interface GameOverSummary {
+  status: 'bankruptcy' | 'victory_1935';
+  reason: string;
+  quarterIndex: number;
+  summaryMetrics: Record<string, number>;
+}
+
+export interface GameState {
+  schemaVersion: number;
+  difficulty: DifficultyPreset;
+  seed: number;
+  prngState: number;
+  companyName: string;
+  date: {
+    year: number;
+    quarter: 1 | 2 | 3 | 4;
+    totalQuartersElapsed: number;
+    currentEraId: string;
+  };
+  playerCompany: CompanyState;
+  aiCompanies: CompanyState[];
+  patents: PatentRecord[];
+  activeRegulations: ActiveRegulationState[];
+  activeEvents: ActiveEventState[];
+  triggeredEventIds: string[];
+  pendingBoardEvents: EventDefinition[];
+  regionStates: Record<string, RegionRuntimeState>;
+  commodityPrices: Record<CommodityId, number>;
+  gameOver?: GameOverSummary;
+  extensions?: {
+    motorsport?: unknown;
+    workforce?: unknown;
+    stockMarket?: unknown;
+  };
+}

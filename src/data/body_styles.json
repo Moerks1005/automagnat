@@ -1,0 +1,202 @@
+[
+  {
+    "id": "runabout",
+    "name": "Runabout / Zweisitzer",
+    "availableFromYear": 1900,
+    "obsoleteAfterYear": 1920,
+    "costMultiplier": 0.80,
+    "weightKgBase": 480,
+    "dragCdBase": 0.82,
+    "targetSegments": ["economy", "sport"],
+    "popularityAnchors": [
+      { "year": 1900, "weight": 0.48 },
+      { "year": 1908, "weight": 0.42 },
+      { "year": 1915, "weight": 0.22 },
+      { "year": 1920, "weight": 0.12 },
+      { "year": 1928, "weight": 0.02 },
+      { "year": 1935, "weight": 0.01 }
+    ],
+    "svgGeometry": {
+      "roofHeightRatio": 0.08,
+      "cabinLengthRatio": 0.40,
+      "trunkLengthRatio": 0.18,
+      "hasOpenCabin": true,
+      "hasRunningBoards": false,
+      "wheelStyle": "spoke",
+      "fenderCurvature": 0.15
+    }
+  },
+  {
+    "id": "phaeton",
+    "name": "Offener Phaeton / Tourenwagen",
+    "availableFromYear": 1900,
+    "costMultiplier": 0.95,
+    "weightKgBase": 680,
+    "dragCdBase": 0.78,
+    "targetSegments": ["family", "economy", "utility"],
+    "popularityAnchors": [
+      { "year": 1900, "weight": 0.45 },
+      { "year": 1910, "weight": 0.58 },
+      { "year": 1915, "weight": 0.65 },
+      { "year": 1925, "weight": 0.35 },
+      { "year": 1930, "weight": 0.14 },
+      { "year": 1935, "weight": 0.08 }
+    ],
+    "svgGeometry": {
+      "roofHeightRatio": 0.15,
+      "cabinLengthRatio": 0.52,
+      "trunkLengthRatio": 0.12,
+      "hasOpenCabin": true,
+      "hasRunningBoards": true,
+      "wheelStyle": "spoke",
+      "fenderCurvature": 0.25
+    }
+  },
+  {
+    "id": "touring",
+    "name": "Großer Tourenwagen (Touring)",
+    "availableFromYear": 1904,
+    "costMultiplier": 1.05,
+    "weightKgBase": 860,
+    "dragCdBase": 0.74,
+    "targetSegments": ["family", "executive", "luxury"],
+    "popularityAnchors": [
+      { "year": 1904, "weight": 0.20 },
+      { "year": 1912, "weight": 0.48 },
+      { "year": 1920, "weight": 0.42 },
+      { "year": 1928, "weight": 0.20 },
+      { "year": 1935, "weight": 0.06 }
+    ],
+    "svgGeometry": {
+      "roofHeightRatio": 0.22,
+      "cabinLengthRatio": 0.56,
+      "trunkLengthRatio": 0.14,
+      "hasOpenCabin": true,
+      "hasRunningBoards": true,
+      "wheelStyle": "artillery",
+      "fenderCurvature": 0.32
+    }
+  },
+  {
+    "id": "roadster",
+    "name": "Sport-Roadster",
+    "availableFromYear": 1906,
+    "costMultiplier": 1.08,
+    "weightKgBase": 640,
+    "dragCdBase": 0.68,
+    "targetSegments": ["sport", "executive"],
+    "popularityAnchors": [
+      { "year": 1906, "weight": 0.08 },
+      { "year": 1915, "weight": 0.18 },
+      { "year": 1925, "weight": 0.26 },
+      { "year": 1930, "weight": 0.24 },
+      { "year": 1935, "weight": 0.18 }
+    ],
+    "svgGeometry": {
+      "roofHeightRatio": 0.12,
+      "cabinLengthRatio": 0.36,
+      "trunkLengthRatio": 0.22,
+      "hasOpenCabin": true,
+      "hasRunningBoards": true,
+      "wheelStyle": "spoke",
+      "fenderCurvature": 0.55
+    }
+  },
+  {
+    "id": "sedan",
+    "name": "Geschlossene Limousine (Sedan)",
+    "availableFromYear": 1912,
+    "costMultiplier": 1.15,
+    "weightKgBase": 920,
+    "dragCdBase": 0.62,
+    "targetSegments": ["family", "executive", "economy"],
+    "popularityAnchors": [
+      { "year": 1912, "weight": 0.08 },
+      { "year": 1920, "weight": 0.28 },
+      { "year": 1928, "weight": 0.58 },
+      { "year": 1935, "weight": 0.72 }
+    ],
+    "svgGeometry": {
+      "roofHeightRatio": 0.92,
+      "cabinLengthRatio": 0.50,
+      "trunkLengthRatio": 0.20,
+      "hasOpenCabin": false,
+      "hasRunningBoards": true,
+      "wheelStyle": "disc",
+      "fenderCurvature": 0.65
+    }
+  },
+  {
+    "id": "coupe",
+    "name": "Geschlossenes Coupé",
+    "availableFromYear": 1914,
+    "costMultiplier": 1.12,
+    "weightKgBase": 810,
+    "dragCdBase": 0.58,
+    "targetSegments": ["sport", "executive", "economy"],
+    "popularityAnchors": [
+      { "year": 1914, "weight": 0.06 },
+      { "year": 1922, "weight": 0.22 },
+      { "year": 1929, "weight": 0.32 },
+      { "year": 1935, "weight": 0.36 }
+    ],
+    "svgGeometry": {
+      "roofHeightRatio": 0.82,
+      "cabinLengthRatio": 0.38,
+      "trunkLengthRatio": 0.24,
+      "hasOpenCabin": false,
+      "hasRunningBoards": true,
+      "wheelStyle": "disc",
+      "fenderCurvature": 0.72
+    }
+  },
+  {
+    "id": "limousine",
+    "name": "Repräsentations-Limousine (Chauffeur)",
+    "availableFromYear": 1908,
+    "costMultiplier": 1.48,
+    "weightKgBase": 1280,
+    "dragCdBase": 0.66,
+    "targetSegments": ["luxury", "executive"],
+    "popularityAnchors": [
+      { "year": 1908, "weight": 0.08 },
+      { "year": 1918, "weight": 0.14 },
+      { "year": 1926, "weight": 0.18 },
+      { "year": 1935, "weight": 0.16 }
+    ],
+    "svgGeometry": {
+      "roofHeightRatio": 0.98,
+      "cabinLengthRatio": 0.58,
+      "trunkLengthRatio": 0.16,
+      "hasOpenCabin": false,
+      "hasRunningBoards": true,
+      "wheelStyle": "artillery",
+      "fenderCurvature": 0.52
+    }
+  },
+  {
+    "id": "light_truck",
+    "name": "Leichter Liefer- & Pritschenwagen",
+    "availableFromYear": 1905,
+    "costMultiplier": 0.92,
+    "weightKgBase": 980,
+    "dragCdBase": 0.80,
+    "targetSegments": ["utility"],
+    "popularityAnchors": [
+      { "year": 1905, "weight": 0.06 },
+      { "year": 1914, "weight": 0.20 },
+      { "year": 1922, "weight": 0.28 },
+      { "year": 1930, "weight": 0.34 },
+      { "year": 1935, "weight": 0.38 }
+    ],
+    "svgGeometry": {
+      "roofHeightRatio": 0.90,
+      "cabinLengthRatio": 0.30,
+      "trunkLengthRatio": 0.42,
+      "hasOpenCabin": false,
+      "hasRunningBoards": true,
+      "wheelStyle": "artillery",
+      "fenderCurvature": 0.35
+    }
+  }
+]

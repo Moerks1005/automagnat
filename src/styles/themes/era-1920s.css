@@ -1,0 +1,80 @@
+/* Epoche 2 (1914–1928): Krieg, Fließband & Goldene Zwanziger — Werkskarten-Elfenbein, Stahlblau, Maschinen-Ocker */
+html[data-era='1920s'] {
+  color-scheme: light;
+
+  --bg-canvas: #ECEAE3;
+  --bg-surface: #F7F5EF;
+  --bg-elevated: #FFFFFF;
+  --bg-subtle: #E0DDD3;
+  --bg-pattern: linear-gradient(to bottom, rgba(29, 53, 80, 0.04) 1px, transparent 1px);
+  --bg-pattern-size: 100% 24px;
+  --overlay-scrim: rgba(18, 32, 49, 0.58);
+
+  --font-display: 'Josefin Sans', 'Inter', sans-serif;
+  --font-body: 'Inter', 'Josefin Sans', system-ui, sans-serif;
+  --font-ui: 'Josefin Sans', 'Inter', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+
+  --text-primary: #1D3550;
+  --text-secondary: #334B66;
+  --text-muted: #505F70;
+  --text-on-accent: #F7F5EF;
+
+  --accent-primary: #1D3550;
+  --accent-secondary: #B36B1E;
+  --accent-text: #854B0D;
+  --accent-soft: rgba(179, 107, 30, 0.14);
+
+  --border-primary: #1D3550;
+  --border-subtle: #C7C3B6;
+  --border-inner: rgba(29, 53, 80, 0.15);
+  --radius-card: 3px;
+  --radius-control: 3px;
+  --shadow-card: 0 2px 5px rgba(29, 53, 80, 0.09);
+  --shadow-elevated: 0 12px 26px rgba(18, 32, 49, 0.24);
+
+  --status-green-bg: #DFEFE4;
+  --status-green-border: #276840;
+  --status-green-text: #154829;
+  --status-yellow-bg: #FAEECE;
+  --status-yellow-border: #9E6212;
+  --status-yellow-text: #6B3F05;
+  --status-red-bg: #F9E0DE;
+  --status-red-border: #9B2820;
+  --status-red-text: #741610;
+
+  --chart-primary: #1D3550;
+  --chart-primary-fill: rgba(29, 53, 80, 0.2);
+  --chart-reference: #B36B1E;
+  --chart-grid: rgba(29, 53, 80, 0.15);
+  --chart-series-1: #1D3550;
+  --chart-series-2: #B36B1E;
+  --chart-series-3: #246854;
+  --chart-series-4: #A63329;
+
+  --silhouette-stroke: #1D3550;
+  --silhouette-fill: #E8E5DC;
+  --silhouette-accent: #B36B1E;
+  --silhouette-glass: rgba(29, 53, 80, 0.15);
+  --silhouette-wheel: #1A2430;
+  --silhouette-ground: rgba(29, 53, 80, 0.3);
+
+  --map-ocean: #E2DFD6;
+  --map-graticule: rgba(29, 53, 80, 0.12);
+  --map-land-default: #CFCBC0;
+  --map-land-stroke: #415163;
+  --map-land-selected: #1D3550;
+}
+
+/* Industrielle Werkskarte: markante obere Kopfleiste & präzise Kanten */
+html[data-era='1920s'] .era-card {
+  border: 1px solid var(--border-subtle);
+  border-top: 3px solid var(--accent-primary);
+  box-shadow: var(--shadow-card);
+}
+
+html[data-era='1920s'] .era-card-accent {
+  border: 1px solid var(--accent-primary);
+  border-top: 4px solid var(--accent-secondary);
+  box-shadow: var(--shadow-card);
+}

@@ -1,0 +1,516 @@
+import {
+  getBodyStylePopularityAtDate,
+  getCommodityPricesAtDate,
+  getRegionMacroAtDate,
+} from './interpolator';
+import { evaluateAllCompaniesCompliance, syncActiveRegulations } from './modules/regulations';
+import { createComponentFromPayload, createVehicleModelFromPayload } from './modules/rd';
+import { nextRandom } from './prng';
+import type {
+  BodyStyleDefinition,
+  CommodityId,
+  EraDefinition,
+  FactoryTierId,
+  ManufacturerDefinition,
+  RegionDefinition,
+  StaticGameDataset,
+} from './types/dataSchemas';
+import type {
+  CompanyState,
+  DifficultyPreset,
+  FactoryState,
+  GameState,
+  RegionRuntimeState,
+} from './types/gameState';
+import type { NewGameConfig } from './types/commands';
+
+export interface FactoryTierConfig {
+  id: FactoryTierId;
+  name: string;
+  capacityPerQuarter: number;
+  fixedCostPerQuarterUsd: number;
+  buildCostUsd: number;
+  buildQuarters: number;
+  retoolQuarters: number;
+  laborMultiplier: number;
+  availableFromYear: number;
+}
+
+export const FACTORY_TIERS: Record<FactoryTierId, FactoryTierConfig> = {
+  workshop: {
+    id: 'workshop',
+    name: 'Manufaktur-Werkstatt',
+    capacityPerQuarter: 65,
+    fixedCostPerQuarterUsd: 5500,
+    buildCostUsd: 18000,
+    buildQuarters: 2,
+    retoolQuarters: 1,
+    laborMultiplier: 1.15,
+    availableFromYear: 1900,
+  },
+  batch_line: {
+    id: 'batch_line',
+    name: 'Gruppenfertigung',
+    capacityPerQuarter: 260,
+    fixedCostPerQuarterUsd: 19000,
+    buildCostUsd: 52000,
+    buildQuarters: 3,
+    retoolQuarters: 2,
+    laborMultiplier: 0.92,
+    availableFromYear: 1906,
+  },
+  assembly_line: {
+    id: 'assembly_line',
+    name: 'Fließbandwerk',
+    capacityPerQuarter: 1200,
+    fixedCostPerQuarterUsd: 58000,
+    buildCostUsd: 145000,
+    buildQuarters: 4,
+    retoolQuarters: 3,
+    laborMultiplier: 0.65,
+    availableFromYear: 1913,
+  },
+  automated_line: {
+    id: 'automated_line',
+    name: 'Automatisierte Linie',
+    capacityPerQuarter: 3500,
+    fixedCostPerQuarterUsd: 135000,
+    buildCostUsd: 380000,
+    buildQuarters: 5,
+    retoolQuarters: 3,
+    laborMultiplier: 0.45,
+    availableFromYear: 1975,
+  },
+};
+
+const PLAYER_STARTING_CASH: Record<DifficultyPreset, number> = {
+  realistic: 85000,
+  hardcore: 65000,
+  pioneer: 115000,
+};
+
+function buildInitialDealerPresence(
+  homeRegionId: string,
+  regions: RegionDefinition[],
+  homePresence: number,
+  nearPresence: number,
+): Record<string, number> {
+  const homeRegion = regions.find((r) => r.id === homeRegionId) ?? regions[0];
+  const presence: Record<string, number> = {};
+
+  for (const region of regions) {
+    if (region.id === homeRegionId) {
+      presence[region.id] = homePresence;
+      continue;
+    }
+    const shipCost = homeRegion?.shippingCostPerUnit[region.id] ?? 150;
+    if (shipCost <= 75) {
+      presence[region.id] = nearPresence;
+    } else if (shipCost <= 130) {
+      presence[region.id] = 0.05;
+    } else {
+      presence[region.id] = 0.02;
+    }
+  }
+
+  return presence;
+}
+
+function createEmptyInventoryByRegion(
+  regions: RegionDefinition[],
+): Record<string, Record<string, number>> {
+  const inv: Record<string, Record<string, number>> = {};
+  for (const region of regions) {
+    inv[region.id] = {};
+  }
+  return inv;
+}
+
+function selectStarterBodyStyle(
+  mfr: ManufacturerDefinition,
+  bodyStyles: BodyStyleDefinition[],
+  year: number,
+): BodyStyleDefinition {
+  const available = bodyStyles.filter(
+    (b) => b.availableFromYear <= year && (b.obsoleteAfterYear === undefined || b.obsoleteAfterYear >= year),
+  );
+  const pool = available.length > 0 ? available : bodyStyles;
+
+  const preferredOrder =
+    mfr.personality.luxuryFocus >= 0.62
+      ? ['touring', 'limousine', 'phaeton', 'sedan', 'roadster', 'runabout']
+      : mfr.personality.massMarket >= 0.65
+        ? ['runabout', 'phaeton', 'light_truck', 'sedan', 'touring']
+        : ['phaeton', 'touring', 'roadster', 'runabout', 'sedan'];
+
+  for (const preferredId of preferredOrder) {
+    const match = pool.find((b) => b.id === preferredId);
+    if (match) return match;
+  }
+
+  return pool[0];
+}
+
+export function createAiCompanyFromManufacturer(
+  mfr: ManufacturerDefinition,
+  dataset: StaticGameDataset,
+  era: EraDefinition,
+  commodityPrices: Record<CommodityId, number>,
+  year: number,
+  quarterIndex: number,
+  difficulty: DifficultyPreset,
+): CompanyState {
+  const cashMultiplier =
+    difficulty === 'hardcore' ? 1.15 : difficulty === 'pioneer' ? 0.85 : 1.0;
+  const rdMultiplier =
+    difficulty === 'hardcore' ? 1.25 : difficulty === 'pioneer' ? 0.85 : 1.0;
+
+  const homeRegion =
+    dataset.regions.find((r) => r.id === mfr.homeRegionId) ?? dataset.regions[0];
+  const regions = dataset.regions;
+
+  const isLuxury = mfr.personality.luxuryFocus >= 0.62;
+  const isMass = mfr.personality.massMarket >= 0.68 && !isLuxury;
+
+  const engineComp = createComponentFromPayload(
+    `${mfr.id}_eng_${quarterIndex}`,
+    {
+      name: `${mfr.shortName} Typ-${isLuxury ? 'IV' : isMass ? 'I' : 'II'} Motor`,
+      type: 'engine',
+      engineSpec: {
+        cylinders: isLuxury ? (year >= 1912 ? 4 : 2) : isMass ? 1 : 2,
+        layout: 'inline',
+        boreMm: isLuxury ? 92 : isMass ? 78 : 84,
+        strokeMm: isLuxury ? 110 : isMass ? 90 : 100,
+        displacementCc: isLuxury ? 2925 : isMass ? 860 : 1108,
+        valvetrain: year >= 1915 && mfr.personality.innovation > 0.6 ? 'ohv' : 'sv',
+        cooling: isMass && year < 1908 ? 'air' : 'water',
+        ignition: year >= 1914 ? 'battery_coil' : 'magneto',
+        hasElectricStarter: year >= 1914,
+        powerFocus: isLuxury ? 62 : isMass ? 36 : 48,
+        durabilityFocus: Math.round(45 + mfr.personality.innovation * 20),
+        costFocus: isMass ? 68 : isLuxury ? 25 : 48,
+      },
+    },
+    era,
+    [],
+    quarterIndex,
+  );
+  engineComp.status = 'ready';
+  engineComp.rdProgress = engineComp.rdRequired;
+
+  const transComp = createComponentFromPayload(
+    `${mfr.id}_trans_${quarterIndex}`,
+    {
+      name: `${mfr.shortName} ${isLuxury ? '3-Gang' : '2-Gang'} Getriebe`,
+      type: 'transmission',
+      transmissionSpec: {
+        gears: isLuxury || year >= 1910 ? 3 : 2,
+        shiftType: isMass && year >= 1908 ? 'planetary' : 'sliding_mesh',
+        ratioFocus: isLuxury ? 60 : 45,
+      },
+    },
+    era,
+    [],
+    quarterIndex,
+  );
+  transComp.status = 'ready';
+  transComp.rdProgress = transComp.rdRequired;
+
+  const chassisComp = createComponentFromPayload(
+    `${mfr.id}_chas_${quarterIndex}`,
+    {
+      name: `${mfr.shortName} Standard-Chassis`,
+      type: 'chassis',
+      chassisSpec: {
+        frameType: isLuxury || year >= 1908 ? 'steel_ladder' : 'wood_ladder',
+        wheelbaseMm: isLuxury ? 2850 : isMass ? 2100 : 2400,
+        suspensionType: 'leaf_solid',
+        brakeType: year >= 1922 ? 'four_wheel_mechanical' : 'rear_mechanical',
+        ruggednessFocus: isMass ? 58 : 50,
+      },
+    },
+    era,
+    [],
+    quarterIndex,
+  );
+  chassisComp.status = 'ready';
+  chassisComp.rdProgress = chassisComp.rdRequired;
+
+  const regionalImages: Record<string, CompanyState['globalImage']> = {};
+  for (const region of regions) {
+    regionalImages[region.id] = { ...mfr.startingImage };
+  }
+
+  const dealerPresence = buildInitialDealerPresence(
+    mfr.homeRegionId,
+    regions,
+    0.55,
+    0.15,
+  );
+
+  const nearbyRegions = regions
+    .filter(
+      (r) =>
+        r.id !== mfr.homeRegionId &&
+        (homeRegion?.shippingCostPerUnit[r.id] ?? 999) <= 85,
+    )
+    .slice(0, 2);
+
+  const enabledRegionIds = [mfr.homeRegionId, ...nearbyRegions.map((r) => r.id)];
+
+  const company: CompanyState = {
+    id: mfr.id,
+    isPlayer: false,
+    name: mfr.defaultName,
+    homeRegionId: mfr.homeRegionId,
+    cashUsd: Math.round(mfr.startingCashUsd * cashMultiplier),
+    loans: [],
+    factories: [],
+    components: [engineComp, transComp, chassisComp],
+    models: [],
+    unlockedTechIds: [],
+    activeTechProject: null,
+    managers: {},
+    globalImage: { ...mfr.startingImage },
+    regionalImages,
+    regionalInventory: createEmptyInventoryByRegion(regions),
+    inventoryAgeQuarters: createEmptyInventoryByRegion(regions),
+    dealerPresence,
+    marketingBudgetUsd: 1200 + Math.round(mfr.personality.aggressiveness * 1800),
+    marketingFocus: isLuxury ? 'prestige' : mfr.personality.innovation > 0.7 ? 'innovation' : 'reliability',
+    rdBudgetUsd: Math.round((2600 + mfr.personality.innovation * 2800) * rdMultiplier),
+    activePlayerModifiers: [],
+    activeGrayAreaRisks: [],
+    insolvencyQuarters: 0,
+    totalUnitsSold: 0,
+    totalRevenueUsd: 0,
+    lastQuarterProfitUsd: 0,
+    creditRatingScore: 72,
+    parentCompanyId: mfr.parentCompanyId,
+  };
+
+  const bodyStyle = selectStarterBodyStyle(mfr, dataset.bodyStyles, year);
+  const interiorLevel =
+    mfr.personality.luxuryFocus >= 0.8
+      ? 'luxury'
+      : isLuxury
+        ? 'comfort'
+        : isMass
+          ? 'basic'
+          : 'standard';
+
+  const starterModel = createVehicleModelFromPayload(
+    `${mfr.id}_model_${quarterIndex}`,
+    {
+      name: `${mfr.shortName} ${isLuxury ? 'Grand' : isMass ? 'Volks' : 'Tourer'} ${year}`,
+      bodyStyleId: bodyStyle.id,
+      engineId: engineComp.id,
+      transmissionId: transComp.id,
+      chassisId: chassisComp.id,
+      interiorLevel,
+      bodyMaterial: 'wood_steel',
+      qaLevel: isLuxury ? 1.15 : 1.0,
+      cutCornersActive: false,
+      subsystemTechIds: [],
+      supplierKitIds: [],
+      initialPriceUsd: 900,
+      enabledRegionIds,
+    },
+    company,
+    era,
+    dataset,
+    commodityPrices,
+  );
+
+  // Calibrate realistic competitive launch price relative to unitCostUsd and segment reference
+  const markup = 1.42 + mfr.personality.luxuryFocus * 0.55 - mfr.personality.massMarket * 0.16;
+  const computedPrice = Math.max(starterModel.unitCostUsd + 150, Math.round(starterModel.unitCostUsd * markup));
+  for (const region of regions) {
+    starterModel.regionalPrices[region.id] = computedPrice;
+  }
+  starterModel.status = 'active';
+  starterModel.rdProgress = starterModel.rdRequired;
+  company.models.push(starterModel);
+
+  const exportAllocations: Record<string, number> = { [mfr.homeRegionId]: 75 };
+  if (nearbyRegions.length === 1) {
+    exportAllocations[nearbyRegions[0].id] = 25;
+  } else if (nearbyRegions.length >= 2) {
+    exportAllocations[nearbyRegions[0].id] = 15;
+    exportAllocations[nearbyRegions[1].id] = 10;
+  } else {
+    exportAllocations[mfr.homeRegionId] = 100;
+  }
+
+  const starterFactory: FactoryState = {
+    id: `fac_${mfr.id}_1`,
+    regionId: mfr.homeRegionId,
+    name: `${mfr.shortName} Stammwerk`,
+    tier: 'workshop',
+    capacityPerQuarter: FACTORY_TIERS.workshop.capacityPerQuarter,
+    fixedCostPerQuarterUsd: FACTORY_TIERS.workshop.fixedCostPerQuarterUsd,
+    status: 'active',
+    quartersRemaining: 0,
+    assignedModelId: starterModel.id,
+    targetProductionUnits: Math.min(
+      FACTORY_TIERS.workshop.capacityPerQuarter,
+      40 + Math.round(mfr.personality.aggressiveness * 25),
+    ),
+    exportAllocations,
+    lastQuarterProducedUnits: 0,
+  };
+  company.factories.push(starterFactory);
+
+  return company;
+}
+
+export function createInitialGameState(
+  config: NewGameConfig,
+  dataset: StaticGameDataset,
+): GameState {
+  const startYear = 1900;
+  const startQuarter: 1 | 2 | 3 | 4 = 1;
+
+  const pioneerEra =
+    dataset.eras.find((e) => e.id === 'era_pioneer_1900') ??
+    dataset.eras.find((e) => startYear >= e.startYear && startYear <= e.endYear) ??
+    dataset.eras[0];
+
+  const homeRegion =
+    dataset.regions.find((r) => r.id === config.homeRegionId) ?? dataset.regions[0];
+  const resolvedHomeRegionId = homeRegion.id;
+
+  const commodityPrices = getCommodityPricesAtDate(
+    dataset.commodities,
+    startYear,
+    startQuarter,
+  );
+  const activeBodyStyleWeights = getBodyStylePopularityAtDate(
+    dataset.bodyStyles,
+    startYear,
+    startQuarter,
+  );
+
+  const regionStates: Record<string, RegionRuntimeState> = {};
+  for (const region of dataset.regions) {
+    const macro = getRegionMacroAtDate(region, startYear, startQuarter);
+    regionStates[region.id] = {
+      regionId: region.id,
+      macro,
+      effectiveDemandMultiplier: 1.0,
+      activeBodyStyleWeights: { ...activeBodyStyleWeights },
+      totalMarketSizeUnits: Math.max(
+        10,
+        Math.round(macro.populationM * 1000 * macro.motorizationRate * 0.028),
+      ),
+      companyMarketShares: {},
+    };
+  }
+
+  const startingImage = {
+    prestige: 35,
+    sportiness: 30,
+    reliability: 40,
+    innovation: 35,
+  };
+  const regionalImages: Record<string, CompanyState['globalImage']> = {};
+  for (const region of dataset.regions) {
+    regionalImages[region.id] = { ...startingImage };
+  }
+
+  const playerFactory: FactoryState = {
+    id: 'fac_player_1',
+    regionId: resolvedHomeRegionId,
+    name: `${homeRegion.defaultName} Manufaktur I`,
+    tier: 'workshop',
+    capacityPerQuarter: FACTORY_TIERS.workshop.capacityPerQuarter,
+    fixedCostPerQuarterUsd: FACTORY_TIERS.workshop.fixedCostPerQuarterUsd,
+    status: 'active',
+    quartersRemaining: 0,
+    assignedModelId: null,
+    targetProductionUnits: 0,
+    exportAllocations: { [resolvedHomeRegionId]: 100 },
+    lastQuarterProducedUnits: 0,
+  };
+
+  const playerCompany: CompanyState = {
+    id: 'player',
+    isPlayer: true,
+    name: config.companyName.trim() || 'Automobilwerke',
+    homeRegionId: resolvedHomeRegionId,
+    cashUsd: PLAYER_STARTING_CASH[config.difficulty] ?? 85000,
+    loans: [],
+    factories: [playerFactory],
+    components: [],
+    models: [],
+    unlockedTechIds: [],
+    activeTechProject: null,
+    managers: {},
+    globalImage: { ...startingImage },
+    regionalImages,
+    regionalInventory: createEmptyInventoryByRegion(dataset.regions),
+    inventoryAgeQuarters: createEmptyInventoryByRegion(dataset.regions),
+    dealerPresence: buildInitialDealerPresence(
+      resolvedHomeRegionId,
+      dataset.regions,
+      0.55,
+      0.12,
+    ),
+    marketingBudgetUsd: 1500,
+    marketingFocus: 'reliability',
+    rdBudgetUsd: 3500,
+    activePlayerModifiers: [],
+    activeGrayAreaRisks: [],
+    insolvencyQuarters: 0,
+    totalUnitsSold: 0,
+    totalRevenueUsd: 0,
+    lastQuarterProfitUsd: 0,
+    creditRatingScore:
+      config.difficulty === 'hardcore' ? 65 : config.difficulty === 'pioneer' ? 78 : 72,
+  };
+
+  const aiCompanies: CompanyState[] = dataset.manufacturers
+    .filter((mfr) => mfr.foundedYear <= startYear)
+    .map((mfr) =>
+      createAiCompanyFromManufacturer(
+        mfr,
+        dataset,
+        pioneerEra,
+        commodityPrices,
+        startYear,
+        0,
+        config.difficulty,
+      ),
+    );
+
+  const initialPrng = nextRandom(config.seed | 0).nextState;
+
+  const state: GameState = {
+    schemaVersion: 1,
+    difficulty: config.difficulty,
+    seed: config.seed,
+    prngState: initialPrng,
+    companyName: playerCompany.name ?? 'Automobilwerke',
+    date: {
+      year: startYear,
+      quarter: startQuarter,
+      totalQuartersElapsed: 0,
+      currentEraId: pioneerEra?.id ?? 'era_pioneer_1900',
+    },
+    playerCompany,
+    aiCompanies,
+    patents: [],
+    activeRegulations: [],
+    activeEvents: [],
+    triggeredEventIds: [],
+    pendingBoardEvents: [],
+    regionStates,
+    commodityPrices,
+  };
+
+  syncActiveRegulations(state, dataset);
+  evaluateAllCompaniesCompliance(state, dataset);
+
+  return state;
+}

@@ -1,0 +1,684 @@
+import type {
+  AttributeKey,
+  BodyStyleDefinition,
+  BuyerSegment,
+  ImageAxis,
+  StaticGameDataset,
+} from '../types/dataSchemas';
+import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
+
+const BUYER_SEGMENTS: BuyerSegment[] = [
+  'economy',
+  'family',
+  'executive',
+  'luxury',
+  'sport',
+  'utility',
+];
+
+const SEGMENT_PRICE_MULTIPLIER: Record<BuyerSegment, number> = {
+  economy: 0.22,
+  family: 0.34,
+  executive: 0.55,
+  luxury: 0.95,
+  sport: 0.65,
+  utility: 0.32,
+};
+
+interface SegmentProfile {
+  attrWeights: Record<AttributeKey, number>;
+  imageWeights: Record<ImageAxis, number>;
+  priceSensitivity: number;
+  safetyWeight: number;
+}
+
+const SEGMENT_PROFILES: Record<BuyerSegment, SegmentProfile> = {
+  economy: {
+    attrWeights: {
+      efficiency: 0.34,
+      reliability: 0.28,
+      comfort: 0.12,
+      safety: 0.12,
+      performance: 0.08,
+      style: 0.06,
+    },
+    imageWeights: { reliability: 0.6, innovation: 0.2, prestige: 0.1, sportiness: 0.1 },
+    priceSensitivity: 1.35,
+    safetyWeight: 0.14,
+  },
+  family: {
+    attrWeights: {
+      reliability: 0.28,
+      comfort: 0.24,
+      safety: 0.24,
+      efficiency: 0.14,
+      style: 0.06,
+      performance: 0.04,
+    },
+    imageWeights: { reliability: 0.55, prestige: 0.2, innovation: 0.15, sportiness: 0.1 },
+    priceSensitivity: 1.05,
+    safetyWeight: 0.32,
+  },
+  executive: {
+    attrWeights: {
+      comfort: 0.28,
+      style: 0.22,
+      performance: 0.18,
+      safety: 0.16,
+      reliability: 0.12,
+      efficiency: 0.04,
+    },
+    imageWeights: { prestige: 0.5, innovation: 0.25, reliability: 0.2, sportiness: 0.05 },
+    priceSensitivity: 0.8,
+    safetyWeight: 0.28,
+  },
+  luxury: {
+    attrWeights: {
+      comfort: 0.34,
+      style: 0.26,
+      safety: 0.16,
+      performance: 0.14,
+      reliability: 0.1,
+      efficiency: 0,
+    },
+    imageWeights: { prestige: 0.65, innovation: 0.15, reliability: 0.15, sportiness: 0.05 },
+    priceSensitivity: 0.55,
+    safetyWeight: 0.3,
+  },
+  sport: {
+    attrWeights: {
+      performance: 0.42,
+      style: 0.28,
+      safety: 0.1,
+      reliability: 0.1,
+      comfort: 0.06,
+      efficiency: 0.04,
+    },
+    imageWeights: { sportiness: 0.55, prestige: 0.25, innovation: 0.15, reliability: 0.05 },
+    priceSensitivity: 0.85,
+    safetyWeight: 0.12,
+  },
+  utility: {
+    attrWeights: {
+      reliability: 0.36,
+      efficiency: 0.24,
+      performance: 0.18,
+      safety: 0.12,
+      comfort: 0.08,
+      style: 0.02,
+    },
+    imageWeights: { reliability: 0.7, innovation: 0.15, prestige: 0.05, sportiness: 0.1 },
+    priceSensitivity: 1.15,
+    safetyWeight: 0.16,
+  },
+};
+
+export interface ModelSaleStat {
+  units: number;
+  revenue: number;
+  topRegionId: string | null;
+}
+
+export interface GlobalMarketSimulationResult {
+  revenueByCompany: Record<string, number>;
+  salesUnitsByCompany: Record<string, number>;
+  modelSalesByCompany: Record<string, Record<string, ModelSaleStat>>;
+  inventoryHoldingByCompany: Record<string, number>;
+  regulatoryPenaltiesByCompany: Record<string, number>;
+}
+
+function getAllCompanies(state: GameState): CompanyState[] {
+  return [state.playerCompany, ...state.aiCompanies];
+}
+
+function getRestrictedRegionSet(company: CompanyState, currentQ: number): Set<string> {
+  const restricted = new Set<string>();
+  for (const mod of company.activePlayerModifiers) {
+    if (mod.expiresQuarter > currentQ && mod.restrictedExportRegions) {
+      for (const rId of mod.restrictedExportRegions) {
+        if (rId !== company.homeRegionId) {
+          restricted.add(rId);
+        }
+      }
+    }
+  }
+  return restricted;
+}
+
+function getCompanyDemandMultiplier(company: CompanyState, currentQ: number): number {
+  let mult = 1.0;
+  for (const mod of company.activePlayerModifiers) {
+    if (mod.expiresQuarter > currentQ && mod.demandMultiplier !== undefined) {
+      mult *= mod.demandMultiplier;
+    }
+  }
+  const salesMgr = company.managers.sales;
+  if (salesMgr) {
+    // Small sales manager bonus (2% - 6%)
+    if (salesMgr.archetypeId.includes('veteran')) mult *= 1.06;
+    else if (salesMgr.archetypeId.includes('senior')) mult *= 1.04;
+    else mult *= 1.02;
+  }
+  return mult;
+}
+
+function getSalesVelocityBonus(company: CompanyState, dataset: StaticGameDataset): number {
+  const salesMgr = company.managers.sales;
+  if (!salesMgr) return 0;
+  const archetype = dataset.managers.find((m) => m.id === salesMgr.archetypeId);
+  if (archetype && archetype.perkEffect.metric === 'sales_velocity') {
+    return archetype.perkEffect.value;
+  }
+  return 0;
+}
+
+function computeModelSegmentUtility(
+  company: CompanyState,
+  model: VehicleModel,
+  regionId: string,
+  segment: BuyerSegment,
+  state: GameState,
+  bodyStyleMap: Map<string, BodyStyleDefinition>
+): number {
+  const regionState = state.regionStates[regionId];
+  const macro = regionState.macro;
+  const profile = SEGMENT_PROFILES[segment];
+
+  const priceUsd = Math.max(100, model.regionalPrices[regionId] ?? model.unitCostUsd * 1.3);
+  const compliance = model.complianceByRegion[regionId];
+  const penaltyPerUnit = compliance?.status === 'penalized' ? compliance.penaltyPerUnitUsd : 0;
+  const effectivePrice = priceUsd + penaltyPerUnit * 0.5;
+
+  const refPrice = Math.max(380, macro.gdpPerCapitaUsd * SEGMENT_PRICE_MULTIPLIER[segment]);
+  const priceRatio = effectivePrice / refPrice;
+
+  let priceScore = 0;
+  if (priceRatio <= 1.0) {
+    priceScore = Math.min(1.25, (1.0 - priceRatio) * 1.85 * profile.priceSensitivity);
+    if ((segment === 'luxury' || segment === 'executive') && priceRatio < 0.48) {
+      // Luxury/executive buyers distrust bargain-basement pricing
+      priceScore -= (0.48 - priceRatio) * 2.4;
+    }
+  } else {
+    const over = priceRatio - 1.0;
+    priceScore = -(4.4 * over + 3.8 * over * over) * profile.priceSensitivity;
+  }
+
+  // Quality-adjusted fair value check: prevents cheap/mediocre cars from gouging luxury/executive segments
+  const avgAttr =
+    (model.attributes.performance +
+      model.attributes.comfort +
+      model.attributes.reliability +
+      model.attributes.safety +
+      model.attributes.efficiency +
+      model.attributes.style) /
+    6;
+  const regImg = company.regionalImages[regionId] ?? company.globalImage;
+  const fairMarkup = 1.25 + (avgAttr / 100) * 0.65 + (regImg.prestige / 100) * 0.35;
+  const fairValuePrice = Math.max(400, model.unitCostUsd * fairMarkup);
+  if (effectivePrice > fairValuePrice * 1.12) {
+    const gouge = effectivePrice / (fairValuePrice * 1.12) - 1.0;
+    priceScore -= 4.8 * gouge + 4.0 * gouge * gouge;
+  }
+
+  // Attribute utility (0..100 -> 0..1)
+  let attrWeighted = 0;
+  const attrKeys = Object.keys(profile.attrWeights) as AttributeKey[];
+  for (const key of attrKeys) {
+    attrWeighted += (model.attributes[key] / 100) * profile.attrWeights[key];
+  }
+  if (macro.fuelPriceIndex > 1.2) {
+    attrWeighted += ((model.attributes.efficiency - 40) / 100) * (macro.fuelPriceIndex - 1.2) * 0.25;
+  }
+  if (macro.roadQuality < 0.45) {
+    attrWeighted += ((model.attributes.reliability - 45) / 100) * (0.45 - macro.roadQuality) * 0.4;
+  }
+  const attrScore = attrWeighted * 4.55;
+
+  // Brand image utility
+  let imageWeighted = 0;
+  const imgKeys = Object.keys(profile.imageWeights) as ImageAxis[];
+  for (const key of imgKeys) {
+    imageWeighted += (regImg[key] / 100) * profile.imageWeights[key];
+  }
+  const imageScore = imageWeighted * 1.45;
+
+  // Safety star impact
+  const stars = compliance?.effectiveSafetyStars ?? model.safetyStars;
+  const safetyScore = (stars - 2.4) * profile.safetyWeight;
+
+  // Body style segment fit & era popularity trend
+  const body = bodyStyleMap.get(model.bodyStyleId);
+  let bodyFitScore = 0;
+  if (body) {
+    if (body.targetSegments.includes(segment)) {
+      bodyFitScore += 0.5;
+      if (segment === 'utility' && body.id === 'light_truck') bodyFitScore += 0.55;
+    } else {
+      bodyFitScore -= 4.2;
+    }
+    if (segment === 'family' && body.id === 'runabout') {
+      bodyFitScore -= 1.0;
+    }
+    const trendWeight = regionState.activeBodyStyleWeights[body.id] ?? 0.2;
+    bodyFitScore += (trendWeight - 0.25) * 0.85;
+  }
+
+  // Segment-specific minimum quality/performance expectations
+  let thresholdPenalty = 0;
+  if (segment === 'luxury') {
+    if (model.attributes.comfort < 45) thresholdPenalty -= (45 - model.attributes.comfort) * 0.1;
+    if (model.attributes.style < 42) thresholdPenalty -= (42 - model.attributes.style) * 0.08;
+  }
+  if (segment === 'executive' && model.attributes.comfort < 36) {
+    thresholdPenalty -= (36 - model.attributes.comfort) * 0.08;
+  }
+  if (segment === 'sport' && model.attributes.performance < 35) {
+    thresholdPenalty -= (35 - model.attributes.performance) * 0.07;
+  }
+
+  // Strict model aging (Q9..Q20 decline, >Q20 nearly unsellable)
+  let agePenalty = 0;
+  if (model.ageQuarters <= 2) {
+    agePenalty = 0.15;
+  } else if (model.ageQuarters > 20) {
+    agePenalty = -2.64 - 0.65 * (model.ageQuarters - 20);
+  } else if (model.ageQuarters > 8) {
+    agePenalty = -0.22 * (model.ageQuarters - 8);
+  }
+
+  // Stale inventory decay
+  const invAge = company.inventoryAgeQuarters[regionId]?.[model.id] ?? 0;
+  const stalePenalty = invAge > 4 ? -0.24 * (invAge - 4) : 0;
+  const discontinuedPenalty = model.status === 'discontinued' ? -0.85 : 0;
+
+  return (
+    priceScore +
+    attrScore +
+    imageScore +
+    safetyScore +
+    bodyFitScore +
+    thresholdPenalty +
+    agePenalty +
+    stalePenalty +
+    discontinuedPenalty
+  );
+}
+
+function updateDealerPresence(
+  company: CompanyState,
+  regionIds: string[],
+  shippedOrStockedRegions: Set<string>
+): void {
+  const activeModels = company.models.filter(
+    (m) => m.status === 'active' || m.status === 'facelift'
+  );
+  const enabledRegions = new Set<string>();
+  for (const model of activeModels) {
+    for (const [rId, enabled] of Object.entries(model.regionalSalesEnabled)) {
+      if (enabled) enabledRegions.add(rId);
+    }
+  }
+  const activeCount = Math.max(1, enabledRegions.size);
+  const mktBoostPerEnabled = Math.min(
+    0.045,
+    (Math.max(0, company.marketingBudgetUsd) / (activeCount * 5000)) * 0.032
+  );
+
+  for (const regionId of regionIds) {
+    const prev = company.dealerPresence[regionId] ?? (regionId === company.homeRegionId ? 0.55 : 0);
+    const hasFactory = company.factories.some(
+      (f) => f.regionId === regionId && f.status === 'active'
+    );
+    const hasStockOrSales = shippedOrStockedRegions.has(regionId);
+    const isEnabled = enabledRegions.has(regionId);
+
+    let delta = 0;
+    if (hasFactory) delta += 0.045;
+    if (hasStockOrSales) delta += 0.032;
+    if (isEnabled && company.marketingBudgetUsd > 0) delta += mktBoostPerEnabled;
+
+    if (!hasFactory && !hasStockOrSales && !isEnabled) {
+      delta -= 0.015;
+    }
+
+    const floor = regionId === company.homeRegionId ? 0.2 : 0;
+    company.dealerPresence[regionId] = Math.max(
+      floor,
+      Math.min(1.0, Number((prev + delta).toFixed(3)))
+    );
+  }
+}
+
+export function runGlobalMarketSimulation(
+  state: GameState,
+  dataset: StaticGameDataset
+): GlobalMarketSimulationResult {
+  const companies = getAllCompanies(state);
+  const bodyStyleMap = new Map<string, BodyStyleDefinition>(
+    dataset.bodyStyles.map((b) => [b.id, b])
+  );
+  const regionIds = dataset.regions.map((r) => r.id);
+
+  const revenueByCompany: Record<string, number> = {};
+  const salesUnitsByCompany: Record<string, number> = {};
+  const modelSalesByCompany: Record<string, Record<string, ModelSaleStat>> = {};
+  const inventoryHoldingByCompany: Record<string, number> = {};
+  const regulatoryPenaltiesByCompany: Record<string, number> = {};
+
+  // Track which regions each company has stock in before sales (for dealer presence growth)
+  const stockedRegionsByCompany = new Map<string, Set<string>>();
+  // Track per-model per-region sales for topRegionId & model summaries
+  const modelRegionSales = new Map<string, Map<string, { units: number; revenue: number }>>();
+
+  for (const company of companies) {
+    revenueByCompany[company.id] = 0;
+    salesUnitsByCompany[company.id] = 0;
+    modelSalesByCompany[company.id] = {};
+    inventoryHoldingByCompany[company.id] = 0;
+    regulatoryPenaltiesByCompany[company.id] = 0;
+    stockedRegionsByCompany.set(company.id, new Set<string>());
+
+    for (const model of company.models) {
+      model.lastQuarterUnitsSold = 0;
+      model.lastQuarterRevenueUsd = 0;
+      model.lastQuarterProfitUsd = 0;
+      modelSalesByCompany[company.id][model.id] = {
+        units: 0,
+        revenue: 0,
+        topRegionId: null,
+      };
+      modelRegionSales.set(`${company.id}:${model.id}`, new Map());
+    }
+
+    for (const [rId, inv] of Object.entries(company.regionalInventory)) {
+      if (Object.values(inv).some((u) => u > 0)) {
+        stockedRegionsByCompany.get(company.id)?.add(rId);
+      }
+    }
+  }
+
+  const baseOutsideU =
+    state.difficulty === 'hardcore' ? 2.85 : state.difficulty === 'pioneer' ? 2.35 : 2.6;
+
+  // Simulate each of the 14 regions
+  for (const regionDef of dataset.regions) {
+    const regionId = regionDef.id;
+    const regionState = state.regionStates[regionId];
+    if (!regionState) continue;
+
+    const macro = regionState.macro;
+    const totalMarketSizeUnits = Math.max(
+      0,
+      Math.round(
+        macro.populationM *
+          1000 *
+          macro.motorizationRate *
+          0.028 *
+          regionState.effectiveDemandMultiplier
+      )
+    );
+    regionState.totalMarketSizeUnits = totalMarketSizeUnits;
+    regionState.companyMarketShares = {};
+
+    if (totalMarketSizeUnits <= 0) continue;
+
+    const crisisPenaltyU = regionState.effectiveDemandMultiplier < 0.85 ? 0.35 : 0;
+    const outsideWeight = Math.exp(baseOutsideU + crisisPenaltyU);
+
+    // Gather eligible selling models in this region
+    interface Candidate {
+      company: CompanyState;
+      model: VehicleModel;
+      priceUsd: number;
+      penaltyPerUnit: number;
+      presence: number;
+      velocityMult: number;
+    }
+
+    const candidates: Candidate[] = [];
+    for (const company of companies) {
+      const restricted = getRestrictedRegionSet(company, state.date.totalQuartersElapsed);
+      if (restricted.has(regionId)) continue;
+
+      const presence = company.dealerPresence[regionId] ?? 0;
+      if (presence <= 0.005) continue;
+
+      const velocityMult =
+        (1 + getSalesVelocityBonus(company, dataset)) *
+        getCompanyDemandMultiplier(company, state.date.totalQuartersElapsed);
+
+      for (const model of company.models) {
+        if (model.status === 'in_rd') continue;
+        if (model.regionalSalesEnabled[regionId] === false) continue;
+        const compliance = model.complianceByRegion[regionId];
+        if (compliance?.status === 'banned') continue;
+
+        const stock = Math.floor(company.regionalInventory[regionId]?.[model.id] ?? 0);
+        if (stock <= 0) continue;
+
+        const priceUsd = Math.max(100, model.regionalPrices[regionId] ?? model.unitCostUsd * 1.3);
+        const penaltyPerUnit = compliance?.status === 'penalized' ? compliance.penaltyPerUnitUsd : 0;
+
+        candidates.push({
+          company,
+          model,
+          priceUsd,
+          penaltyPerUnit,
+          presence,
+          velocityMult,
+        });
+      }
+    }
+
+    // Track remaining stock in this region during segment allocation
+    const remainingStock = new Map<string, number>();
+    for (const c of candidates) {
+      remainingStock.set(
+        `${c.company.id}:${c.model.id}`,
+        Math.floor(c.company.regionalInventory[regionId]?.[c.model.id] ?? 0)
+      );
+    }
+
+    let totalRegionSold = 0;
+    const companySoldInRegion: Record<string, number> = {};
+
+    // Normalize segment demand weights
+    const weightSum = BUYER_SEGMENTS.reduce(
+      (s, seg) => s + Math.max(0, regionDef.segmentDemandWeights[seg] ?? 0),
+      0
+    );
+
+    for (const segment of BUYER_SEGMENTS) {
+      const segRatio =
+        weightSum > 0 ? (regionDef.segmentDemandWeights[segment] ?? 0) / weightSum : 1 / 6;
+      const segmentDemandUnits = totalMarketSizeUnits * segRatio;
+      if (segmentDemandUnits < 0.5 || candidates.length === 0) continue;
+
+      // Compute raw logit weights per candidate
+      const scored = candidates.map((cand) => {
+        const u = computeModelSegmentUtility(
+          cand.company,
+          cand.model,
+          regionId,
+          segment,
+          state,
+          bodyStyleMap
+        );
+        const clampedU = Math.max(-12, Math.min(12, u));
+        const rawWeight =
+          Math.max(0.03, cand.presence) * cand.velocityMult * Math.exp(clampedU);
+        return { cand, rawWeight };
+      });
+
+      // Two-pass allocation so stockouts partially spill over while preserving outside option
+      let remainingSegDemand = segmentDemandUnits;
+      for (let pass = 0; pass < 2; pass++) {
+        if (remainingSegDemand < 0.5) break;
+        const activeScored = scored.filter(
+          (s) => (remainingStock.get(`${s.cand.company.id}:${s.cand.model.id}`) ?? 0) > 0
+        );
+        if (activeScored.length === 0) break;
+
+        const denom =
+          outsideWeight + activeScored.reduce((sum, s) => sum + s.rawWeight, 0);
+        let soldInPass = 0;
+        let cappedShortfall = 0;
+
+        for (const { cand, rawWeight } of activeScored) {
+          const key = `${cand.company.id}:${cand.model.id}`;
+          const avail = remainingStock.get(key) ?? 0;
+          if (avail <= 0) continue;
+
+          const desired = remainingSegDemand * (rawWeight / denom);
+          const sold = Math.min(avail, Math.floor(desired + (desired >= 0.65 && pass === 0 ? 0.35 : 0)));
+          if (sold > 0) {
+            remainingStock.set(key, avail - sold);
+            soldInPass += sold;
+            totalRegionSold += sold;
+            companySoldInRegion[cand.company.id] =
+              (companySoldInRegion[cand.company.id] ?? 0) + sold;
+
+            const rev = Math.round(sold * cand.priceUsd);
+            const penalty = Math.round(sold * cand.penaltyPerUnit);
+
+            revenueByCompany[cand.company.id] += rev;
+            salesUnitsByCompany[cand.company.id] += sold;
+            regulatoryPenaltiesByCompany[cand.company.id] += penalty;
+
+            cand.model.lastQuarterUnitsSold += sold;
+            cand.model.lastQuarterRevenueUsd += rev;
+            cand.model.cumulativeUnitsSold += sold;
+            cand.model.fleetOnRoad += sold;
+
+            const mStat = modelSalesByCompany[cand.company.id][cand.model.id];
+            mStat.units += sold;
+            mStat.revenue += rev;
+
+            const regMap = modelRegionSales.get(key)!;
+            const prevReg = regMap.get(regionId) ?? { units: 0, revenue: 0 };
+            regMap.set(regionId, {
+              units: prevReg.units + sold,
+              revenue: prevReg.revenue + rev,
+            });
+          }
+          if (desired > avail) {
+            cappedShortfall += desired - avail;
+          }
+        }
+
+        if (pass === 0 && cappedShortfall > 1) {
+          remainingSegDemand = cappedShortfall * 0.45;
+        } else {
+          break;
+        }
+        void soldInPass;
+      }
+    }
+
+    // Apply sold stock back into regionalInventory and record market shares
+    for (const cand of candidates) {
+      const key = `${cand.company.id}:${cand.model.id}`;
+      const left = remainingStock.get(key) ?? 0;
+      if (!cand.company.regionalInventory[regionId]) {
+        cand.company.regionalInventory[regionId] = {};
+      }
+      cand.company.regionalInventory[regionId][cand.model.id] = left;
+    }
+
+    // Store company shares (fraction of total regional market size, or of sold if totalMarketSizeUnits > 0)
+    const shareDenominator = Math.max(1, totalMarketSizeUnits, totalRegionSold);
+    for (const company of companies) {
+      const sold = companySoldInRegion[company.id] ?? 0;
+      if (sold > 0) {
+        regionState.companyMarketShares[company.id] = Number(
+          (sold / shareDenominator).toFixed(4)
+        );
+      }
+    }
+  }
+
+  // Post-sales: inventory holding costs (4.5%/Q), value decay (>4Q), scrapping (>8Q),
+  // fleet attrition, topRegionId resolution, dealer presence growth
+  for (const company of companies) {
+    company.totalUnitsSold += salesUnitsByCompany[company.id];
+    company.totalRevenueUsd += revenueByCompany[company.id];
+
+    for (const model of company.models) {
+      // Natural road fleet attrition (~2.5% per quarter)
+      if (model.fleetOnRoad > 0) {
+        model.fleetOnRoad = Math.max(0, Math.floor(model.fleetOnRoad * 0.975));
+      }
+
+      // Compute topRegionId
+      const regMap = modelRegionSales.get(`${company.id}:${model.id}`);
+      if (regMap && regMap.size > 0) {
+        let bestRegion: string | null = null;
+        let bestUnits = -1;
+        for (const [rId, stat] of regMap.entries()) {
+          if (stat.units > bestUnits) {
+            bestUnits = stat.units;
+            bestRegion = rId;
+          }
+        }
+        modelSalesByCompany[company.id][model.id].topRegionId = bestRegion;
+      }
+
+      // Approximate model gross profit (revenue minus unit COGS and per-unit penalties)
+      if (model.lastQuarterUnitsSold > 0) {
+        model.lastQuarterProfitUsd = Math.round(
+          model.lastQuarterRevenueUsd - model.lastQuarterUnitsSold * model.unitCostUsd
+        );
+      }
+    }
+
+    // Inventory holding costs & aging/scrapping
+    for (const regionId of regionIds) {
+      const inv = company.regionalInventory[regionId];
+      if (!inv) continue;
+      if (!company.inventoryAgeQuarters[regionId]) {
+        company.inventoryAgeQuarters[regionId] = {};
+      }
+
+      for (const [modelId, qty] of Object.entries(inv)) {
+        if (qty <= 0) {
+          inv[modelId] = 0;
+          company.inventoryAgeQuarters[regionId][modelId] = 0;
+          continue;
+        }
+
+        const model = company.models.find((m) => m.id === modelId);
+        const unitCost = model?.unitCostUsd ?? 500;
+        const prevAge = company.inventoryAgeQuarters[regionId][modelId] ?? 0;
+        const nextAge = prevAge + 1;
+
+        // 4.5% quarterly holding cost; >4 quarters adds 4.5% value depreciation write-down
+        const holdingCost = qty * unitCost * 0.045;
+        const depreciationCost = nextAge > 4 ? qty * unitCost * 0.045 : 0;
+        inventoryHoldingByCompany[company.id] += Math.round(holdingCost + depreciationCost);
+
+        if (nextAge > 8) {
+          // Scrap obsolete inventory (> 8 quarters in warehouse)
+          inv[modelId] = 0;
+          company.inventoryAgeQuarters[regionId][modelId] = 0;
+        } else {
+          company.inventoryAgeQuarters[regionId][modelId] = nextAge;
+        }
+      }
+    }
+
+    updateDealerPresence(
+      company,
+      regionIds,
+      stockedRegionsByCompany.get(company.id) ?? new Set<string>()
+    );
+  }
+
+  return {
+    revenueByCompany,
+    salesUnitsByCompany,
+    modelSalesByCompany,
+    inventoryHoldingByCompany,
+    regulatoryPenaltiesByCompany,
+  };
+}

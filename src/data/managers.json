@@ -1,0 +1,182 @@
+[
+  {
+    "id": "mgr_sales_junior",
+    "role": "sales",
+    "tier": "junior",
+    "title": "Junior-Vertriebsassistent",
+    "availableFromYear": 1900,
+    "quarterlySalaryUsd": 1200,
+    "perkDescription": "+2 % Absatzgeschwindigkeit und automatische Lager-Räumungsrabatte ab 3 Quartalen",
+    "perkEffect": { "metric": "sales_velocity", "value": 0.02 },
+    "defaultRules": {
+      "autoPriceEnabled": false,
+      "minTargetMarginPct": 10,
+      "clearanceDiscountThresholdQuarters": 3
+    }
+  },
+  {
+    "id": "mgr_sales_senior",
+    "role": "sales",
+    "tier": "senior",
+    "title": "Erfahrener Vertriebsleiter",
+    "availableFromYear": 1900,
+    "quarterlySalaryUsd": 2400,
+    "perkDescription": "+4 % Absatzgeschwindigkeit und automatische Lager-Räumungsrabatte",
+    "perkEffect": { "metric": "sales_velocity", "value": 0.04 },
+    "defaultRules": {
+      "autoPriceEnabled": false,
+      "minTargetMarginPct": 14,
+      "clearanceDiscountThresholdQuarters": 2
+    }
+  },
+  {
+    "id": "mgr_sales_veteran",
+    "role": "sales",
+    "tier": "veteran",
+    "title": "Globaler Verkaufsdirektor (Veteran)",
+    "availableFromYear": 1908,
+    "quarterlySalaryUsd": 3800,
+    "perkDescription": "+6 % Absatzgeschwindigkeit und aktive Margen-Optimierung in Exportmärkten",
+    "perkEffect": { "metric": "sales_velocity", "value": 0.06 },
+    "defaultRules": {
+      "autoPriceEnabled": true,
+      "minTargetMarginPct": 16,
+      "clearanceDiscountThresholdQuarters": 2
+    }
+  },
+  {
+    "id": "mgr_prod_junior",
+    "role": "production",
+    "tier": "junior",
+    "title": "Werkmeister (Junior)",
+    "availableFromYear": 1900,
+    "quarterlySalaryUsd": 1300,
+    "perkDescription": "-2 % Retooling- & Umrüstkosten sowie Export-Routing-Unterstützung",
+    "perkEffect": { "metric": "retooling_discount", "value": 0.02 },
+    "defaultRules": {
+      "autoAdjustVolume": false,
+      "safetyBufferPct": 10,
+      "autoOptimizeExportRouting": true
+    }
+  },
+  {
+    "id": "mgr_prod_senior",
+    "role": "production",
+    "tier": "senior",
+    "title": "Werksleiter (Senior)",
+    "availableFromYear": 1900,
+    "quarterlySalaryUsd": 2600,
+    "perkDescription": "-3,5 % Retooling-Kosten und automatische Mengenplanung nach Absatz + Puffer",
+    "perkEffect": { "metric": "retooling_discount", "value": 0.035 },
+    "defaultRules": {
+      "autoAdjustVolume": true,
+      "safetyBufferPct": 15,
+      "autoOptimizeExportRouting": true
+    }
+  },
+  {
+    "id": "mgr_prod_veteran",
+    "role": "production",
+    "tier": "veteran",
+    "title": "Produktionsvorstand (COO-Veteran)",
+    "availableFromYear": 1910,
+    "quarterlySalaryUsd": 4000,
+    "perkDescription": "-5 % Retooling- & Verschwendungskosten sowie dynamische Werkallokation",
+    "perkEffect": { "metric": "retooling_discount", "value": 0.05 },
+    "defaultRules": {
+      "autoAdjustVolume": true,
+      "safetyBufferPct": 15,
+      "autoOptimizeExportRouting": true
+    }
+  },
+  {
+    "id": "mgr_cto_junior",
+    "role": "rd",
+    "tier": "junior",
+    "title": "Entwicklungsingenieur (Junior)",
+    "availableFromYear": 1900,
+    "quarterlySalaryUsd": 1400,
+    "perkDescription": "+5 % F&E-Geschwindigkeit und automatische Gesetzes-Vorwarnung (4 Quartale)",
+    "perkEffect": { "metric": "rd_speed", "value": 0.05 },
+    "defaultRules": {
+      "rdFocus": "balanced",
+      "warnUpcomingRegulationsQuarters": 4,
+      "autoDraftComplianceFacelift": false
+    }
+  },
+  {
+    "id": "mgr_cto_senior",
+    "role": "rd",
+    "tier": "senior",
+    "title": "Leitender Konstrukteur (Senior)",
+    "availableFromYear": 1900,
+    "quarterlySalaryUsd": 2700,
+    "perkDescription": "+8 % F&E-Geschwindigkeit und Gesetzes-Vorwarnung (5 Quartale)",
+    "perkEffect": { "metric": "rd_speed", "value": 0.08 },
+    "defaultRules": {
+      "rdFocus": "balanced",
+      "warnUpcomingRegulationsQuarters": 5,
+      "autoDraftComplianceFacelift": false
+    }
+  },
+  {
+    "id": "mgr_cto_veteran",
+    "role": "rd",
+    "tier": "veteran",
+    "title": "Chef-Ingenieur (Veteran)",
+    "availableFromYear": 1900,
+    "quarterlySalaryUsd": 4200,
+    "perkDescription": "+12 % F&E-Geschwindigkeit und automatische Gesetzes-Vorwarnung (6 Quartale)",
+    "perkEffect": { "metric": "rd_speed", "value": 0.12 },
+    "defaultRules": {
+      "rdFocus": "balanced",
+      "warnUpcomingRegulationsQuarters": 6,
+      "autoDraftComplianceFacelift": true
+    }
+  },
+  {
+    "id": "mgr_cfo_junior",
+    "role": "finance",
+    "tier": "junior",
+    "title": "Buchhalter & Controller (Junior)",
+    "availableFromYear": 1900,
+    "quarterlySalaryUsd": 1150,
+    "perkDescription": "-0,50 % Kreditzins-Spread (50 bps) und Liquiditätsüberwachung",
+    "perkEffect": { "metric": "loan_spread_bps", "value": 50 },
+    "defaultRules": {
+      "minCashReserveUsd": 15000,
+      "autoRepayHighInterestLoans": false,
+      "warnLowRunwayQuarters": 2
+    }
+  },
+  {
+    "id": "mgr_cfo_senior",
+    "role": "finance",
+    "tier": "senior",
+    "title": "Finanzdirektor (Senior)",
+    "availableFromYear": 1900,
+    "quarterlySalaryUsd": 2350,
+    "perkDescription": "-0,85 % Kreditzins-Spread (85 bps) und automatische Tilgung teurer Kredite",
+    "perkEffect": { "metric": "loan_spread_bps", "value": 85 },
+    "defaultRules": {
+      "minCashReserveUsd": 25000,
+      "autoRepayHighInterestLoans": true,
+      "warnLowRunwayQuarters": 3
+    }
+  },
+  {
+    "id": "mgr_cfo_veteran",
+    "role": "finance",
+    "tier": "veteran",
+    "title": "Finanzvorstand (CFO-Veteran)",
+    "availableFromYear": 1905,
+    "quarterlySalaryUsd": 3900,
+    "perkDescription": "-1,25 % Kreditzins-Spread (125 bps) und strategisches Schuldenmanagement",
+    "perkEffect": { "metric": "loan_spread_bps", "value": 125 },
+    "defaultRules": {
+      "minCashReserveUsd": 35000,
+      "autoRepayHighInterestLoans": true,
+      "warnLowRunwayQuarters": 4
+    }
+  }
+]

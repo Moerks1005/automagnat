@@ -1,0 +1,524 @@
+[
+  {
+    "id": "evt_panic_1907",
+    "title": "Bankenpanik von 1907",
+    "description": "Eine Kreditklemme an der Wall Street greift auf London und Kontinentaleuropa über. Zinsen steigen und wohlhabende Käufer halten Kapital zurück.",
+    "trigger": { "type": "date", "year": 1907, "quarter": 4 },
+    "durationQuarters": 6,
+    "affectedRegionIds": ["us_northeast", "us_midwest", "us_west_south", "uk_ireland", "central_europe"],
+    "macroModifiers": {
+      "demandMultiplier": 0.72,
+      "interestRateDeltaPct": 2.5
+    },
+    "choices": [
+      {
+        "id": "choice_1907_cash_discipline",
+        "label": "Lager abbauen & Kosten deckeln",
+        "description": "Strenge Ausgabendisziplin schont Liquidität und senkt Fertigungskosten leicht.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": 8000,
+        "playerModifiers": {
+          "durationQuarters": 6,
+          "productionCostMultiplier": 0.94
+        }
+      },
+      {
+        "id": "choice_1907_dealer_credit",
+        "label": "Eigene Händler-Finanzierung anbieten",
+        "description": "Bindet Kapital für Absatzstützung, hält aber die Verkäufe in der Kreditklemme stabil.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -18000,
+        "imageDeltas": { "prestige": 4 },
+        "playerModifiers": {
+          "durationQuarters": 6,
+          "demandMultiplier": 1.18
+        }
+      },
+      {
+        "id": "choice_1907_shadow_bills",
+        "label": "Ungedeckte Wechsel über Schattenbanken ausstellen",
+        "description": "Sofortiger Liquiditätsschub ohne Bankprüfung, birgt aber Skandalrisiko bei Zahlungsrevision.",
+        "isRisky": true,
+        "immediateCashDeltaUsd": 35000,
+        "riskCheck": {
+          "quarterlyDetectionChance": 0.06,
+          "scandalCashPenaltyUsd": 65000,
+          "scandalImagePenalty": -14
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_rubber_crisis_1910",
+    "title": "Amazonas-Kautschuk-Krise",
+    "description": "Spekulation und steigende Automobilproduktion treiben die Naturkautschuk-Preise auf ein Rekordhoch. Reifen werden zum Engpassfaktor.",
+    "trigger": { "type": "date", "year": 1910, "quarter": 2 },
+    "durationQuarters": 8,
+    "affectedRegionIds": "global",
+    "macroModifiers": {
+      "rubberPriceMultiplier": 1.65,
+      "demandMultiplier": 0.92
+    },
+    "choices": [
+      {
+        "id": "choice_1910_long_contract",
+        "label": "Festpreis-Kontrakt mit Plantagen-Syndikat",
+        "description": "Teurer Vorab-Abschluss, stabilisiert aber die Stückkosten gegen weitere Preisspitzen.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -15000,
+        "playerModifiers": {
+          "durationQuarters": 8,
+          "productionCostMultiplier": 0.92
+        }
+      },
+      {
+        "id": "choice_1910_reclaimed_rubber",
+        "label": "Gestrecktes Regenerat-Gummi einsetzen",
+        "description": "Spart sofort Materialkosten, gefährdet jedoch Pannenfestigkeit und Ruf bei Aufdeckung.",
+        "isRisky": true,
+        "playerModifiers": {
+          "durationQuarters": 6,
+          "productionCostMultiplier": 0.85
+        },
+        "riskCheck": {
+          "quarterlyDetectionChance": 0.055,
+          "scandalCashPenaltyUsd": 48000,
+          "scandalImagePenalty": -12
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_assembly_shift_1913",
+    "title": "Die Fließband-Wende in Highland Park",
+    "description": "Bewegte Montagelinien revolutionieren die Automobilfertigung. Preise für Volumenmodelle geraten weltweit unter massiven Druck.",
+    "trigger": { "type": "date", "year": 1913, "quarter": 4 },
+    "durationQuarters": 10,
+    "affectedRegionIds": ["us_midwest", "us_northeast", "uk_ireland", "central_europe", "france_benelux"],
+    "macroModifiers": {
+      "demandMultiplier": 1.15
+    },
+    "choices": [
+      {
+        "id": "choice_1913_invest_tooling",
+        "label": "Fließband-Studien & Vorrichtungen beschleunigen",
+        "description": "Investiert in Fertigungstechnik, beschleunigt F&E spürbar.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -25000,
+        "imageDeltas": { "innovation": 6 },
+        "playerModifiers": {
+          "durationQuarters": 8,
+          "rdSpeedMultiplier": 1.25
+        }
+      },
+      {
+        "id": "choice_1913_coachbuilt_prestige",
+        "label": "Handgefertigte Qualität als Gegenpol vermarkten",
+        "description": "Positioniert die Marke über Exklusivität statt Preiskampf.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -10000,
+        "imageDeltas": { "prestige": 7, "reliability": 3 },
+        "playerModifiers": {
+          "durationQuarters": 8,
+          "demandMultiplier": 1.05
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_ww1_outbreak_1914",
+    "title": "Ausbruch des Ersten Weltkriegs",
+    "description": "Europa mobilisiert. Zivile Nachfrage bricht ein, Stahl- und Treibstoffpreise steigen stark – doch Militärverwaltungen suchen dringend Transport- und Stabswagen.",
+    "trigger": { "type": "date", "year": 1914, "quarter": 3 },
+    "durationQuarters": 18,
+    "affectedRegionIds": ["central_europe", "france_benelux", "uk_ireland", "eastern_europe", "southern_europe"],
+    "macroModifiers": {
+      "demandMultiplier": 0.35,
+      "steelPriceMultiplier": 1.55,
+      "fuelPriceMultiplier": 1.85,
+      "interestRateDeltaPct": 2.0
+    },
+    "choices": [
+      {
+        "id": "choice_war_contracts",
+        "label": "Rüstungs- & Lkw-Staatsaufträge annehmen",
+        "description": "Garantierte Staatsabnahme und volle Werkauslastung, aber Exportstopp in gegnerische Regionen.",
+        "isRisky": false,
+        "playerModifiers": {
+          "durationQuarters": 16,
+          "guaranteedRevenuePerQuarterUsd": 65000,
+          "restrictedExportRegions": ["us_northeast"]
+        }
+      },
+      {
+        "id": "choice_war_profiteering",
+        "label": "Überhöhte Margen & Billigstahl in Staatsverträgen",
+        "description": "Maximiert den Kriegsgewinn pro Fahrzeug, birgt aber das Risiko eines Lieferanten- und Qualitäts-Skandals.",
+        "isRisky": true,
+        "playerModifiers": {
+          "durationQuarters": 16,
+          "guaranteedRevenuePerQuarterUsd": 95000,
+          "productionCostMultiplier": 0.85
+        },
+        "riskCheck": {
+          "quarterlyDetectionChance": 0.06,
+          "scandalCashPenaltyUsd": 120000,
+          "scandalImagePenalty": -18
+        }
+      },
+      {
+        "id": "choice_civilian_export",
+        "label": "Auf neutrale Überseemärkte umschwenken",
+        "description": "Vermeidet Kriegslieferungen und schont das langfristige Markenimage, erfordert aber teure Fracht.",
+        "isRisky": false,
+        "imageDeltas": { "reliability": 4, "prestige": 3 },
+        "playerModifiers": {
+          "durationQuarters": 16,
+          "demandMultiplier": 1.1
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_steel_rationing_1916",
+    "title": "Kriegs-Stahlrationierung & Materialengpass",
+    "description": "Rüstungsbehörden kontingentieren Qualitätsstahl und Gummi für zivile Hersteller. Werke ohne Zuteilung müssen improvisieren.",
+    "trigger": { "type": "date", "year": 1916, "quarter": 2 },
+    "durationQuarters": 10,
+    "affectedRegionIds": ["central_europe", "france_benelux", "uk_ireland", "eastern_europe", "southern_europe"],
+    "macroModifiers": {
+      "steelPriceMultiplier": 1.75,
+      "rubberPriceMultiplier": 1.35,
+      "demandMultiplier": 0.78
+    },
+    "choices": [
+      {
+        "id": "choice_1916_priority_quota",
+        "label": "Kontingente über offizielle Bewirtschaftung sichern",
+        "description": "Teurere Einkaufspreise, aber verlässliche Belieferung der Werke.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -22000,
+        "playerModifiers": {
+          "durationQuarters": 10,
+          "productionCostMultiplier": 1.05
+        }
+      },
+      {
+        "id": "choice_1916_black_market",
+        "label": "Stahl über graue Zwischenhändler beziehen",
+        "description": "Vermeidet behördliche Drosselung und hält Kosten tief, riskiert jedoch Beschlagnahmung.",
+        "isRisky": true,
+        "playerModifiers": {
+          "durationQuarters": 8,
+          "productionCostMultiplier": 0.88
+        },
+        "riskCheck": {
+          "quarterlyDetectionChance": 0.065,
+          "scandalCashPenaltyUsd": 85000,
+          "scandalImagePenalty": -15
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_postwar_reconversion_1919",
+    "title": "Nachkriegs-Umstellung & Mobilitätsboom",
+    "description": "Mit Kriegsende strömen geschulte Fahrer und zurückgestellte Zivilkäufer auf die Märkte; gleichzeitig brechen Militärverträge weg.",
+    "trigger": { "type": "date", "year": 1919, "quarter": 1 },
+    "durationQuarters": 8,
+    "affectedRegionIds": "global",
+    "macroModifiers": {
+      "demandMultiplier": 1.25,
+      "steelPriceMultiplier": 1.25,
+      "fuelPriceMultiplier": 1.30
+    },
+    "choices": [
+      {
+        "id": "choice_1919_civilian_retool",
+        "label": "Schnelle Umstellung auf moderne Touren- & Kastenwagen",
+        "description": "Investition in Zivilmodelle beschleunigt Entwicklung und hebt Absatzchancen.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -28000,
+        "imageDeltas": { "innovation": 4 },
+        "playerModifiers": {
+          "durationQuarters": 8,
+          "demandMultiplier": 1.15,
+          "rdSpeedMultiplier": 1.15
+        }
+      },
+      {
+        "id": "choice_1919_surplus_clearance",
+        "label": "Restbestände günstig abverkaufen",
+        "description": "Sichert kurzfristig Bargeld für die Nachkriegs-Konsolidierung.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": 22000,
+        "imageDeltas": { "prestige": -2 }
+      }
+    ]
+  },
+  {
+    "id": "evt_inflation_1923",
+    "title": "Mitteleuropäische Währungs- & Inflationskrise",
+    "description": "Hyperinflation entwertet Ersparnisse in Mitteleuropa; lokale Käufer brechen ein, während Exporte gegen harte Devisen attraktiv werden.",
+    "trigger": { "type": "date", "year": 1923, "quarter": 3 },
+    "durationQuarters": 6,
+    "affectedRegionIds": ["central_europe", "eastern_europe"],
+    "macroModifiers": {
+      "demandMultiplier": 0.42,
+      "interestRateDeltaPct": 4.0
+    },
+    "choices": [
+      {
+        "id": "choice_1923_hard_currency_export",
+        "label": "Produktion konsequent in Dollar- & Pfund-Märkte exportieren",
+        "description": "Fördert Devisenzuflüsse und schützt die Bilanz vor lokaler Geldentwertung.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -15000,
+        "playerModifiers": {
+          "durationQuarters": 6,
+          "demandMultiplier": 1.12
+        }
+      },
+      {
+        "id": "choice_1923_real_assets",
+        "label": "Sachwerte & Werkserweiterung auf Kredit finanzieren",
+        "description": "Spekuliert auf reale Entschuldung durch Inflation – hochriskant bei plötzlicher Währungsreform.",
+        "isRisky": true,
+        "immediateCashDeltaUsd": 45000,
+        "riskCheck": {
+          "quarterlyDetectionChance": 0.08,
+          "scandalCashPenaltyUsd": 95000,
+          "scandalImagePenalty": -10
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_consolidation_1926",
+    "title": "Branchen-Konsolidierung der Zwanziger",
+    "description": "Kleine Manufakturen geraten gegen integrierte Großkonzerne unter Margendruck. Banken drängen auf Kooperationen, Patentaustausch und Effizienz.",
+    "trigger": { "type": "date", "year": 1926, "quarter": 2 },
+    "durationQuarters": 8,
+    "affectedRegionIds": "global",
+    "macroModifiers": {
+      "demandMultiplier": 1.10,
+      "steelPriceMultiplier": 0.92
+    },
+    "choices": [
+      {
+        "id": "choice_1926_standardize",
+        "label": "Plattform-Standardisierung & Lieferantenbündelung",
+        "description": "Senkt Fertigungskosten dauerhaft über gemeinsame Komponenten.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -20000,
+        "playerModifiers": {
+          "durationQuarters": 10,
+          "productionCostMultiplier": 0.91
+        }
+      },
+      {
+        "id": "choice_1926_tech_offensive",
+        "label": "Technologie- & Patentoffensive starten",
+        "description": "Setzt auf Innovation statt schiere Größe.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -32000,
+        "imageDeltas": { "innovation": 7 },
+        "playerModifiers": {
+          "durationQuarters": 8,
+          "rdSpeedMultiplier": 1.25
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_great_depression_1929",
+    "title": "Schwarzer Donnerstag: Weltwirtschaftskrise",
+    "description": "Der Börsencrash reißt die globale Kaufkraft in die Tiefe. Überkapazitäten im Fließbandbetrieb drohen den Konzern zu erdrücken.",
+    "trigger": { "type": "date", "year": 1929, "quarter": 4 },
+    "durationQuarters": 16,
+    "affectedRegionIds": "global",
+    "macroModifiers": {
+      "demandMultiplier": 0.48,
+      "interestRateDeltaPct": 2.5
+    },
+    "choices": [
+      {
+        "id": "choice_austerity_economy",
+        "label": "Radikales Sparprogramm & Fokus auf Kleinwagen",
+        "description": "Senkt Werk- und Fertigungskosten vorübergehend und hilft beim Überleben der Absatzflaute.",
+        "isRisky": false,
+        "playerModifiers": {
+          "durationQuarters": 12,
+          "productionCostMultiplier": 0.88
+        }
+      },
+      {
+        "id": "choice_counter_cyclical",
+        "label": "Antizyklisch in Patente & Stromlinien-Technik investieren",
+        "description": "Teuer in der Krise, beschleunigt aber F&E deutlich für den kommenden Aufschwung.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -40000,
+        "imageDeltas": { "innovation": 8 },
+        "playerModifiers": {
+          "durationQuarters": 10,
+          "rdSpeedMultiplier": 1.35
+        }
+      },
+      {
+        "id": "choice_1929_window_dressing",
+        "label": "Bilanzen durch Scheinverkäufe an eigene Händler schönen",
+        "description": "Sichert kurzfristige Kreditlinien, droht jedoch bei Wirtschaftsprüfung zu platzen.",
+        "isRisky": true,
+        "immediateCashDeltaUsd": 55000,
+        "riskCheck": {
+          "quarterlyDetectionChance": 0.065,
+          "scandalCashPenaltyUsd": 140000,
+          "scandalImagePenalty": -20
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_banking_crisis_1931",
+    "title": "Internationale Bankenkrise 1931",
+    "description": "Bankenzusammenbrüche in Wien, Berlin und den USA führen zu Kreditkündigungen und drastischen Schutzzöllen.",
+    "trigger": { "type": "date", "year": 1931, "quarter": 3 },
+    "durationQuarters": 8,
+    "affectedRegionIds": ["central_europe", "uk_ireland", "us_northeast", "us_midwest", "france_benelux"],
+    "macroModifiers": {
+      "demandMultiplier": 0.65,
+      "interestRateDeltaPct": 3.0
+    },
+    "choices": [
+      {
+        "id": "choice_1931_shrink_overhead",
+        "label": "Werkslaufzeiten strecken & Kredite abbauen",
+        "description": "Reduziert Fixkosten und schützt die Liquidität in der zweiten Depressionswelle.",
+        "isRisky": false,
+        "playerModifiers": {
+          "durationQuarters": 8,
+          "productionCostMultiplier": 0.90
+        }
+      },
+      {
+        "id": "choice_1931_state_export_aid",
+        "label": "Staatliche Exportbürgschaft beantragen",
+        "description": "Stützt Auslandsverkäufe trotz Devisenkontrollen, bindet aber Heimat-Auflagen.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": 25000,
+        "playerModifiers": {
+          "durationQuarters": 8,
+          "demandMultiplier": 1.08
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_streamline_boom_1933",
+    "title": "Stromlinien-Aufbruch & Autobahnbau",
+    "description": "Neue Fernstraßen, Windkanal-Studien und wirtschaftliche Erholung lassen Kunden nach aerodynamischen, schnellen Fahrzeugen verlangen.",
+    "trigger": { "type": "date", "year": 1933, "quarter": 2 },
+    "durationQuarters": 10,
+    "affectedRegionIds": "global",
+    "macroModifiers": {
+      "demandMultiplier": 1.22,
+      "interestRateDeltaPct": -0.75
+    },
+    "choices": [
+      {
+        "id": "choice_1933_wind_tunnel",
+        "label": "Windkanal-Programm & Langstreckentests finanzieren",
+        "description": "Steigert Innovations-Image und F&E-Geschwindigkeit in der Stromlinien-Ära.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -35000,
+        "imageDeltas": { "innovation": 8, "sportiness": 5 },
+        "playerModifiers": {
+          "durationQuarters": 10,
+          "rdSpeedMultiplier": 1.25
+        }
+      },
+      {
+        "id": "choice_1933_volume_push",
+        "label": "Werksauslastung auf breite Mittelklasse hochfahren",
+        "description": "Nutzt die steigende Nachfrage sofort mit erhöhter Absatzdynamik.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -15000,
+        "playerModifiers": {
+          "durationQuarters": 8,
+          "demandMultiplier": 1.15
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_cond_low_cash",
+    "title": "Liquiditätswarnung des Bankenkonsortiums",
+    "description": "Ihre Barreserven sind gefährlich abgeschmolzen. Hausbanken verlangen einen tragfähigen Sanierungsplan oder Sicherheiten.",
+    "trigger": { "type": "condition", "minYear": 1901, "conditionKey": "low_cash" },
+    "durationQuarters": 4,
+    "affectedRegionIds": "global",
+    "macroModifiers": {
+      "interestRateDeltaPct": 1.0
+    },
+    "choices": [
+      {
+        "id": "choice_low_cash_bridge",
+        "label": "Notverkauf von Werkzeugrechten & Sparprogramm",
+        "description": "Schafft sofort Luft auf dem Konto und drückt Produktionskosten leicht.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": 35000,
+        "imageDeltas": { "prestige": -3 },
+        "playerModifiers": {
+          "durationQuarters": 4,
+          "productionCostMultiplier": 0.93
+        }
+      },
+      {
+        "id": "choice_low_cash_aggressive_factoring",
+        "label": "Forderungen spekulativ beleihen",
+        "description": "Bringt schnell hohes Kapital, führt aber bei Zahlungsverzug zu empfindlichen Strafen.",
+        "isRisky": true,
+        "immediateCashDeltaUsd": 65000,
+        "riskCheck": {
+          "quarterlyDetectionChance": 0.08,
+          "scandalCashPenaltyUsd": 80000,
+          "scandalImagePenalty": -12
+        }
+      }
+    ]
+  },
+  {
+    "id": "evt_cond_recall_crisis",
+    "title": "Öffentliche Qualitäts- & Rückrufdebatte",
+    "description": "Presseberichte über technische Ausfälle setzen Ihrer Marke zu. Der Vorstand muss entscheiden, wie offensiv das Problem behoben wird.",
+    "trigger": { "type": "condition", "minYear": 1902, "conditionKey": "recall_crisis" },
+    "durationQuarters": 4,
+    "affectedRegionIds": "global",
+    "macroModifiers": {},
+    "choices": [
+      {
+        "id": "choice_recall_transparent",
+        "label": "Offene Kulanz-Kampagne & Prüflabor verstärken",
+        "description": "Kostet Geld, stellt aber das Vertrauen in Zuverlässigkeit schneller wieder her.",
+        "isRisky": false,
+        "immediateCashDeltaUsd": -25000,
+        "imageDeltas": { "reliability": 8, "prestige": 3 }
+      },
+      {
+        "id": "choice_recall_hush",
+        "label": "Mängel intern herunterspielen & Reparaturen verzögern",
+        "description": "Vermeidet Sofortausgaben, riskiert bei anhaltenden Ausfällen aber einen öffentlichen Skandal.",
+        "isRisky": true,
+        "playerModifiers": {
+          "durationQuarters": 4,
+          "productionCostMultiplier": 0.94
+        },
+        "riskCheck": {
+          "quarterlyDetectionChance": 0.09,
+          "scandalCashPenaltyUsd": 90000,
+          "scandalImagePenalty": -16
+        }
+      }
+    ]
+  }
+]

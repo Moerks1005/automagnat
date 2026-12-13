@@ -1,0 +1,360 @@
+[
+  {
+    "id": "mfr_benz",
+    "defaultName": "Benz & Cie.",
+    "shortName": "BENZ",
+    "foundedYear": 1900,
+    "homeRegionId": "central_europe",
+    "brandColor": "#1E3A5F",
+    "startingCashUsd": 140000,
+    "personality": {
+      "massMarket": 0.35,
+      "luxuryFocus": 0.72,
+      "innovation": 0.85,
+      "aggressiveness": 0.40,
+      "riskAppetite": 0.15
+    },
+    "startingImage": {
+      "prestige": 65,
+      "sportiness": 45,
+      "reliability": 70,
+      "innovation": 78
+    }
+  },
+  {
+    "id": "mfr_daimler",
+    "defaultName": "Daimler-Motoren-Gesellschaft",
+    "shortName": "DMG",
+    "foundedYear": 1900,
+    "homeRegionId": "central_europe",
+    "brandColor": "#475569",
+    "startingCashUsd": 150000,
+    "personality": {
+      "massMarket": 0.25,
+      "luxuryFocus": 0.86,
+      "innovation": 0.90,
+      "aggressiveness": 0.48,
+      "riskAppetite": 0.18
+    },
+    "startingImage": {
+      "prestige": 76,
+      "sportiness": 68,
+      "reliability": 72,
+      "innovation": 82
+    },
+    "mergerRule": {
+      "year": 1926,
+      "quarter": 2,
+      "mergeWithId": "mfr_benz",
+      "resultingName": "Daimler-Benz AG"
+    }
+  },
+  {
+    "id": "mfr_ford",
+    "defaultName": "Ford Motor Company",
+    "shortName": "FORD",
+    "foundedYear": 1903,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#003478",
+    "startingCashUsd": 180000,
+    "personality": {
+      "massMarket": 0.98,
+      "luxuryFocus": 0.12,
+      "innovation": 0.75,
+      "aggressiveness": 0.92,
+      "riskAppetite": 0.25
+    },
+    "startingImage": {
+      "prestige": 35,
+      "sportiness": 25,
+      "reliability": 68,
+      "innovation": 65
+    }
+  },
+  {
+    "id": "mfr_gm",
+    "defaultName": "General Motors",
+    "shortName": "GM",
+    "foundedYear": 1908,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#1D4ED8",
+    "startingCashUsd": 260000,
+    "personality": {
+      "massMarket": 0.85,
+      "luxuryFocus": 0.58,
+      "innovation": 0.78,
+      "aggressiveness": 0.86,
+      "riskAppetite": 0.35
+    },
+    "startingImage": {
+      "prestige": 55,
+      "sportiness": 42,
+      "reliability": 62,
+      "innovation": 66
+    }
+  },
+  {
+    "id": "mfr_cadillac",
+    "defaultName": "Cadillac Automobile Co.",
+    "shortName": "CAD",
+    "foundedYear": 1902,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#7C2D12",
+    "startingCashUsd": 135000,
+    "personality": {
+      "massMarket": 0.22,
+      "luxuryFocus": 0.88,
+      "innovation": 0.88,
+      "aggressiveness": 0.45,
+      "riskAppetite": 0.20
+    },
+    "startingImage": {
+      "prestige": 72,
+      "sportiness": 38,
+      "reliability": 78,
+      "innovation": 76
+    }
+  },
+  {
+    "id": "mfr_renault",
+    "defaultName": "Société Renault Frères",
+    "shortName": "REN",
+    "foundedYear": 1900,
+    "homeRegionId": "france_benelux",
+    "brandColor": "#B45309",
+    "startingCashUsd": 135000,
+    "personality": {
+      "massMarket": 0.72,
+      "luxuryFocus": 0.45,
+      "innovation": 0.76,
+      "aggressiveness": 0.68,
+      "riskAppetite": 0.32
+    },
+    "startingImage": {
+      "prestige": 52,
+      "sportiness": 56,
+      "reliability": 64,
+      "innovation": 70
+    }
+  },
+  {
+    "id": "mfr_peugeot",
+    "defaultName": "Automobiles Peugeot",
+    "shortName": "PEUG",
+    "foundedYear": 1900,
+    "homeRegionId": "france_benelux",
+    "brandColor": "#0F4C81",
+    "startingCashUsd": 130000,
+    "personality": {
+      "massMarket": 0.65,
+      "luxuryFocus": 0.42,
+      "innovation": 0.68,
+      "aggressiveness": 0.55,
+      "riskAppetite": 0.22
+    },
+    "startingImage": {
+      "prestige": 50,
+      "sportiness": 48,
+      "reliability": 68,
+      "innovation": 60
+    }
+  },
+  {
+    "id": "mfr_fiat",
+    "defaultName": "F.I.A.T. Torino",
+    "shortName": "FIAT",
+    "foundedYear": 1900,
+    "homeRegionId": "southern_europe",
+    "brandColor": "#991B1B",
+    "startingCashUsd": 125000,
+    "personality": {
+      "massMarket": 0.78,
+      "luxuryFocus": 0.34,
+      "innovation": 0.72,
+      "aggressiveness": 0.74,
+      "riskAppetite": 0.38
+    },
+    "startingImage": {
+      "prestige": 44,
+      "sportiness": 66,
+      "reliability": 56,
+      "innovation": 62
+    }
+  },
+  {
+    "id": "mfr_opel",
+    "defaultName": "Adam Opel AG",
+    "shortName": "OPEL",
+    "foundedYear": 1900,
+    "homeRegionId": "central_europe",
+    "brandColor": "#D97706",
+    "startingCashUsd": 130000,
+    "personality": {
+      "massMarket": 0.84,
+      "luxuryFocus": 0.26,
+      "innovation": 0.66,
+      "aggressiveness": 0.72,
+      "riskAppetite": 0.28
+    },
+    "startingImage": {
+      "prestige": 42,
+      "sportiness": 35,
+      "reliability": 66,
+      "innovation": 56
+    }
+  },
+  {
+    "id": "mfr_austin",
+    "defaultName": "Austin Motor Company",
+    "shortName": "AUST",
+    "foundedYear": 1905,
+    "homeRegionId": "uk_ireland",
+    "brandColor": "#14532D",
+    "startingCashUsd": 115000,
+    "personality": {
+      "massMarket": 0.80,
+      "luxuryFocus": 0.28,
+      "innovation": 0.60,
+      "aggressiveness": 0.64,
+      "riskAppetite": 0.24
+    },
+    "startingImage": {
+      "prestige": 44,
+      "sportiness": 32,
+      "reliability": 66,
+      "innovation": 52
+    }
+  },
+  {
+    "id": "mfr_rolls_royce",
+    "defaultName": "Rolls-Royce Limited",
+    "shortName": "RR",
+    "foundedYear": 1904,
+    "homeRegionId": "uk_ireland",
+    "brandColor": "#1F2937",
+    "startingCashUsd": 165000,
+    "personality": {
+      "massMarket": 0.05,
+      "luxuryFocus": 0.98,
+      "innovation": 0.74,
+      "aggressiveness": 0.20,
+      "riskAppetite": 0.05
+    },
+    "startingImage": {
+      "prestige": 90,
+      "sportiness": 35,
+      "reliability": 92,
+      "innovation": 68
+    }
+  },
+  {
+    "id": "mfr_packard",
+    "defaultName": "Packard Motor Car Co.",
+    "shortName": "PACK",
+    "foundedYear": 1900,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#7F1D1D",
+    "startingCashUsd": 150000,
+    "personality": {
+      "massMarket": 0.18,
+      "luxuryFocus": 0.90,
+      "innovation": 0.76,
+      "aggressiveness": 0.42,
+      "riskAppetite": 0.14
+    },
+    "startingImage": {
+      "prestige": 78,
+      "sportiness": 44,
+      "reliability": 76,
+      "innovation": 66
+    }
+  },
+  {
+    "id": "mfr_skoda",
+    "defaultName": "Laurin & Klement (Škoda)",
+    "shortName": "SKOD",
+    "foundedYear": 1900,
+    "homeRegionId": "central_europe",
+    "brandColor": "#047857",
+    "startingCashUsd": 105000,
+    "personality": {
+      "massMarket": 0.68,
+      "luxuryFocus": 0.34,
+      "innovation": 0.64,
+      "aggressiveness": 0.52,
+      "riskAppetite": 0.25
+    },
+    "startingImage": {
+      "prestige": 45,
+      "sportiness": 40,
+      "reliability": 64,
+      "innovation": 58
+    }
+  },
+  {
+    "id": "mfr_dodge",
+    "defaultName": "Dodge Brothers Company",
+    "shortName": "DODG",
+    "foundedYear": 1914,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#B91C1C",
+    "startingCashUsd": 190000,
+    "personality": {
+      "massMarket": 0.80,
+      "luxuryFocus": 0.32,
+      "innovation": 0.74,
+      "aggressiveness": 0.78,
+      "riskAppetite": 0.28
+    },
+    "startingImage": {
+      "prestige": 46,
+      "sportiness": 48,
+      "reliability": 74,
+      "innovation": 64
+    }
+  },
+  {
+    "id": "mfr_citroen",
+    "defaultName": "Automobiles Citroën",
+    "shortName": "CITR",
+    "foundedYear": 1919,
+    "homeRegionId": "france_benelux",
+    "brandColor": "#1E40AF",
+    "startingCashUsd": 210000,
+    "personality": {
+      "massMarket": 0.88,
+      "luxuryFocus": 0.35,
+      "innovation": 0.94,
+      "aggressiveness": 0.84,
+      "riskAppetite": 0.42
+    },
+    "startingImage": {
+      "prestige": 48,
+      "sportiness": 42,
+      "reliability": 60,
+      "innovation": 82
+    }
+  },
+  {
+    "id": "mfr_chrysler",
+    "defaultName": "Chrysler Corporation",
+    "shortName": "CHRY",
+    "foundedYear": 1925,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#0369A1",
+    "startingCashUsd": 240000,
+    "personality": {
+      "massMarket": 0.70,
+      "luxuryFocus": 0.62,
+      "innovation": 0.90,
+      "aggressiveness": 0.82,
+      "riskAppetite": 0.36
+    },
+    "startingImage": {
+      "prestige": 60,
+      "sportiness": 56,
+      "reliability": 68,
+      "innovation": 84
+    }
+  }
+]

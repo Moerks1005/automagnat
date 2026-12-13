@@ -1,0 +1,106 @@
+[
+  {
+    "id": "era_pioneer_1900",
+    "name": "Pionier- & Manufaktur-Ära",
+    "themeId": "1900s",
+    "startYear": 1900,
+    "endYear": 1913,
+    "unlockedSubsystems": ["engine", "transmission", "chassis", "body"],
+    "unlockedFactoryTiers": ["workshop", "batch_line"],
+    "patentDurationQuarters": 16,
+    "baseInterestRatePct": 4.5,
+    "attributeNormalizationCaps": {
+      "performance": 45,
+      "comfort": 40,
+      "reliability": 45,
+      "safety": 35,
+      "efficiency": 40,
+      "style": 50
+    }
+  },
+  {
+    "id": "era_assembly_1920",
+    "name": "Krieg, Fließband & Goldene Zwanziger",
+    "themeId": "1920s",
+    "startYear": 1914,
+    "endYear": 1928,
+    "unlockedSubsystems": ["engine", "transmission", "chassis", "body", "safety"],
+    "unlockedFactoryTiers": ["workshop", "batch_line", "assembly_line"],
+    "patentDurationQuarters": 16,
+    "baseInterestRatePct": 5.0,
+    "attributeNormalizationCaps": {
+      "performance": 70,
+      "comfort": 65,
+      "reliability": 68,
+      "safety": 60,
+      "efficiency": 62,
+      "style": 72
+    }
+  },
+  {
+    "id": "era_streamline_1930",
+    "name": "Weltwirtschaftskrise & Stromlinie",
+    "themeId": "1930s",
+    "startYear": 1929,
+    "endYear": 1935,
+    "unlockedSubsystems": ["engine", "transmission", "chassis", "body", "safety"],
+    "unlockedFactoryTiers": ["workshop", "batch_line", "assembly_line"],
+    "patentDurationQuarters": 16,
+    "baseInterestRatePct": 4.0,
+    "attributeNormalizationCaps": {
+      "performance": 95,
+      "comfort": 90,
+      "reliability": 90,
+      "safety": 88,
+      "efficiency": 85,
+      "style": 98
+    }
+  },
+  {
+    "id": "era_midcentury_1950",
+    "name": "Wirtschaftswunder & Chrom-Ära (Post-MVP)",
+    "themeId": "1950s",
+    "startYear": 1950,
+    "endYear": 1969,
+    "unlockedSubsystems": ["engine", "transmission", "chassis", "body", "safety", "emissions"],
+    "unlockedFactoryTiers": ["workshop", "batch_line", "assembly_line"],
+    "patentDurationQuarters": 16,
+    "baseInterestRatePct": 4.25,
+    "attributeNormalizationCaps": {
+      "performance": 140,
+      "comfort": 135,
+      "reliability": 130,
+      "safety": 135,
+      "efficiency": 120,
+      "style": 145
+    }
+  },
+  {
+    "id": "era_modern_2020",
+    "name": "Elektrifizierung & Software-Ära (Post-MVP)",
+    "themeId": "2020s",
+    "startYear": 2020,
+    "endYear": 2035,
+    "unlockedSubsystems": [
+      "engine",
+      "transmission",
+      "chassis",
+      "body",
+      "safety",
+      "emissions",
+      "electronics",
+      "ev_battery"
+    ],
+    "unlockedFactoryTiers": ["workshop", "batch_line", "assembly_line", "automated_line"],
+    "patentDurationQuarters": 12,
+    "baseInterestRatePct": 3.5,
+    "attributeNormalizationCaps": {
+      "performance": 220,
+      "comfort": 200,
+      "reliability": 190,
+      "safety": 240,
+      "efficiency": 250,
+      "style": 200
+    }
+  }
+]

@@ -1,0 +1,102 @@
+[
+  {
+    "id": "steel",
+    "name": "Industrie- & Karosseriestahl",
+    "unitLabel": "Index (1900 = 100)",
+    "availableFromYear": 1900,
+    "anchors": [
+      { "year": 1900, "priceIndex": 100 },
+      { "year": 1905, "priceIndex": 96 },
+      { "year": 1910, "priceIndex": 92 },
+      { "year": 1915, "priceIndex": 148 },
+      { "year": 1920, "priceIndex": 165 },
+      { "year": 1925, "priceIndex": 108 },
+      { "year": 1930, "priceIndex": 88 },
+      { "year": 1935, "priceIndex": 96 }
+    ]
+  },
+  {
+    "id": "rubber",
+    "name": "Natur- & Synthesekautschuk",
+    "unitLabel": "Index (1900 = 100)",
+    "availableFromYear": 1900,
+    "anchors": [
+      { "year": 1900, "priceIndex": 100 },
+      { "year": 1905, "priceIndex": 128 },
+      { "year": 1910, "priceIndex": 185 },
+      { "year": 1915, "priceIndex": 120 },
+      { "year": 1920, "priceIndex": 105 },
+      { "year": 1925, "priceIndex": 142 },
+      { "year": 1930, "priceIndex": 62 },
+      { "year": 1935, "priceIndex": 72 }
+    ]
+  },
+  {
+    "id": "oil_fuel",
+    "name": "Mineralöl, Treib- & Schmierstoffe",
+    "unitLabel": "Index (1900 = 100)",
+    "availableFromYear": 1900,
+    "anchors": [
+      { "year": 1900, "priceIndex": 100 },
+      { "year": 1905, "priceIndex": 95 },
+      { "year": 1910, "priceIndex": 98 },
+      { "year": 1915, "priceIndex": 158 },
+      { "year": 1920, "priceIndex": 175 },
+      { "year": 1925, "priceIndex": 118 },
+      { "year": 1930, "priceIndex": 84 },
+      { "year": 1935, "priceIndex": 90 }
+    ]
+  },
+  {
+    "id": "wood_textile",
+    "name": "Eschenholz, Leder & Bezugsstoffe",
+    "unitLabel": "Index (1900 = 100)",
+    "availableFromYear": 1900,
+    "anchors": [
+      { "year": 1900, "priceIndex": 100 },
+      { "year": 1905, "priceIndex": 102 },
+      { "year": 1910, "priceIndex": 106 },
+      { "year": 1915, "priceIndex": 138 },
+      { "year": 1920, "priceIndex": 152 },
+      { "year": 1925, "priceIndex": 112 },
+      { "year": 1930, "priceIndex": 86 },
+      { "year": 1935, "priceIndex": 92 }
+    ]
+  },
+  {
+    "id": "aluminum",
+    "name": "Karosserie- & Gussaluminium (Post-MVP)",
+    "unitLabel": "Index (1900 = 100)",
+    "availableFromYear": 1948,
+    "anchors": [
+      { "year": 1900, "priceIndex": 220 },
+      { "year": 1935, "priceIndex": 145 },
+      { "year": 1955, "priceIndex": 105 },
+      { "year": 2025, "priceIndex": 128 }
+    ]
+  },
+  {
+    "id": "semiconductors",
+    "name": "Halbleiter & Mikrochips (Post-MVP)",
+    "unitLabel": "Index (1975 = 100)",
+    "availableFromYear": 1975,
+    "anchors": [
+      { "year": 1900, "priceIndex": 100 },
+      { "year": 1975, "priceIndex": 100 },
+      { "year": 2000, "priceIndex": 78 },
+      { "year": 2025, "priceIndex": 135 }
+    ]
+  },
+  {
+    "id": "lithium",
+    "name": "Batterie-Lithium & Zellchemie (Post-MVP)",
+    "unitLabel": "Index (2010 = 100)",
+    "availableFromYear": 2010,
+    "anchors": [
+      { "year": 1900, "priceIndex": 100 },
+      { "year": 2010, "priceIndex": 100 },
+      { "year": 2020, "priceIndex": 82 },
+      { "year": 2025, "priceIndex": 112 }
+    ]
+  }
+]
