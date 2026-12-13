@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { STATIC_DATASET } from '../data/index';
+import { normalizeGameState } from '../engine/normalizeState';
 import type { DifficultyPreset, GameState } from '../engine/types/gameState';
 import type { HistorySnapshot } from '../engine/types/report';
 import { db, type QuarterHistoryRecord, type SaveRecord } from './db';
@@ -121,7 +123,7 @@ export async function loadGame(saveId: string): Promise<GameState | null> {
   const record = await db.saves.get(saveId);
   if (!record) return null;
 
-  const parsed = JSON.parse(record.stateJson) as GameState;
+  const parsed = normalizeGameState(JSON.parse(record.stateJson) as GameState, STATIC_DATASET);
   await db.settings.put({ key: LAST_ACTIVE_SAVE_KEY, value: saveId });
   return parsed;
 }
@@ -138,7 +140,7 @@ export async function loadLatestGame(): Promise<{ saveId: string; state: GameSta
   const latest = await db.saves.orderBy('updatedAt').reverse().first();
   if (!latest) return null;
 
-  const parsed = JSON.parse(latest.stateJson) as GameState;
+  const parsed = normalizeGameState(JSON.parse(latest.stateJson) as GameState, STATIC_DATASET);
   await setLastActiveSaveId(latest.id);
   return { saveId: latest.id, state: parsed };
 }
@@ -250,7 +252,10 @@ export async function importSaveBundle(
   }
 
   const bundle = parsedResult.data;
-  const state = bundle.save.state as unknown as GameState;
+  const state = normalizeGameState(
+    bundle.save.state as unknown as GameState,
+    STATIC_DATASET
+  );
 
   let finalSaveId = options?.targetSaveId ?? bundle.save.id;
   if (!options?.overwriteExisting && !options?.targetSaveId) {

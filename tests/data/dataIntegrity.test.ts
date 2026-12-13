@@ -120,12 +120,12 @@ describe('Automagnat Static Dataset Integrity', () => {
     }
   });
 
-  it('has a valid acyclic technology tree (22-26 MVP techs + 2 future stubs)', () => {
+  it('has a valid acyclic technology tree (22-28 MVP techs + 2 future stubs)', () => {
     const mvpTechs = STATIC_DATASET.technologies.filter((t) => t.historicalYear <= 1935);
     const futureTechs = STATIC_DATASET.technologies.filter((t) => t.historicalYear > 1935);
 
     expect(mvpTechs.length).toBeGreaterThanOrEqual(22);
-    expect(mvpTechs.length).toBeLessThanOrEqual(26);
+    expect(mvpTechs.length).toBeLessThanOrEqual(28);
     expect(futureTechs.map((t) => t.id)).toEqual(
       expect.arrayContaining(['tech_abs_braking', 'tech_euro7_aftertreatment'])
     );

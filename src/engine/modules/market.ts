@@ -1,3 +1,4 @@
+import { MARKETING_CAMPAIGN_TYPES } from '../../data/extraFeatures';
 import type {
   AttributeKey,
   BodyStyleDefinition,
@@ -125,6 +126,7 @@ export interface GlobalMarketSimulationResult {
   modelSalesByCompany: Record<string, Record<string, ModelSaleStat>>;
   inventoryHoldingByCompany: Record<string, number>;
   regulatoryPenaltiesByCompany: Record<string, number>;
+  extraOptionCogsByCompany: Record<string, number>;
 }
 
 function getAllCompanies(state: GameState): CompanyState[] {
@@ -170,6 +172,38 @@ function getSalesVelocityBonus(company: CompanyState, dataset: StaticGameDataset
     return archetype.perkEffect.value;
   }
   return 0;
+}
+
+function getModelCampaignEffects(
+  company: CompanyState,
+  modelId: string,
+  regionId: string
+): { utilityBoost: number; dealerBoost: number } {
+  const campaigns = company.marketingCampaigns ?? [];
+  if (campaigns.length === 0) return { utilityBoost: 0, dealerBoost: 0 };
+
+  let utilityBoost = 0;
+  let dealerBoost = 0;
+  for (const camp of campaigns) {
+    if (camp.modelId !== modelId || camp.quartersRemaining <= 0) continue;
+    if (camp.scope === 'region' && camp.targetRegionId !== regionId) continue;
+    const meta = MARKETING_CAMPAIGN_TYPES[camp.type];
+    if (!meta) continue;
+
+    const budgetScale = Math.min(
+      2.1,
+      Math.sqrt(Math.max(0, camp.quarterlyBudgetUsd) / 1500) * 0.88
+    );
+    const scopeMult = camp.scope === 'region' ? 1.2 : 0.85;
+
+    utilityBoost += 0.38 * meta.demandScoreBase * budgetScale * scopeMult;
+    dealerBoost += 0.045 * meta.dealerBoostFactor * budgetScale * scopeMult;
+  }
+
+  return {
+    utilityBoost: Math.min(1.15, utilityBoost),
+    dealerBoost: Math.min(0.085, dealerBoost),
+  };
 }
 
 function computeModelSegmentUtility(
@@ -287,10 +321,12 @@ function computeModelSegmentUtility(
     agePenalty = -0.22 * (model.ageQuarters - 8);
   }
 
-  // Stale inventory decay
+  // Stale inventory decay & media review & active model campaigns
   const invAge = company.inventoryAgeQuarters[regionId]?.[model.id] ?? 0;
   const stalePenalty = invAge > 4 ? -0.24 * (invAge - 4) : 0;
   const discontinuedPenalty = model.status === 'discontinued' ? -0.85 : 0;
+  const mediaScore = model.mediaReview ? (3.0 - model.mediaReview.overallGrade) * 0.28 : 0;
+  const campaignEffects = getModelCampaignEffects(company, model.id, regionId);
 
   return (
     priceScore +
@@ -301,7 +337,9 @@ function computeModelSegmentUtility(
     thresholdPenalty +
     agePenalty +
     stalePenalty +
-    discontinuedPenalty
+    discontinuedPenalty +
+    mediaScore +
+    campaignEffects.utilityBoost
   );
 }
 
@@ -338,7 +376,14 @@ function updateDealerPresence(
     if (hasStockOrSales) delta += 0.032;
     if (isEnabled && company.marketingBudgetUsd > 0) delta += mktBoostPerEnabled;
 
-    if (!hasFactory && !hasStockOrSales && !isEnabled) {
+    // Model marketing campaign dealer boost in this region
+    let campaignDealerBoost = 0;
+    for (const model of activeModels) {
+      campaignDealerBoost += getModelCampaignEffects(company, model.id, regionId).dealerBoost;
+    }
+    delta += Math.min(0.085, campaignDealerBoost);
+
+    if (!hasFactory && !hasStockOrSales && !isEnabled && campaignDealerBoost <= 0) {
       delta -= 0.015;
     }
 
@@ -365,6 +410,7 @@ export function runGlobalMarketSimulation(
   const modelSalesByCompany: Record<string, Record<string, ModelSaleStat>> = {};
   const inventoryHoldingByCompany: Record<string, number> = {};
   const regulatoryPenaltiesByCompany: Record<string, number> = {};
+  const extraOptionCogsByCompany: Record<string, number> = {};
 
   // Track which regions each company has stock in before sales (for dealer presence growth)
   const stockedRegionsByCompany = new Map<string, Set<string>>();
@@ -377,12 +423,16 @@ export function runGlobalMarketSimulation(
     modelSalesByCompany[company.id] = {};
     inventoryHoldingByCompany[company.id] = 0;
     regulatoryPenaltiesByCompany[company.id] = 0;
+    extraOptionCogsByCompany[company.id] = 0;
     stockedRegionsByCompany.set(company.id, new Set<string>());
 
     for (const model of company.models) {
       model.lastQuarterUnitsSold = 0;
       model.lastQuarterRevenueUsd = 0;
       model.lastQuarterProfitUsd = 0;
+      if (state.date.quarter === 1) {
+        model.currentYearUnitsSold = 0;
+      }
       modelSalesByCompany[company.id][model.id] = {
         units: 0,
         revenue: 0,
@@ -539,16 +589,21 @@ export function runGlobalMarketSimulation(
             companySoldInRegion[cand.company.id] =
               (companySoldInRegion[cand.company.id] ?? 0) + sold;
 
-            const rev = Math.round(sold * cand.priceUsd);
+            const optRevPerUnit = cand.model.optionalExtraRevenuePerUnitUsd ?? 0;
+            const optCostPerUnit = cand.model.optionalExtraCostPerUnitUsd ?? 0;
+            const rev = Math.round(sold * (cand.priceUsd + optRevPerUnit));
+            const optCogs = Math.round(sold * optCostPerUnit);
             const penalty = Math.round(sold * cand.penaltyPerUnit);
 
             revenueByCompany[cand.company.id] += rev;
             salesUnitsByCompany[cand.company.id] += sold;
             regulatoryPenaltiesByCompany[cand.company.id] += penalty;
+            extraOptionCogsByCompany[cand.company.id] += optCogs;
 
             cand.model.lastQuarterUnitsSold += sold;
             cand.model.lastQuarterRevenueUsd += rev;
             cand.model.cumulativeUnitsSold += sold;
+            cand.model.currentYearUnitsSold = (cand.model.currentYearUnitsSold ?? 0) + sold;
             cand.model.fleetOnRoad += sold;
 
             const mStat = modelSalesByCompany[cand.company.id][cand.model.id];
@@ -624,10 +679,11 @@ export function runGlobalMarketSimulation(
         modelSalesByCompany[company.id][model.id].topRegionId = bestRegion;
       }
 
-      // Approximate model gross profit (revenue minus unit COGS and per-unit penalties)
+      // Approximate model gross profit (revenue minus unit COGS and optional extra COGS)
       if (model.lastQuarterUnitsSold > 0) {
+        const optCost = model.optionalExtraCostPerUnitUsd ?? 0;
         model.lastQuarterProfitUsd = Math.round(
-          model.lastQuarterRevenueUsd - model.lastQuarterUnitsSold * model.unitCostUsd
+          model.lastQuarterRevenueUsd - model.lastQuarterUnitsSold * (model.unitCostUsd + optCost)
         );
       }
     }
@@ -680,5 +736,6 @@ export function runGlobalMarketSimulation(
     modelSalesByCompany,
     inventoryHoldingByCompany,
     regulatoryPenaltiesByCompany,
+    extraOptionCogsByCompany,
   };
 }

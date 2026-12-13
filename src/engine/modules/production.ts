@@ -177,20 +177,42 @@ export function advanceFactoriesAndProduce(
         ? company.models.find((m) => m.id === factory.assignedModelId)
         : undefined;
 
-      if (
-        !assignedModel ||
-        assignedModel.status !== 'active' ||
-        factory.targetProductionUnits <= 0
-      ) {
+      if (!assignedModel || factory.targetProductionUnits <= 0) {
         factory.lastQuarterProducedUnits = 0;
         continue;
       }
 
-      // Supplier disruption check (-35% capacity)
-      const modelSuppliers = getModelSupplierIds(assignedModel, company, dataset);
-      const hasDisruptedSupplier = Array.from(modelSuppliers).some((sId) =>
-        disruptedSupplierIds.has(sId),
+      const rootId = assignedModel.parentModelId ?? assignedModel.id;
+      const activeFamilyModels = company.models.filter(
+        (m) => m.status === 'active' && (m.id === rootId || m.parentModelId === rootId),
       );
+
+      let selectedSplits: Array<{ model: VehicleModel; weight: number }> = [];
+      if (factory.variantProductionSplit && activeFamilyModels.length > 0) {
+        selectedSplits = activeFamilyModels
+          .map((m) => ({
+            model: m,
+            weight: Math.max(0, factory.variantProductionSplit?.[m.id] ?? 0),
+          }))
+          .filter((entry) => entry.weight > 0);
+      }
+      if (selectedSplits.length === 0) {
+        if (assignedModel.status !== 'active') {
+          factory.lastQuarterProducedUnits = 0;
+          continue;
+        }
+        selectedSplits = [{ model: assignedModel, weight: 100 }];
+      }
+
+      // Supplier disruption check (-35% capacity)
+      let hasDisruptedSupplier = false;
+      for (const { model: famModel } of selectedSplits) {
+        const modelSuppliers = getModelSupplierIds(famModel, company, dataset);
+        if (Array.from(modelSuppliers).some((sId) => disruptedSupplierIds.has(sId))) {
+          hasDisruptedSupplier = true;
+          break;
+        }
+      }
 
       const effectiveCapacity = hasDisruptedSupplier
         ? Math.floor(tierCfg.capacityPerQuarter * 0.65)
@@ -212,17 +234,13 @@ export function advanceFactoriesAndProduce(
         continue;
       }
 
-      producedByCompanyModel[company.id][assignedModel.id] =
-        (producedByCompanyModel[company.id][assignedModel.id] ?? 0) + producedUnits;
-
-      // Unit production COGS factoring materials, factory labor multiplier, regional wageIndex, and modifiers
-      const factoryWageIndex = state.regionStates[factory.regionId]?.macro.wageIndex ?? 1.0;
-      const effectiveUnitCost =
-        assignedModel.unitCostUsd *
-        (0.65 + 0.35 * tierCfg.laborMultiplier * Math.max(0.5, factoryWageIndex)) *
-        productionCostMultiplier;
-
-      cogsByCompany[company.id] += Math.round(producedUnits * effectiveUnitCost);
+      const unitsByModelId =
+        selectedSplits.length === 1
+          ? { [selectedSplits[0].model.id]: producedUnits }
+          : distributeIntegerUnits(
+              producedUnits,
+              selectedSplits.map((s) => ({ regionId: s.model.id, weight: s.weight })),
+            );
 
       // Export allocations
       const validWeights: Array<{ regionId: string; weight: number }> = [];
@@ -240,44 +258,62 @@ export function advanceFactoriesAndProduce(
         validWeights.push({ regionId: factory.regionId, weight: 100 });
       }
 
-      const allocations = distributeIntegerUnits(producedUnits, validWeights);
       const factoryRegionDef = regionDefMap.get(factory.regionId);
+      const factoryWageIndex = state.regionStates[factory.regionId]?.macro.wageIndex ?? 1.0;
 
-      for (const [targetRegionId, qty] of Object.entries(allocations)) {
-        if (qty <= 0) continue;
+      for (const { model: targetModel } of selectedSplits) {
+        const modelUnits = unitsByModelId[targetModel.id] ?? 0;
+        if (modelUnits <= 0) continue;
 
-        if (!company.regionalInventory[targetRegionId]) {
-          company.regionalInventory[targetRegionId] = {};
-        }
-        if (!company.inventoryAgeQuarters[targetRegionId]) {
-          company.inventoryAgeQuarters[targetRegionId] = {};
-        }
+        producedByCompanyModel[company.id][targetModel.id] =
+          (producedByCompanyModel[company.id][targetModel.id] ?? 0) + modelUnits;
 
-        const prevStock = company.regionalInventory[targetRegionId][assignedModel.id] ?? 0;
-        company.regionalInventory[targetRegionId][assignedModel.id] = prevStock + qty;
+        // Unit production COGS factoring materials, factory labor multiplier, regional wageIndex, and modifiers
+        const effectiveUnitCost =
+          targetModel.unitCostUsd *
+          (0.65 + 0.35 * tierCfg.laborMultiplier * Math.max(0.5, factoryWageIndex)) *
+          productionCostMultiplier;
 
-        // Weighted reset of inventory age when fresh production arrives
-        const prevAge = company.inventoryAgeQuarters[targetRegionId][assignedModel.id] ?? 0;
-        if (prevStock + qty > 0) {
-          company.inventoryAgeQuarters[targetRegionId][assignedModel.id] = Number(
-            ((prevStock * prevAge) / (prevStock + qty)).toFixed(2),
+        cogsByCompany[company.id] += Math.round(modelUnits * effectiveUnitCost);
+
+        const allocations = distributeIntegerUnits(modelUnits, validWeights);
+
+        for (const [targetRegionId, qty] of Object.entries(allocations)) {
+          if (qty <= 0) continue;
+
+          if (!company.regionalInventory[targetRegionId]) {
+            company.regionalInventory[targetRegionId] = {};
+          }
+          if (!company.inventoryAgeQuarters[targetRegionId]) {
+            company.inventoryAgeQuarters[targetRegionId] = {};
+          }
+
+          const prevStock = company.regionalInventory[targetRegionId][targetModel.id] ?? 0;
+          company.regionalInventory[targetRegionId][targetModel.id] = prevStock + qty;
+
+          // Weighted reset of inventory age when fresh production arrives
+          const prevAge = company.inventoryAgeQuarters[targetRegionId][targetModel.id] ?? 0;
+          if (prevStock + qty > 0) {
+            company.inventoryAgeQuarters[targetRegionId][targetModel.id] = Number(
+              ((prevStock * prevAge) / (prevStock + qty)).toFixed(2),
+            );
+          }
+
+          const shippingPerUnit =
+            factoryRegionDef?.shippingCostPerUnit[targetRegionId] ??
+            (targetRegionId === factory.regionId ? 10 : 95);
+
+          let tariffPerUnit = 0;
+          if (targetRegionId !== factory.regionId) {
+            const importTariffPct =
+              state.regionStates[targetRegionId]?.macro.importTariffPct ?? 15;
+            tariffPerUnit = targetModel.unitCostUsd * (importTariffPct / 100);
+          }
+
+          logisticsAndTariffsByCompany[company.id] += Math.round(
+            qty * (shippingPerUnit + tariffPerUnit),
           );
         }
-
-        const shippingPerUnit =
-          factoryRegionDef?.shippingCostPerUnit[targetRegionId] ??
-          (targetRegionId === factory.regionId ? 10 : 95);
-
-        let tariffPerUnit = 0;
-        if (targetRegionId !== factory.regionId) {
-          const importTariffPct =
-            state.regionStates[targetRegionId]?.macro.importTariffPct ?? 15;
-          tariffPerUnit = assignedModel.unitCostUsd * (importTariffPct / 100);
-        }
-
-        logisticsAndTariffsByCompany[company.id] += Math.round(
-          qty * (shippingPerUnit + tariffPerUnit),
-        );
       }
     }
   }

@@ -1,3 +1,4 @@
+import { MARKETING_CAMPAIGN_TYPES } from '../data/extraFeatures';
 import { FACTORY_TIERS } from './initGame';
 import {
   getBodyStylePopularityAtDate,
@@ -15,6 +16,7 @@ import { computeCreditSpreadPct, finalizeQuarterFinances } from './modules/finan
 import { updateCompanyBrandImages } from './modules/image';
 import { executeManagers } from './modules/managers';
 import { runGlobalMarketSimulation } from './modules/market';
+import { evaluateModelMediaReview } from './modules/mediaReview';
 import { expirePatents, grantPatentIfEligible, settlePatentRoyalties } from './modules/patents';
 import { advanceFactoriesAndProduce } from './modules/production';
 import { evaluateQualityRecallsAndScandals } from './modules/qualityRisk';
@@ -22,6 +24,7 @@ import {
   advanceCompanyRd,
   applyFaceliftToModel,
   createComponentFromPayload,
+  createModelVariantFromPayload,
   createVehicleModelFromPayload,
   recomputeModelAttributesAndCosts,
 } from './modules/rd';
@@ -29,8 +32,21 @@ import { evaluateAllCompaniesCompliance, syncActiveRegulations } from './modules
 import { createSupplierComponent, rollSupplierDisruptions } from './modules/suppliers';
 import type { PlayerCommand } from './types/commands';
 import type { EraDefinition, StaticGameDataset } from './types/dataSchemas';
-import type { CompanyState, FactoryState, GameState, LoanRecord } from './types/gameState';
-import type { HistorySnapshot, ModelSalesSummary, QuarterReport } from './types/report';
+import type {
+  AnnualTop10Report,
+  CompanyState,
+  FactoryState,
+  GameState,
+  GlobalModelRankingEntry,
+  LoanRecord,
+  ModelMarketingCampaign,
+} from './types/gameState';
+import type {
+  HistorySnapshot,
+  ModelMediaReviewEntry,
+  ModelSalesSummary,
+  QuarterReport,
+} from './types/report';
 
 function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDefinition {
   const exact = dataset.eras.find((e) => year >= e.startYear && year <= e.endYear);
@@ -71,6 +87,81 @@ function getRetoolingCostDiscount(company: CompanyState, dataset: StaticGameData
     return clamp(arch.perkEffect.value, 0, 0.25);
   }
   return 0;
+}
+
+function computeActiveCampaignSpendUsd(company: CompanyState): number {
+  return (company.marketingCampaigns ?? [])
+    .filter((c) => c.quartersRemaining > 0)
+    .reduce((sum, c) => sum + Math.max(0, c.quarterlyBudgetUsd), 0);
+}
+
+function buildAnnualTop10Report(
+  state: GameState,
+  year: number,
+  dataset: StaticGameDataset
+): AnnualTop10Report {
+  const mfrNameMap = new Map(dataset.manufacturers.map((m) => [m.id, m.shortName]));
+  const companies = [state.playerCompany, ...state.aiCompanies];
+  const allEntries: GlobalModelRankingEntry[] = [];
+
+  for (const company of companies) {
+    const companyName = company.isPlayer
+      ? state.companyName
+      : (company.name ?? mfrNameMap.get(company.id) ?? company.id);
+
+    for (const m of company.models) {
+      if (m.status === 'in_rd') continue;
+      const yearUnitsSold = m.currentYearUnitsSold ?? m.lastQuarterUnitsSold ?? 0;
+      const enabledPrices = Object.entries(m.regionalPrices)
+        .filter(([rId]) => m.regionalSalesEnabled[rId] !== false)
+        .map(([, p]) => p);
+      const allPrices = enabledPrices.length > 0 ? enabledPrices : Object.values(m.regionalPrices);
+      const avgPriceUsd =
+        allPrices.length > 0
+          ? Math.round(allPrices.reduce((s, p) => s + p, 0) / allPrices.length)
+          : Math.round(m.unitCostUsd * 1.3);
+      const modelEra = resolveEraFromDataset(dataset, m.launchedYear ?? year);
+
+      allEntries.push({
+        rank: 0,
+        modelId: m.id,
+        modelName: m.name,
+        companyId: company.id,
+        companyName,
+        isPlayer: company.isPlayer,
+        bodyStyleId: m.bodyStyleId,
+        yearUnitsSold,
+        quarterUnitsSold: m.lastQuarterUnitsSold,
+        cumulativeUnitsSold: m.cumulativeUnitsSold,
+        avgPriceUsd,
+        mediaGrade: m.mediaReview?.overallGrade ?? null,
+        eraThemeId: modelEra.themeId,
+        parentModelId: m.parentModelId,
+        variantLabel: m.variantLabel,
+      });
+
+      m.lastYearUnitsSold = yearUnitsSold;
+    }
+  }
+
+  allEntries.sort((a, b) => {
+    if (b.yearUnitsSold !== a.yearUnitsSold) return b.yearUnitsSold - a.yearUnitsSold;
+    if (b.cumulativeUnitsSold !== a.cumulativeUnitsSold) {
+      return b.cumulativeUnitsSold - a.cumulativeUnitsSold;
+    }
+    return a.modelId.localeCompare(b.modelId);
+  });
+
+  const rankedAll = allEntries.map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+  const totalGlobalYearUnits = rankedAll.reduce((sum, e) => sum + e.yearUnitsSold, 0);
+  const playerBestEntry = rankedAll.find((e) => e.isPlayer);
+
+  return {
+    year,
+    totalGlobalYearUnits,
+    entries: rankedAll.slice(0, 10),
+    playerBestRank: playerBestEntry ? playerBestEntry.rank : null,
+  };
 }
 
 function applyPlayerCommandsInternal(
@@ -150,14 +241,49 @@ function applyPlayerCommandsInternal(
         break;
       }
 
+      case 'createModelVariant': {
+        const parent = player.models.find((m) => m.id === cmd.payload.parentModelId);
+        if (
+          parent &&
+          !parent.parentModelId &&
+          parent.status !== 'in_rd' &&
+          player.unlockedTechIds.includes('tech_modular_variants')
+        ) {
+          const modelId = `model_p_${uidSuffix}`;
+          const variant = createModelVariantFromPayload(
+            modelId,
+            cmd.payload,
+            parent,
+            player,
+            era,
+            dataset,
+            state.commodityPrices,
+            state.date.year
+          );
+          player.models.push(variant);
+          manualOverrideKeys.add(`price:${modelId}:*`);
+        }
+        break;
+      }
+
       case 'discontinueModel': {
         const model = player.models.find((m) => m.id === cmd.payload.modelId);
         if (model) {
           model.status = 'discontinued';
+          player.marketingCampaigns = (player.marketingCampaigns ?? []).filter(
+            (c) => c.modelId !== model.id
+          );
           for (const fac of player.factories) {
+            if (fac.variantProductionSplit && model.id in fac.variantProductionSplit) {
+              const nextSplit = { ...fac.variantProductionSplit };
+              delete nextSplit[model.id];
+              fac.variantProductionSplit =
+                Object.keys(nextSplit).length > 0 ? nextSplit : undefined;
+            }
             if (fac.assignedModelId === model.id) {
               fac.assignedModelId = null;
               fac.targetProductionUnits = 0;
+              fac.variantProductionSplit = undefined;
             }
           }
         }
@@ -176,12 +302,69 @@ function applyPlayerCommandsInternal(
         break;
       }
 
+      case 'setModelGlobalPrice': {
+        const model = player.models.find((m) => m.id === cmd.payload.modelId);
+        if (model) {
+          const roundedPrice = Math.max(50, Math.round(cmd.payload.priceUsd));
+          for (const region of dataset.regions) {
+            model.regionalPrices[region.id] = roundedPrice;
+            manualOverrideKeys.add(`price:${model.id}:${region.id}`);
+          }
+          manualOverrideKeys.add(`price:${model.id}:*`);
+        }
+        break;
+      }
+
       case 'toggleModelRegion': {
         const model = player.models.find((m) => m.id === cmd.payload.modelId);
         if (model) {
           model.regionalSalesEnabled[cmd.payload.regionId] = cmd.payload.enabled;
           manualOverrideKeys.add(`region:${model.id}:${cmd.payload.regionId}`);
         }
+        break;
+      }
+
+      case 'startModelCampaign': {
+        const model = player.models.find((m) => m.id === cmd.payload.modelId);
+        const meta = MARKETING_CAMPAIGN_TYPES[cmd.payload.type];
+        if (model && meta && model.status !== 'in_rd' && model.status !== 'discontinued') {
+          const budget = clamp(
+            Math.round(cmd.payload.quarterlyBudgetUsd),
+            meta.minBudgetUsd,
+            meta.maxBudgetUsd
+          );
+          const duration = clamp(Math.round(cmd.payload.durationQuarters), 1, 4);
+          const existing = (player.marketingCampaigns ?? []).filter(
+            (c) =>
+              !(
+                c.modelId === model.id &&
+                c.type === cmd.payload.type &&
+                c.scope === cmd.payload.scope &&
+                c.targetRegionId ===
+                  (cmd.payload.scope === 'region' ? cmd.payload.targetRegionId : undefined)
+              )
+          );
+          const newCamp: ModelMarketingCampaign = {
+            id: `camp_p_${uidSuffix}`,
+            modelId: model.id,
+            type: cmd.payload.type,
+            scope: cmd.payload.scope,
+            targetRegionId:
+              cmd.payload.scope === 'region' ? cmd.payload.targetRegionId : undefined,
+            quarterlyBudgetUsd: budget,
+            quartersTotal: duration,
+            quartersRemaining: duration,
+            startedQuarter: currentQ,
+          };
+          player.marketingCampaigns = [...existing, newCamp];
+        }
+        break;
+      }
+
+      case 'cancelModelCampaign': {
+        player.marketingCampaigns = (player.marketingCampaigns ?? []).filter(
+          (c) => c.id !== cmd.payload.campaignId
+        );
         break;
       }
 
@@ -361,17 +544,35 @@ function applyPlayerCommandsInternal(
       case 'assignFactoryModel': {
         const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
         if (factory) {
+          const oldModel = factory.assignedModelId
+            ? player.models.find((m) => m.id === factory.assignedModelId)
+            : undefined;
+          const newModel = cmd.payload.modelId
+            ? player.models.find((m) => m.id === cmd.payload.modelId)
+            : undefined;
+          const sameFamily = Boolean(
+            oldModel &&
+              newModel &&
+              (oldModel.parentModelId ?? oldModel.id) === (newModel.parentModelId ?? newModel.id)
+          );
           const switchingExistingModel =
             factory.assignedModelId !== null &&
             cmd.payload.modelId !== null &&
             factory.assignedModelId !== cmd.payload.modelId &&
-            factory.status === 'active';
+            factory.status === 'active' &&
+            !sameFamily;
           factory.assignedModelId = cmd.payload.modelId;
           if (cmd.payload.modelId === null) {
             factory.targetProductionUnits = 0;
-          } else if (switchingExistingModel) {
-            factory.status = 'retooling';
-            factory.quartersRemaining = FACTORY_TIERS[factory.tier].retoolQuarters;
+            factory.variantProductionSplit = undefined;
+          } else {
+            if (!sameFamily) {
+              factory.variantProductionSplit = undefined;
+            }
+            if (switchingExistingModel) {
+              factory.status = 'retooling';
+              factory.quartersRemaining = FACTORY_TIERS[factory.tier].retoolQuarters;
+            }
           }
           manualOverrideKeys.add(`factory_model:${factory.id}`);
         }
@@ -386,6 +587,14 @@ function applyPlayerCommandsInternal(
             Math.min(factory.capacityPerQuarter, Math.round(cmd.payload.targetUnits))
           );
           manualOverrideKeys.add(`factory_prod:${factory.id}`);
+        }
+        break;
+      }
+
+      case 'setFactoryVariantSplit': {
+        const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
+        if (factory) {
+          factory.variantProductionSplit = { ...cmd.payload.splits };
         }
         break;
       }
@@ -605,7 +814,8 @@ export function stepQuarter(
     dataset,
     currentEra,
     nextState.date.totalQuartersElapsed,
-    playerRdMult
+    playerRdMult,
+    simYear
   );
   for (const techId of playerRdRes.newlyUnlockedTechIds) {
     const granted = grantPatentIfEligible(
@@ -623,14 +833,22 @@ export function stepQuarter(
     }
   }
 
+  const aiRdCompletedByCompany = new Map<
+    string,
+    Array<{ modelId: string; isFacelift: boolean }>
+  >();
   for (const ai of nextState.aiCompanies) {
     const aiRdRes = advanceCompanyRd(
       ai,
       dataset,
       currentEra,
       nextState.date.totalQuartersElapsed,
-      1.0
+      1.0,
+      simYear
     );
+    if (aiRdRes.completedModels.length > 0) {
+      aiRdCompletedByCompany.set(ai.id, aiRdRes.completedModels);
+    }
     for (const techId of aiRdRes.newlyUnlockedTechIds) {
       const granted = grantPatentIfEligible(techId, ai.id, nextState, currentEra, dataset);
       if (granted) {
@@ -649,6 +867,65 @@ export function stepQuarter(
   // Stage 5: Regulations, Homologation & 1-5 Star Safety
   syncActiveRegulations(nextState, dataset);
   const regulatoryAlerts = evaluateAllCompaniesCompliance(nextState, dataset);
+
+  // Evaluate press reviews for newly completed / facelifted models (and any active model missing one)
+  const mediaReviews: ModelMediaReviewEntry[] = [];
+  const reviewedPlayerIds = new Set<string>();
+  const playerHomeMacro = nextState.regionStates[nextState.playerCompany.homeRegionId]?.macro;
+  for (const entry of playerRdRes.completedModels) {
+    const model = nextState.playerCompany.models.find((m) => m.id === entry.modelId);
+    if (!model) continue;
+    const review = evaluateModelMediaReview(model, nextState.playerCompany, {
+      year: simYear,
+      quarter: simQuarter,
+      era: currentEra,
+      homeMacro: playerHomeMacro,
+      dataset,
+    });
+    model.mediaReview = review;
+    reviewedPlayerIds.add(model.id);
+    mediaReviews.push({
+      modelId: model.id,
+      modelName: model.name,
+      isFacelift: entry.isFacelift,
+      review,
+    });
+  }
+  for (const model of nextState.playerCompany.models) {
+    if (model.status !== 'in_rd' && !model.mediaReview && !reviewedPlayerIds.has(model.id)) {
+      const review = evaluateModelMediaReview(model, nextState.playerCompany, {
+        year: simYear,
+        quarter: simQuarter,
+        era: currentEra,
+        homeMacro: playerHomeMacro,
+        dataset,
+      });
+      model.mediaReview = review;
+      mediaReviews.push({
+        modelId: model.id,
+        modelName: model.name,
+        isFacelift: model.faceliftCount > 0,
+        review,
+      });
+    }
+  }
+  for (const ai of nextState.aiCompanies) {
+    const completedSet = new Set(
+      (aiRdCompletedByCompany.get(ai.id) ?? []).map((e) => e.modelId)
+    );
+    const aiHomeMacro = nextState.regionStates[ai.homeRegionId]?.macro;
+    for (const model of ai.models) {
+      if (model.status !== 'in_rd' && (completedSet.has(model.id) || !model.mediaReview)) {
+        model.mediaReview = evaluateModelMediaReview(model, ai, {
+          year: simYear,
+          quarter: simQuarter,
+          era: currentEra,
+          homeMacro: aiHomeMacro,
+          dataset,
+        });
+      }
+    }
+  }
 
   // Stage 6: Production, Suppliers & Logistics
   const { disruptedSupplierIds, news: supplierNews } = rollSupplierDisruptions(
@@ -703,7 +980,9 @@ export function stepQuarter(
   const playerId = nextState.playerCompany.id;
   const playerFinancialSummary = finalizeQuarterFinances(nextState.playerCompany, {
     revenueUsd: marketRes.revenueByCompany[playerId] ?? 0,
-    cogsUsd: prodRes.cogsByCompany[playerId] ?? 0,
+    cogsUsd:
+      (prodRes.cogsByCompany[playerId] ?? 0) +
+      (marketRes.extraOptionCogsByCompany[playerId] ?? 0),
     logisticsAndTariffsUsd: prodRes.logisticsAndTariffsByCompany[playerId] ?? 0,
     factoryFixedUsd: prodRes.factoryFixedCostsByCompany[playerId] ?? 0,
     penaltiesAndRecallsUsd:
@@ -714,6 +993,7 @@ export function stepQuarter(
     baseRatePct: effectiveBaseRatePct,
     taxRatePct,
     inventoryHoldingUsd: marketRes.inventoryHoldingByCompany[playerId] ?? 0,
+    extraMarketingExpenseUsd: computeActiveCampaignSpendUsd(nextState.playerCompany),
     quarterIndex: simQuarterNumber,
   });
 
@@ -723,7 +1003,9 @@ export function stepQuarter(
     }
     finalizeQuarterFinances(ai, {
       revenueUsd: marketRes.revenueByCompany[ai.id] ?? 0,
-      cogsUsd: prodRes.cogsByCompany[ai.id] ?? 0,
+      cogsUsd:
+        (prodRes.cogsByCompany[ai.id] ?? 0) +
+        (marketRes.extraOptionCogsByCompany[ai.id] ?? 0),
       logisticsAndTariffsUsd: prodRes.logisticsAndTariffsByCompany[ai.id] ?? 0,
       factoryFixedUsd: prodRes.factoryFixedCostsByCompany[ai.id] ?? 0,
       penaltiesAndRecallsUsd:
@@ -734,6 +1016,7 @@ export function stepQuarter(
       baseRatePct: effectiveBaseRatePct,
       taxRatePct,
       inventoryHoldingUsd: marketRes.inventoryHoldingByCompany[ai.id] ?? 0,
+      extraMarketingExpenseUsd: computeActiveCampaignSpendUsd(ai),
       quarterIndex: simQuarterNumber,
     });
   }
@@ -759,15 +1042,31 @@ export function stepQuarter(
     };
   }
 
-  // Stage 11: 4-Axis Brand Image Drift
+  // Stage 11: 4-Axis Brand Image Drift & Campaign Countdown
   updateCompanyBrandImages(nextState, dataset);
+  for (const company of [nextState.playerCompany, ...nextState.aiCompanies]) {
+    if (company.marketingCampaigns && company.marketingCampaigns.length > 0) {
+      company.marketingCampaigns = company.marketingCampaigns
+        .map((c) => ({ ...c, quartersRemaining: c.quartersRemaining - 1 }))
+        .filter((c) => c.quartersRemaining > 0);
+    }
+  }
 
-  // Stage 12: Macro & Board Event Triggers, 1935 Victory Check & QuarterReport
+  // Stage 12: Macro & Board Event Triggers, Annual Top 10, 1935 Victory Check & QuarterReport
   const eventLogs = processMacroEventsAndTriggers(
     nextState,
     dataset,
     riskRes.logs.length
   );
+
+  let annualTop10: AnnualTop10Report | undefined;
+  if (simQuarter === 4) {
+    annualTop10 = buildAnnualTop10Report(nextState, simYear, dataset);
+    nextState.annualTop10History = [
+      ...(nextState.annualTop10History ?? []).filter((h) => h.year !== simYear),
+      annualTop10,
+    ];
+  }
 
   if (simYear === 1935 && simQuarter === 4 && !nextState.gameOver) {
     nextState.gameOver = {
@@ -808,13 +1107,14 @@ export function stepQuarter(
         revenue: 0,
         topRegionId: null,
       };
+      const optCost = m.optionalExtraCostPerUnitUsd ?? 0;
       return {
         modelId: m.id,
         modelName: m.name,
         unitsProduced: produced,
         unitsSold: saleStat.units,
         revenueUsd: saleStat.revenue,
-        grossProfitUsd: Math.round(saleStat.revenue - saleStat.units * m.unitCostUsd),
+        grossProfitUsd: Math.round(saleStat.revenue - saleStat.units * (m.unitCostUsd + optCost)),
         topRegionId: saleStat.topRegionId,
       };
     });
@@ -874,6 +1174,8 @@ export function stepQuarter(
     patentNews,
     supplierNews,
     aiHighlights,
+    mediaReviews: mediaReviews.length > 0 ? mediaReviews : undefined,
+    annualTop10,
     brandImageAfter: { ...nextState.playerCompany.globalImage },
     historySnapshot,
   };

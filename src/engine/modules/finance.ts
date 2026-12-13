@@ -14,6 +14,7 @@ export interface QuarterFinanceParams {
   taxRatePct: number;
   managerSalariesUsd?: number;
   inventoryHoldingUsd?: number;
+  extraMarketingExpenseUsd?: number;
   quarterIndex?: number;
 }
 
@@ -161,7 +162,9 @@ export function finalizeQuarterFinances(
   params: QuarterFinanceParams
 ): IncomeStatement {
   const rdExpenseUsd = Math.round(Math.max(0, company.rdBudgetUsd));
-  const marketingExpenseUsd = Math.round(Math.max(0, company.marketingBudgetUsd));
+  const marketingExpenseUsd = Math.round(
+    Math.max(0, company.marketingBudgetUsd) + Math.max(0, params.extraMarketingExpenseUsd ?? 0)
+  );
   const managerSalariesUsd = Math.round(
     params.managerSalariesUsd ?? computeManagerSalariesUsd(company)
   );

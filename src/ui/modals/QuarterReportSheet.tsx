@@ -8,6 +8,7 @@ import {
   Newspaper,
   Package,
   ShieldAlert,
+  Trophy,
   Truck,
 } from 'lucide-react';
 import { REGION_MAP, getEraForYear } from '../../data/index';
@@ -17,6 +18,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore } from '../../store/useUiStore';
 import { BottomSheet } from '../components/BottomSheet';
+import { MediaReviewCard } from '../components/MediaReviewCard';
 import {
   StatPill,
   TrafficBadge,
@@ -35,18 +37,21 @@ export const QuarterReportSheet: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const lastReport = useGameStore((s) => s.lastReport);
   const showQuarterReportSheet = useUiStore((s) => s.showQuarterReportSheet);
+  const showAnnualTop10Modal = useUiStore((s) => s.showAnnualTop10Modal);
   const setShowQuarterReportSheet = useUiStore((s) => s.setShowQuarterReportSheet);
+  const setShowAnnualTop10Modal = useUiStore((s) => s.setShowAnnualTop10Modal);
   const activePack = useNamePackStore((s) => s.activePack);
 
   if (!gameState || !lastReport) {
     return null;
   }
 
-  // Zeige zuerst ausstehende Vorstands-Entscheidungen, bevor der Quartalsbericht aufgeht
+  // Zeige zuerst ausstehende Vorstands-Entscheidungen und den Jahres-Top-10-Bericht
   const shouldShow =
     showQuarterReportSheet &&
     !gameState.gameOver &&
-    gameState.pendingBoardEvents.length === 0;
+    gameState.pendingBoardEvents.length === 0 &&
+    !showAnnualTop10Modal;
 
   const { financialSummary: fs, date } = lastReport;
   const era = getEraForYear(date.year);
@@ -120,6 +125,53 @@ export const QuarterReportSheet: React.FC = () => {
             value={`${formatNumber(lastReport.unitsProduced)} / ${formatNumber(lastReport.unitsSold)}`}
           />
         </div>
+
+        {/* Jahres-Top 10 Verknüpfung (Q4) */}
+        {lastReport.annualTop10 && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-3">
+            <div className="min-w-0">
+              <div className="font-display flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+                <Trophy className="h-4 w-4 text-[var(--accent-text)]" />
+                <span>Jahres-Weltbestenliste {lastReport.annualTop10.year}</span>
+              </div>
+              <div className="font-ui mt-0.5 text-xs text-[var(--text-secondary)]">
+                {lastReport.annualTop10.playerBestRank !== null
+                  ? `Ihre beste Platzierung: Platz #${lastReport.annualTop10.playerBestRank}`
+                  : 'Top 10 der meistverkauften Modelle weltweit'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuarterReportSheet(false);
+                setShowAnnualTop10Modal(true, lastReport.annualTop10?.year);
+              }}
+              className="era-btn era-btn-primary shrink-0 px-3 text-xs"
+            >
+              Ansehen
+            </button>
+          </div>
+        )}
+
+        {/* Fachpresse-Testberichte neu erschienener / überarbeiteter Modelle */}
+        {lastReport.mediaReviews && lastReport.mediaReviews.length > 0 && (
+          <section className="space-y-2.5">
+            <h4 className="font-display flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+              <Newspaper className="h-4 w-4 text-[var(--accent-text)]" />
+              <span>Fachpresse-Testberichte ({lastReport.mediaReviews.length})</span>
+            </h4>
+            <div className="space-y-3">
+              {lastReport.mediaReviews.map((entry) => (
+                <MediaReviewCard
+                  key={entry.modelId}
+                  review={entry.review}
+                  modelName={`${entry.modelName}${entry.isFacelift ? ' (Facelift)' : ''}`}
+                  compact
+                />
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Rückrufe & Skandale */}
         {lastReport.recallAndScandalEvents.length > 0 && (

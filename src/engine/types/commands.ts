@@ -5,8 +5,12 @@ import type {
   ComponentType,
   DifficultyPreset,
   EngineSpec,
+  ExtraFeatureConfig,
   InteriorLevel,
+  MarketingCampaignType,
+  PaintFinish,
   TransmissionSpec,
+  TuningFocus,
 } from './gameState';
 
 export interface NewGameConfig {
@@ -35,6 +39,11 @@ export interface StartModelDesignPayload {
   bodyMaterial: BodyMaterial;
   qaLevel: number;
   cutCornersActive: boolean;
+  materialQuality?: number;
+  workmanshipQuality?: number;
+  tuningFocus?: TuningFocus;
+  paintFinish?: PaintFinish;
+  extraFeatures?: ExtraFeatureConfig[];
   subsystemTechIds: string[];
   supplierKitIds: string[];
   initialPriceUsd: number;
@@ -50,8 +59,43 @@ export interface StartFaceliftPayload {
   bodyMaterial?: BodyMaterial;
   qaLevel?: number;
   cutCornersActive?: boolean;
+  materialQuality?: number;
+  workmanshipQuality?: number;
+  tuningFocus?: TuningFocus;
+  paintFinish?: PaintFinish;
+  extraFeatures?: ExtraFeatureConfig[];
   subsystemTechIds?: string[];
   supplierKitIds?: string[];
+}
+
+export interface CreateModelVariantPayload {
+  parentModelId: string;
+  variantLabel: string;
+  name?: string;
+  engineId: string;
+  transmissionId: string;
+  interiorLevel: InteriorLevel;
+  bodyMaterial?: BodyMaterial;
+  qaLevel: number;
+  cutCornersActive: boolean;
+  materialQuality?: number;
+  workmanshipQuality?: number;
+  tuningFocus?: TuningFocus;
+  paintFinish?: PaintFinish;
+  extraFeatures?: ExtraFeatureConfig[];
+  subsystemTechIds: string[];
+  supplierKitIds: string[];
+  initialPriceUsd: number;
+  enabledRegionIds: string[];
+}
+
+export interface StartModelCampaignPayload {
+  modelId: string;
+  type: MarketingCampaignType;
+  scope: 'global' | 'region';
+  targetRegionId?: string;
+  quarterlyBudgetUsd: number;
+  durationQuarters: number;
 }
 
 export type PlayerCommand =
@@ -59,11 +103,15 @@ export type PlayerCommand =
   | { type: 'buySupplierComponent'; payload: { supplierId: string; offeringId: string; customName?: string } }
   | { type: 'startModelDesign'; payload: StartModelDesignPayload }
   | { type: 'startFacelift'; payload: StartFaceliftPayload }
+  | { type: 'createModelVariant'; payload: CreateModelVariantPayload }
   | { type: 'discontinueModel'; payload: { modelId: string } }
   | { type: 'setModelPrice'; payload: { modelId: string; regionId: string; priceUsd: number } }
+  | { type: 'setModelGlobalPrice'; payload: { modelId: string; priceUsd: number } }
   | { type: 'toggleModelRegion'; payload: { modelId: string; regionId: string; enabled: boolean } }
   | { type: 'setModelQaAndShortcut'; payload: { modelId: string; qaLevel: number; cutCornersActive: boolean } }
   | { type: 'toggleGrayAreaBypass'; payload: { modelId: string; regionId: string; regulationId: string; enabled: boolean } }
+  | { type: 'startModelCampaign'; payload: StartModelCampaignPayload }
+  | { type: 'cancelModelCampaign'; payload: { campaignId: string } }
   | { type: 'startTechResearch'; payload: { techId: string } }
   | { type: 'setPatentPolicy'; payload: { techId: string; policy: 'exclusive' | 'open_license' | 'regional_exclusive'; royaltyPerUnitUsd: number } }
   | { type: 'licensePatent'; payload: { techId: string } }
@@ -71,6 +119,7 @@ export type PlayerCommand =
   | { type: 'upgradeFactory'; payload: { factoryId: string; targetTier: FactoryTierId } }
   | { type: 'assignFactoryModel'; payload: { factoryId: string; modelId: string | null } }
   | { type: 'setFactoryProduction'; payload: { factoryId: string; targetUnits: number } }
+  | { type: 'setFactoryVariantSplit'; payload: { factoryId: string; splits: Record<string, number> } }
   | { type: 'setExportAllocations'; payload: { factoryId: string; allocations: Record<string, number> } }
   | { type: 'takeLoan'; payload: { loanType: 'bank_loan' | 'bond'; principalUsd: number; termQuarters: number } }
   | { type: 'repayLoan'; payload: { loanId: string; amountUsd: number } }

@@ -60,7 +60,14 @@ function executeFallbackSync(request: WorkerRequest): WorkerResponse {
           era,
           STATIC_DATASET,
           state.commodityPrices,
-          state.playerCompany.models
+          state.playerCompany.models,
+          {
+            year: state.date.year,
+            quarter: state.date.quarter,
+            homeRegionId: state.playerCompany.homeRegionId,
+            regionStates: state.regionStates,
+            company: state.playerCompany,
+          }
         );
         return { id: request.id, type: 'PREVIEW_VEHICLE_RESULT', payload: result };
       }

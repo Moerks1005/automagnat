@@ -87,6 +87,20 @@
     "complianceTags": ["ohv_engine"]
   },
   {
+    "id": "tech_modular_variants",
+    "name": "Baukasten- & Variantenfertigung",
+    "description": "Standardisierte Rahmen- und Karosserie-Aufnahmen ermöglichen verschiedene Motorisierungen, Getriebe und Ausstattungsvarianten auf einer Modellbasis – flexibel gefertigt auf derselben Produktionslinie.",
+    "category": "body",
+    "subsystemSlot": "body",
+    "historicalYear": 1908,
+    "prerequisites": ["tech_pressed_steel_frame"],
+    "rdPointsCost": 280,
+    "patentable": false,
+    "unitCostDeltaUsd": 0,
+    "attributeEffects": { "efficiency": 4, "style": 3 },
+    "complianceTags": ["modular_variants"]
+  },
+  {
     "id": "tech_small_bore_long_stroke",
     "name": "Langhuber-Steuermotor-Auslegung",
     "description": "Kleine Zylinderbohrung bei großem Hub erzielt hohes Drehmoment bei niedrigem RAC- und Hubraumsteuerwert.",

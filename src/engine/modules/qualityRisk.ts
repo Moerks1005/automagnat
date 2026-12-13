@@ -56,6 +56,18 @@ function computeQuarterlyRecallProbability(model: VehicleModel): number {
     prob = Math.max(0, prob - (model.qaLevel - 1.0) * 0.04);
   }
 
+  const wq = model.workmanshipQuality ?? 50;
+  if (wq < 45) {
+    prob += (45 - wq) * 0.0014;
+  } else if (wq > 60) {
+    prob = Math.max(0, prob - (wq - 60) * 0.0006);
+  }
+
+  const mq = model.materialQuality ?? 50;
+  if (mq < 40) {
+    prob += (40 - mq) * 0.001;
+  }
+
   if (model.cutCornersActive) {
     prob += 0.045;
   }

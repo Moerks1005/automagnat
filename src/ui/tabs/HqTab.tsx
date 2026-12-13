@@ -16,11 +16,13 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Trophy,
   Wrench,
 } from 'lucide-react';
 import {
   EVENT_MAP,
   MANAGER_MAP,
+  MARKETING_CAMPAIGN_TYPES,
   REGION_MAP,
   REGULATION_MAP,
   SUPPLIER_MAP,
@@ -103,6 +105,11 @@ function describePendingCommand(
         title: `Facelift: ${findModelName(cmd.payload.modelId)}`,
         detail: 'Technische Überarbeitung & Verjüngung',
       };
+    case 'createModelVariant':
+      return {
+        title: `Modellvariante: ${cmd.payload.name || cmd.payload.variantLabel}`,
+        detail: `Basis: ${findModelName(cmd.payload.parentModelId)}`,
+      };
     case 'discontinueModel':
       return {
         title: `Modell einstellen: ${findModelName(cmd.payload.modelId)}`,
@@ -112,6 +119,11 @@ function describePendingCommand(
       return {
         title: `Preisänderung: ${findModelName(cmd.payload.modelId)}`,
         detail: `${regionNameFn(cmd.payload.regionId)}: ${formatCurrency(cmd.payload.priceUsd)}`,
+      };
+    case 'setModelGlobalPrice':
+      return {
+        title: `Weltpreis setzen: ${findModelName(cmd.payload.modelId)}`,
+        detail: `${formatCurrency(cmd.payload.priceUsd)} in allen Regionen`,
       };
     case 'toggleModelRegion':
       return {
@@ -131,6 +143,18 @@ function describePendingCommand(
         detail: `${regionNameFn(cmd.payload.regionId)} (${regName}): ${cmd.payload.enabled ? 'Aktivieren' : 'Deaktivieren'}`,
       };
     }
+    case 'startModelCampaign': {
+      const campLabel = MARKETING_CAMPAIGN_TYPES[cmd.payload.type]?.label ?? cmd.payload.type;
+      return {
+        title: `Kampagne: ${findModelName(cmd.payload.modelId)}`,
+        detail: `${campLabel} · ${formatCurrency(cmd.payload.quarterlyBudgetUsd)}/Q (${cmd.payload.durationQuarters} Q)`,
+      };
+    }
+    case 'cancelModelCampaign':
+      return {
+        title: 'Kampagne beenden',
+        detail: 'Wird zum Quartalsende gestoppt',
+      };
     case 'startTechResearch': {
       const tech = TECH_MAP.get(cmd.payload.techId);
       return {
@@ -181,6 +205,11 @@ function describePendingCommand(
       return {
         title: `Produktionsziel: ${findFactoryName(cmd.payload.factoryId)}`,
         detail: `${formatNumber(cmd.payload.targetUnits)} Fzg./Quartal`,
+      };
+    case 'setFactoryVariantSplit':
+      return {
+        title: `Varianten-Mix: ${findFactoryName(cmd.payload.factoryId)}`,
+        detail: `${Object.keys(cmd.payload.splits).length} Varianten aufgeteilt`,
       };
     case 'setExportAllocations':
       return {
@@ -248,7 +277,9 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
   const setActiveTab = useUiStore((s) => s.setActiveTab);
   const setRdSubTab = useUiStore((s) => s.setRdSubTab);
   const setCorpSubTab = useUiStore((s) => s.setCorpSubTab);
+  const setMarketsSubTab = useUiStore((s) => s.setMarketsSubTab);
   const setShowQuarterReportSheet = useUiStore((s) => s.setShowQuarterReportSheet);
+  const setShowAnnualTop10Modal = useUiStore((s) => s.setShowAnnualTop10Modal);
 
   const [autoOpenReport, setAutoOpenReport] = useState(true);
 
@@ -424,13 +455,18 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
 
   const handleAdvanceQuarter = async () => {
     const report = await advanceQuarter();
-    if (report && autoOpenReport) {
+    if (!report) return;
+    if (report.annualTop10) {
+      setShowAnnualTop10Modal(true, report.annualTop10.year);
+    }
+    if (autoOpenReport) {
       setShowQuarterReportSheet(true);
     }
   };
 
   const announcedRegs = activeRegulations.filter((r) => r.status === 'announced');
   const effectiveRegs = activeRegulations.filter((r) => r.status === 'active');
+  const hasTop10History = (gameState.annualTop10History?.length ?? 0) > 0;
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -458,6 +494,30 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
               >
                 <FileText className="h-4 w-4" />
                 <span>Letzter Bericht</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMarketsSubTab('models');
+                setActiveTab('markets');
+              }}
+              className="era-btn era-btn-secondary min-h-[38px] flex-1 px-2.5 text-xs"
+            >
+              <Globe2 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              <span>Konkurrenz & Absatz</span>
+            </button>
+            {hasTop10History && (
+              <button
+                type="button"
+                onClick={() => setShowAnnualTop10Modal(true)}
+                className="era-btn era-btn-secondary min-h-[38px] px-2.5 text-xs"
+              >
+                <Trophy className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                <span>Jahres-Top 10</span>
               </button>
             )}
           </div>

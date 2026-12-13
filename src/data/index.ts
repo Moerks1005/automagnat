@@ -92,3 +92,14 @@ export function getEraForYear(year: number): EraDefinition {
   }
   return fallback;
 }
+
+export {
+  EXTRA_FEATURES,
+  EXTRA_FEATURE_MAP,
+  TUNING_FOCUS_META,
+  PAINT_FINISH_META,
+  MARKETING_CAMPAIGN_TYPES,
+  type ExtraFeatureDefinition,
+  type MarketingCampaignTypeMeta,
+} from './extraFeatures';
+

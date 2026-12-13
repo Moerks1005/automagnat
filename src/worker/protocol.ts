@@ -1,5 +1,5 @@
 import type { NewGameConfig, PlayerCommand, StartComponentRdPayload, StartModelDesignPayload } from '../engine/types/commands';
-import type { GameState, VehicleAttributes } from '../engine/types/gameState';
+import type { GameState, MediaReview, VehicleAttributes } from '../engine/types/gameState';
 import type { QuarterReport } from '../engine/types/report';
 
 export interface ComponentPreviewResult {
@@ -19,6 +19,9 @@ export interface VehiclePreviewResult {
   racHorsepower: number;
   rdRequiredPoints: number;
   platformSharingDiscountPct: number;
+  optionalExtraRevenuePerUnitUsd: number;
+  optionalExtraCostPerUnitUsd: number;
+  estimatedMediaReview?: MediaReview;
 }
 
 export type WorkerRequest =

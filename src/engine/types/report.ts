@@ -1,5 +1,5 @@
 import type { ManagerRole } from './dataSchemas';
-import type { BrandImage } from './gameState';
+import type { AnnualTop10Report, BrandImage, MediaReview } from './gameState';
 
 export interface IncomeStatement {
   revenueUsd: number;
@@ -43,6 +43,13 @@ export interface ModelSalesSummary {
   topRegionId: string | null;
 }
 
+export interface ModelMediaReviewEntry {
+  modelId: string;
+  modelName: string;
+  isFacelift: boolean;
+  review: MediaReview;
+}
+
 export interface HistorySnapshot {
   quarterIndex: number;
   year: number;
@@ -75,6 +82,8 @@ export interface QuarterReport {
   patentNews: string[];
   supplierNews: string[];
   aiHighlights: string[];
+  mediaReviews?: ModelMediaReviewEntry[];
+  annualTop10?: AnnualTop10Report;
   brandImageAfter: BrandImage;
   historySnapshot: HistorySnapshot;
 }

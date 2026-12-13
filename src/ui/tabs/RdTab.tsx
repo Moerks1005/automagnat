@@ -8,8 +8,10 @@ import {
   Cog,
   Cpu,
   FlaskConical,
+  GitBranch,
   Hammer,
   Lock,
+  Megaphone,
   Plus,
   RefreshCw,
   ShieldAlert,
@@ -19,10 +21,14 @@ import {
   Wrench,
 } from 'lucide-react';
 import {
+  EXTRA_FEATURES,
+  EXTRA_FEATURE_MAP,
   MANUFACTURER_MAP,
+  PAINT_FINISH_META,
   REGION_MAP,
   STATIC_DATASET,
   TECH_MAP,
+  TUNING_FOCUS_META,
   getEraForYear,
 } from '../../data/index';
 import { computeRacHorsepower } from '../../engine/modules/rd';
@@ -41,8 +47,11 @@ import type {
   ChassisSpec,
   ComponentType,
   EngineSpec,
+  ExtraFeatureConfig,
   InteriorLevel,
+  PaintFinish,
   TransmissionSpec,
+  TuningFocus,
   VehicleAttributes,
   VehicleModel,
 } from '../../engine/types/gameState';
@@ -57,6 +66,8 @@ import { useUiStore, type RdSubTab } from '../../store/useUiStore';
 import { simWorkerClient } from '../../worker/client';
 import type { ComponentPreviewResult, VehiclePreviewResult } from '../../worker/protocol';
 import { BottomSheet } from '../components/BottomSheet';
+import { MediaReviewBadge } from '../components/MediaReviewCard';
+import { ModelSalesMarketingSheet } from '../components/ModelSalesMarketingSheet';
 import { RadarChart } from '../components/RadarChart';
 import {
   EraCard,
@@ -97,6 +108,7 @@ const COMPLIANCE_TAG_LABELS: Record<string, string> = {
   modern_paint: 'Nitro-Lack',
   supercharger: 'Kompressor',
   streamline_aero: 'Stromlinie',
+  modular_variants: 'Baukasten- & Variantenfertigung',
   euro7_aftertreatment: 'Euro-7',
   abs: 'ABS',
 };
@@ -216,9 +228,11 @@ export const RdTab: React.FC = () => {
   });
   const [compPreview, setCompPreview] = useState<ComponentPreviewResult | null>(null);
 
-  // Model & Facelift Configurator Sheet State
+  // Model, Variant & Facelift Configurator Sheet State
   const [modelSheetOpen, setModelSheetOpen] = useState(false);
   const [editingModel, setEditingModel] = useState<VehicleModel | null>(null);
+  const [variantParentModel, setVariantParentModel] = useState<VehicleModel | null>(null);
+  const [variantLabel, setVariantLabel] = useState('Sport');
   const [modelName, setModelName] = useState('Automagnat Typ A');
   const [bodyStyleId, setBodyStyleId] = useState('phaeton');
   const [selectedEngineId, setSelectedEngineId] = useState('');
@@ -228,11 +242,17 @@ export const RdTab: React.FC = () => {
   const [bodyMaterial, setBodyMaterial] = useState<BodyMaterial>('wood_steel');
   const [qaLevel, setQaLevel] = useState(1.0);
   const [cutCornersActive, setCutCornersActive] = useState(false);
+  const [materialQuality, setMaterialQuality] = useState(50);
+  const [workmanshipQuality, setWorkmanshipQuality] = useState(50);
+  const [tuningFocus, setTuningFocus] = useState<TuningFocus>('balanced');
+  const [paintFinish, setPaintFinish] = useState<PaintFinish>('standard_color');
+  const [extraFeatures, setExtraFeatures] = useState<ExtraFeatureConfig[]>([]);
   const [subsystemTechIds, setSubsystemTechIds] = useState<string[]>([]);
   const [supplierKitIds, setSupplierKitIds] = useState<string[]>([]);
   const [initialPriceUsd, setInitialPriceUsd] = useState(780);
   const [enabledRegionIds, setEnabledRegionIds] = useState<string[]>([]);
   const [modelPreview, setModelPreview] = useState<VehiclePreviewResult | null>(null);
+  const [salesMarketingModelId, setSalesMarketingModelId] = useState<string | null>(null);
 
   // Suppliers Filter State
   const [supplierOnlyAvailable, setSupplierOnlyAvailable] = useState(true);
@@ -317,7 +337,7 @@ export const RdTab: React.FC = () => {
     };
   }, [compSheetOpen, compType, compName, engineSpec, transSpec, chassisSpec, gameState]);
 
-  // Live preview for model / facelift configurator
+  // Live preview for model / facelift / variant configurator
   useEffect(() => {
     if (!modelSheetOpen || !gameState) return;
     if (!selectedEngineId || !selectedTransId || !selectedChassisId) return;
@@ -333,6 +353,11 @@ export const RdTab: React.FC = () => {
       bodyMaterial,
       qaLevel,
       cutCornersActive,
+      materialQuality,
+      workmanshipQuality,
+      tuningFocus,
+      paintFinish,
+      extraFeatures,
       subsystemTechIds,
       supplierKitIds,
       initialPriceUsd,
@@ -363,6 +388,11 @@ export const RdTab: React.FC = () => {
     bodyMaterial,
     qaLevel,
     cutCornersActive,
+    materialQuality,
+    workmanshipQuality,
+    tuningFocus,
+    paintFinish,
+    extraFeatures,
     subsystemTechIds,
     supplierKitIds,
     initialPriceUsd,
@@ -417,6 +447,8 @@ export const RdTab: React.FC = () => {
 
   const openNewModelSheet = () => {
     setEditingModel(null);
+    setVariantParentModel(null);
+    setVariantLabel('Sport');
     const modelNum = playerCompany.models.length + 1;
     setModelName(`Automagnat Typ ${modelNum}`);
     const availBody =
@@ -436,6 +468,11 @@ export const RdTab: React.FC = () => {
     setBodyMaterial('wood_steel');
     setQaLevel(1.0);
     setCutCornersActive(false);
+    setMaterialQuality(50);
+    setWorkmanshipQuality(50);
+    setTuningFocus('balanced');
+    setPaintFinish('standard_color');
+    setExtraFeatures([]);
     setSubsystemTechIds([]);
     setSupplierKitIds([]);
     setInitialPriceUsd(780);
@@ -445,6 +482,8 @@ export const RdTab: React.FC = () => {
 
   const openFaceliftSheet = (model: VehicleModel) => {
     setEditingModel(model);
+    setVariantParentModel(null);
+    setVariantLabel(model.variantLabel ?? 'Spezial');
     setModelName(model.name);
     setBodyStyleId(model.bodyStyleId);
     setSelectedEngineId(model.engineId);
@@ -454,6 +493,11 @@ export const RdTab: React.FC = () => {
     setBodyMaterial(model.bodyMaterial);
     setQaLevel(model.qaLevel);
     setCutCornersActive(model.cutCornersActive);
+    setMaterialQuality(model.materialQuality ?? 50);
+    setWorkmanshipQuality(model.workmanshipQuality ?? 50);
+    setTuningFocus(model.tuningFocus ?? 'balanced');
+    setPaintFinish(model.paintFinish ?? 'standard_color');
+    setExtraFeatures(model.extraFeatures ? [...model.extraFeatures] : []);
     setSubsystemTechIds([...model.subsystemTechIds]);
     setSupplierKitIds([...model.supplierKitIds]);
     setInitialPriceUsd(
@@ -465,6 +509,40 @@ export const RdTab: React.FC = () => {
         .filter(([, enabled]) => enabled)
         .map(([id]) => id)
     );
+    setModelSheetOpen(true);
+  };
+
+  const openVariantSheet = (parent: VehicleModel) => {
+    const existingCount = playerCompany.models.filter((m) => m.parentModelId === parent.id).length;
+    const defaultLabel = existingCount === 0 ? 'Sport' : existingCount === 1 ? 'Luxus' : 'Spezial';
+    setEditingModel(null);
+    setVariantParentModel(parent);
+    setVariantLabel(defaultLabel);
+    setModelName(`${parent.name} ${defaultLabel}`);
+    setBodyStyleId(parent.bodyStyleId);
+    const altEngine =
+      engines.find((e) => e.status === 'ready' && e.id !== parent.engineId)?.id ?? parent.engineId;
+    setSelectedEngineId(altEngine);
+    setSelectedTransId(parent.transmissionId);
+    setSelectedChassisId(parent.chassisId);
+    setInteriorLevel(parent.interiorLevel);
+    setBodyMaterial(parent.bodyMaterial);
+    setQaLevel(parent.qaLevel);
+    setCutCornersActive(false);
+    setMaterialQuality(parent.materialQuality ?? 50);
+    setWorkmanshipQuality(parent.workmanshipQuality ?? 50);
+    setTuningFocus(defaultLabel === 'Sport' ? 'sport' : defaultLabel === 'Luxus' ? 'comfort' : parent.tuningFocus ?? 'balanced');
+    setPaintFinish(parent.paintFinish ?? 'standard_color');
+    setExtraFeatures(parent.extraFeatures ? [...parent.extraFeatures] : []);
+    setSubsystemTechIds([...parent.subsystemTechIds]);
+    setSupplierKitIds([...parent.supplierKitIds]);
+    const baseHomePrice =
+      parent.regionalPrices[playerCompany.homeRegionId] ?? Math.round(parent.unitCostUsd * 1.35);
+    setInitialPriceUsd(Math.max(100, baseHomePrice + 120));
+    const enabled = Object.entries(parent.regionalSalesEnabled)
+      .filter(([, on]) => on)
+      .map(([id]) => id);
+    setEnabledRegionIds(enabled.length > 0 ? enabled : [playerCompany.homeRegionId]);
     setModelSheetOpen(true);
   };
 
@@ -482,6 +560,11 @@ export const RdTab: React.FC = () => {
           bodyMaterial,
           qaLevel,
           cutCornersActive,
+          materialQuality,
+          workmanshipQuality,
+          tuningFocus,
+          paintFinish,
+          extraFeatures: [...extraFeatures],
           subsystemTechIds: [...subsystemTechIds],
           supplierKitIds: [...supplierKitIds],
         },
@@ -497,6 +580,34 @@ export const RdTab: React.FC = () => {
           },
         });
       }
+    } else if (variantParentModel) {
+      const cleanLabel = variantLabel.trim() || 'Spezial';
+      queueCommand({
+        type: 'createModelVariant',
+        payload: {
+          parentModelId: variantParentModel.id,
+          variantLabel: cleanLabel,
+          name: modelName.trim() || `${variantParentModel.name} ${cleanLabel}`,
+          engineId: selectedEngineId,
+          transmissionId: selectedTransId,
+          interiorLevel,
+          bodyMaterial,
+          qaLevel,
+          cutCornersActive,
+          materialQuality,
+          workmanshipQuality,
+          tuningFocus,
+          paintFinish,
+          extraFeatures: [...extraFeatures],
+          subsystemTechIds: [...subsystemTechIds],
+          supplierKitIds: [...supplierKitIds],
+          initialPriceUsd: Math.max(100, Math.round(initialPriceUsd)),
+          enabledRegionIds:
+            enabledRegionIds.length > 0
+              ? enabledRegionIds
+              : [playerCompany.homeRegionId],
+        },
+      });
     } else {
       queueCommand({
         type: 'startModelDesign',
@@ -510,6 +621,11 @@ export const RdTab: React.FC = () => {
           bodyMaterial,
           qaLevel,
           cutCornersActive,
+          materialQuality,
+          workmanshipQuality,
+          tuningFocus,
+          paintFinish,
+          extraFeatures: [...extraFeatures],
           subsystemTechIds: [...subsystemTechIds],
           supplierKitIds: [...supplierKitIds],
           initialPriceUsd: Math.max(100, Math.round(initialPriceUsd)),
@@ -613,7 +729,10 @@ export const RdTab: React.FC = () => {
     (c) => c.type === 'startComponentRd' || c.type === 'buySupplierComponent'
   );
   const queuedModels = pendingCommands.filter(
-    (c) => c.type === 'startModelDesign' || c.type === 'startFacelift'
+    (c) =>
+      c.type === 'startModelDesign' ||
+      c.type === 'startFacelift' ||
+      c.type === 'createModelVariant'
   );
   const queuedTechCmd = pendingCommands.find((c) => c.type === 'startTechResearch');
 
@@ -734,7 +853,9 @@ export const RdTab: React.FC = () => {
                 .map((c) =>
                   c.type === 'startModelDesign'
                     ? `Neuentwurf „${c.payload.name}“`
-                    : `Facelift`
+                    : c.type === 'createModelVariant'
+                      ? `Variante „${c.payload.name || c.payload.variantLabel}“`
+                      : `Facelift`
                 )
                 .join(', ')}{' '}
               — startet beim nächsten Quartalswechsel.
@@ -749,171 +870,279 @@ export const RdTab: React.FC = () => {
             </EraCard>
           ) : (
             <div className="flex flex-col gap-3">
-              {playerCompany.models.map((model) => {
-                const eng = playerCompany.components.find((c) => c.id === model.engineId);
-                const ch = playerCompany.components.find((c) => c.id === model.chassisId);
-                const body = STATIC_DATASET.bodyStyles.find(
-                  (b) => b.id === model.bodyStyleId
-                );
-                const enabledRegs = Object.entries(model.regionalSalesEnabled).filter(
-                  ([, en]) => en
-                );
-                const hasBan = enabledRegs.some(
-                  ([rId]) => model.complianceByRegion[rId]?.status === 'banned'
-                );
-                const hasPenalty = enabledRegs.some(
-                  ([rId]) => model.complianceByRegion[rId]?.status === 'penalized'
-                );
-                const isDiscontinueQueued = pendingCommands.some(
-                  (c) =>
-                    c.type === 'discontinueModel' && c.payload.modelId === model.id
-                );
-                const isFaceliftQueued = pendingCommands.some(
-                  (c) => c.type === 'startFacelift' && c.payload.modelId === model.id
-                );
-
-                const rdPct =
-                  model.rdRequired > 0
-                    ? Math.min(100, Math.round((model.rdProgress / model.rdRequired) * 100))
-                    : 100;
-
-                const statusLabel =
-                  model.status === 'active'
-                    ? 'Serienreif'
-                    : model.status === 'facelift'
-                      ? 'Facelift in F&E'
-                      : model.status === 'in_rd'
-                        ? 'In Entwicklung'
-                        : 'Eingestellt';
-
-                const statusTone: 'green' | 'yellow' | 'red' =
-                  model.status === 'active'
-                    ? hasBan
-                      ? 'red'
-                      : hasPenalty
-                        ? 'yellow'
-                        : 'green'
-                    : model.status === 'discontinued'
-                      ? 'red'
-                      : 'yellow';
-
-                const homePrice =
-                  model.regionalPrices[playerCompany.homeRegionId] ??
-                  Math.round(model.unitCostUsd * 1.35);
-
-                return (
-                  <EraCard
-                    key={model.id}
-                    title={model.name}
-                    subtitle={`${body?.name ?? model.bodyStyleId} · ${model.bodyMaterial === 'all_steel' ? 'Ganzstahl' : 'Holz/Stahl'} · Alter ${model.ageQuarters} Q`}
-                    headerRight={
-                      <TrafficBadge status={statusTone} label={statusLabel} size="sm" />
+              {(() => {
+                const orderedModels: VehicleModel[] = [];
+                const seenIds = new Set<string>();
+                for (const base of playerCompany.models) {
+                  if (!base.parentModelId) {
+                    orderedModels.push(base);
+                    seenIds.add(base.id);
+                    for (const v of playerCompany.models) {
+                      if (v.parentModelId === base.id) {
+                        orderedModels.push(v);
+                        seenIds.add(v.id);
+                      }
                     }
-                  >
-                    <div className="flex flex-col gap-3">
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:items-center">
-                        <VehicleSilhouette
-                          bodyStyleId={model.bodyStyleId}
-                          wheelbaseMm={ch?.chassisSpec?.wheelbaseMm ?? 2550}
-                          cylinders={eng?.engineSpec?.cylinders ?? 2}
-                          eraThemeId={eraThemeId}
-                          bodyMaterial={model.bodyMaterial}
-                          svgGeometry={body?.svgGeometry}
-                          compact
-                        />
-                        <div className="grid grid-cols-2 gap-1.5 text-xs">
-                          <StatPill
-                            label="Stückkosten"
-                            value={formatCurrency(model.unitCostUsd)}
-                          />
-                          <StatPill
-                            label="Heimatpreis"
-                            value={formatCurrency(homePrice)}
-                            tone={homePrice > model.unitCostUsd ? 'good' : 'bad'}
-                          />
-                          <StatPill
-                            label="Sicherheit"
-                            value={`${model.safetyStars.toFixed(1)} ★`}
-                          />
-                          <StatPill
-                            label="RAC-PS / Gew."
-                            value={`${model.racHorsepower.toFixed(1)} · ${model.weightKg}kg`}
-                          />
-                        </div>
-                      </div>
+                  }
+                }
+                for (const m of playerCompany.models) {
+                  if (!seenIds.has(m.id)) {
+                    orderedModels.push(m);
+                  }
+                }
+                const variantsTechUnlocked =
+                  playerCompany.unlockedTechIds.includes('tech_modular_variants');
 
-                      {(model.status === 'in_rd' || model.status === 'facelift') && (
-                        <div>
-                          <div className="font-mono-num flex justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
-                            <span>F&E-Fortschritt</span>
-                            <span>
-                              {Math.round(model.rdProgress)} / {model.rdRequired} Pkt. ({rdPct} %)
-                            </span>
+                return orderedModels.map((model) => {
+                  const eng = playerCompany.components.find((c) => c.id === model.engineId);
+                  const ch = playerCompany.components.find((c) => c.id === model.chassisId);
+                  const body = STATIC_DATASET.bodyStyles.find(
+                    (b) => b.id === model.bodyStyleId
+                  );
+                  const enabledRegs = Object.entries(model.regionalSalesEnabled).filter(
+                    ([, en]) => en
+                  );
+                  const hasBan = enabledRegs.some(
+                    ([rId]) => model.complianceByRegion[rId]?.status === 'banned'
+                  );
+                  const hasPenalty = enabledRegs.some(
+                    ([rId]) => model.complianceByRegion[rId]?.status === 'penalized'
+                  );
+                  const isDiscontinueQueued = pendingCommands.some(
+                    (c) =>
+                      c.type === 'discontinueModel' && c.payload.modelId === model.id
+                  );
+                  const isFaceliftQueued = pendingCommands.some(
+                    (c) => c.type === 'startFacelift' && c.payload.modelId === model.id
+                  );
+                  const activeCampaignCount = (playerCompany.marketingCampaigns ?? []).filter(
+                    (c) => c.modelId === model.id && c.quartersRemaining > 0
+                  ).length;
+
+                  const rdPct =
+                    model.rdRequired > 0
+                      ? Math.min(100, Math.round((model.rdProgress / model.rdRequired) * 100))
+                      : 100;
+
+                  const statusLabel =
+                    model.status === 'active'
+                      ? 'Serienreif'
+                      : model.status === 'facelift'
+                        ? 'Facelift in F&E'
+                        : model.status === 'in_rd'
+                          ? 'In Entwicklung'
+                          : 'Eingestellt';
+
+                  const statusTone: 'green' | 'yellow' | 'red' =
+                    model.status === 'active'
+                      ? hasBan
+                        ? 'red'
+                        : hasPenalty
+                          ? 'yellow'
+                          : 'green'
+                      : model.status === 'discontinued'
+                        ? 'red'
+                        : 'yellow';
+
+                  const homePrice =
+                    model.regionalPrices[playerCompany.homeRegionId] ??
+                    Math.round(model.unitCostUsd * 1.35);
+
+                  const extrasList = model.extraFeatures ?? [];
+                  const hasCustomTrim =
+                    (model.materialQuality ?? 50) !== 50 ||
+                    (model.workmanshipQuality ?? 50) !== 50 ||
+                    (model.tuningFocus && model.tuningFocus !== 'balanced') ||
+                    (model.paintFinish && model.paintFinish !== 'standard_color') ||
+                    extrasList.length > 0;
+
+                  return (
+                    <div
+                      key={model.id}
+                      className={
+                        model.parentModelId
+                          ? 'ml-3 border-l-2 border-[var(--accent-primary)] pl-2.5'
+                          : ''
+                      }
+                    >
+                      <EraCard
+                        title={model.name}
+                        subtitle={`${body?.name ?? model.bodyStyleId} · ${model.bodyMaterial === 'all_steel' ? 'Ganzstahl' : 'Holz/Stahl'} · Alter ${model.ageQuarters} Q`}
+                        headerRight={
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <MediaReviewBadge review={model.mediaReview} />
+                            <TrafficBadge status={statusTone} label={statusLabel} size="sm" />
                           </div>
-                          <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                            <div
-                              style={{
-                                width: `${rdPct}%`,
-                                backgroundColor: 'var(--accent-primary)',
-                              }}
-                              className="h-full rounded-full"
+                        }
+                      >
+                        <div className="flex flex-col gap-3">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:items-center">
+                            <VehicleSilhouette
+                              bodyStyleId={model.bodyStyleId}
+                              wheelbaseMm={ch?.chassisSpec?.wheelbaseMm ?? 2550}
+                              cylinders={eng?.engineSpec?.cylinders ?? 2}
+                              eraThemeId={eraThemeId}
+                              bodyMaterial={model.bodyMaterial}
+                              svgGeometry={body?.svgGeometry}
+                              compact
                             />
+                            <div className="grid grid-cols-2 gap-1.5 text-xs">
+                              <StatPill
+                                label="Stückkosten"
+                                value={formatCurrency(model.unitCostUsd)}
+                              />
+                              <StatPill
+                                label="Heimatpreis"
+                                value={formatCurrency(homePrice)}
+                                tone={homePrice > model.unitCostUsd ? 'good' : 'bad'}
+                              />
+                              <StatPill
+                                label="Sicherheit"
+                                value={`${model.safetyStars.toFixed(1)} ★`}
+                              />
+                              <StatPill
+                                label="RAC-PS / Gew."
+                                value={`${model.racHorsepower.toFixed(1)} · ${model.weightKg}kg`}
+                              />
+                            </div>
                           </div>
-                        </div>
-                      )}
 
-                      <div className="flex flex-wrap gap-1.5 text-[11px] font-ui">
-                        {model.platformSharingDiscountPct > 0 && (
-                          <span className="rounded-full border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-2 py-0.5 font-semibold text-[var(--status-green-text)]">
-                            Plattform -{model.platformSharingDiscountPct}% F&E
-                          </span>
-                        )}
-                        {model.cutCornersActive && (
-                          <span className="rounded-full border border-[var(--status-red-border)] bg-[var(--status-red-bg)] px-2 py-0.5 font-semibold text-[var(--status-red-text)]">
-                            Spar-Risiko aktiv (-14% Kosten)
-                          </span>
-                        )}
-                        <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
-                          QS {Math.round(model.qaLevel * 100)} % · {enabledRegs.length} Märkte · Absatz gesamt: {formatNumber(model.cumulativeUnitsSold)}
-                        </span>
-                      </div>
+                          {(model.status === 'in_rd' || model.status === 'facelift') && (
+                            <div>
+                              <div className="font-mono-num flex justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
+                                <span>F&E-Fortschritt</span>
+                                <span>
+                                  {Math.round(model.rdProgress)} / {model.rdRequired} Pkt. ({rdPct} %)
+                                </span>
+                              </div>
+                              <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                                <div
+                                  style={{
+                                    width: `${rdPct}%`,
+                                    backgroundColor: 'var(--accent-primary)',
+                                  }}
+                                  className="h-full rounded-full"
+                                />
+                              </div>
+                            </div>
+                          )}
 
-                      {model.status !== 'discontinued' && (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          <button
-                            type="button"
-                            disabled={isFaceliftQueued || isDiscontinueQueued}
-                            onClick={() => openFaceliftSheet(model)}
-                            className="era-btn era-btn-primary flex-1 text-xs"
-                          >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            <span>
-                              {isFaceliftQueued
-                                ? 'Facelift vorgemerkt'
-                                : 'Facelift / Umbau'}
+                          <div className="flex flex-wrap gap-1.5 text-[11px] font-ui">
+                            {model.parentModelId && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-2 py-0.5 font-semibold text-[var(--accent-text)]">
+                                <GitBranch className="h-3 w-3" />
+                                Variante: {model.variantLabel || 'Spezial'}
+                              </span>
+                            )}
+                            {model.platformSharingDiscountPct > 0 && (
+                              <span className="rounded-full border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-2 py-0.5 font-semibold text-[var(--status-green-text)]">
+                                Plattform -{model.platformSharingDiscountPct}% F&E
+                              </span>
+                            )}
+                            {activeCampaignCount > 0 && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-2 py-0.5 font-semibold text-[var(--status-green-text)]">
+                                <Megaphone className="h-3 w-3" />
+                                {activeCampaignCount} Kampagne(n)
+                              </span>
+                            )}
+                            {hasCustomTrim && (
+                              <span
+                                title={extrasList
+                                  .map((ef) => {
+                                    const def = EXTRA_FEATURE_MAP.get(ef.featureId);
+                                    return `${def?.name ?? ef.featureId} (${ef.mode === 'standard' ? 'Serie' : 'Aufpreis'})`;
+                                  })
+                                  .join(', ')}
+                                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]"
+                              >
+                                Mat. {model.materialQuality ?? 50} · Verarb.{' '}
+                                {model.workmanshipQuality ?? 50}
+                                {extrasList.length > 0 ? ` · ${extrasList.length} Extra(s)` : ''}
+                              </span>
+                            )}
+                            {model.cutCornersActive && (
+                              <span className="rounded-full border border-[var(--status-red-border)] bg-[var(--status-red-bg)] px-2 py-0.5 font-semibold text-[var(--status-red-text)]">
+                                Spar-Risiko aktiv (-14% Kosten)
+                              </span>
+                            )}
+                            <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
+                              QS {Math.round(model.qaLevel * 100)} % · {enabledRegs.length} Märkte · Absatz gesamt: {formatNumber(model.cumulativeUnitsSold)}
                             </span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isDiscontinueQueued}
-                            onClick={() =>
-                              queueCommand({
-                                type: 'discontinueModel',
-                                payload: { modelId: model.id },
-                              })
-                            }
-                            className="era-btn era-btn-secondary text-xs"
-                          >
-                            <span>
-                              {isDiscontinueQueued ? 'Wird eingestellt' : 'Einstellen'}
-                            </span>
-                          </button>
+                          </div>
+
+                          {model.status !== 'discontinued' && (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              {model.status !== 'in_rd' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSalesMarketingModelId(model.id)}
+                                  className="era-btn era-btn-primary flex-1 text-xs"
+                                >
+                                  <Megaphone className="h-3.5 w-3.5" />
+                                  <span>Preis & Marketing</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isFaceliftQueued || isDiscontinueQueued}
+                                onClick={() => openFaceliftSheet(model)}
+                                className="era-btn era-btn-secondary flex-1 text-xs"
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                                <span>
+                                  {isFaceliftQueued
+                                    ? 'Facelift vorgemerkt'
+                                    : 'Facelift / Umbau'}
+                                </span>
+                              </button>
+                              {!model.parentModelId && model.status !== 'in_rd' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    variantsTechUnlocked
+                                      ? openVariantSheet(model)
+                                      : setRdSubTab('patents')
+                                  }
+                                  className="era-btn era-btn-secondary text-xs"
+                                  title={
+                                    variantsTechUnlocked
+                                      ? 'Neue Motorisierung oder Ausstattungsvariante dieses Modells erstellen'
+                                      : 'Technologie „Baukasten- & Variantenfertigung“ (ab 1908) erforderlich'
+                                  }
+                                >
+                                  {variantsTechUnlocked ? (
+                                    <GitBranch className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <Lock className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>
+                                    {variantsTechUnlocked ? 'Variante' : 'Variante (1908)'}
+                                  </span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isDiscontinueQueued}
+                                onClick={() =>
+                                  queueCommand({
+                                    type: 'discontinueModel',
+                                    payload: { modelId: model.id },
+                                  })
+                                }
+                                className="era-btn era-btn-secondary text-xs"
+                              >
+                                <span>
+                                  {isDiscontinueQueued ? 'Wird eingestellt' : 'Einstellen'}
+                                </span>
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      )}
+                      </EraCard>
                     </div>
-                  </EraCard>
-                );
-              })}
+                  );
+                });
+              })()}
             </div>
           )}
         </div>
@@ -2260,19 +2489,23 @@ export const RdTab: React.FC = () => {
         </div>
       </BottomSheet>
 
-      {/* ==================== BOTTOM SHEET 2: MODELL- & FACELIFT-KONFIGURATOR ==================== */}
+      {/* ==================== BOTTOM SHEET 2: MODELL-, VARIANTEN- & FACELIFT-KONFIGURATOR ==================== */}
       <BottomSheet
         open={modelSheetOpen}
         onOpenChange={setModelSheetOpen}
         title={
           editingModel
             ? `Facelift: ${editingModel.name}`
-            : 'Neues Fahrzeugmodell konstruieren'
+            : variantParentModel
+              ? `Variante: ${variantParentModel.name}`
+              : 'Neues Fahrzeugmodell konstruieren'
         }
         subtitle={
           editingModel
             ? 'Technische Auffrischung & Gesetzesanpassung'
-            : 'Live-Kalkulation von Attributen, Kosten & Plattform-Sharing'
+            : variantParentModel
+              ? 'Motorisierung, Abstimmung & Ausstattung auf bestehender Basis-Plattform'
+              : 'Live-Kalkulation von Attributen, Kosten & Fachpresse-Prognose'
         }
         footer={
           <button
@@ -2283,13 +2516,17 @@ export const RdTab: React.FC = () => {
           >
             <Cog className="h-4 w-4" />
             <span>
-              {editingModel ? 'Facelift in Auftrag geben' : 'Modell-Entwicklung starten'}
+              {editingModel
+                ? 'Facelift in Auftrag geben'
+                : variantParentModel
+                  ? 'Modellvariante entwickeln'
+                  : 'Modell-Entwicklung starten'}
             </span>
           </button>
         }
       >
         <div className="flex flex-col gap-3.5">
-          {/* Fixierter Sticky-Header: Silhouette + RadarChart + Stückkosten/Marge/Sicherheit/Plattform */}
+          {/* Fixierter Sticky-Header: Silhouette + RadarChart + Stückkosten/Marge/Sicherheit/Plattform/Presse */}
           <div
             style={{
               backgroundColor: 'var(--bg-elevated)',
@@ -2345,17 +2582,33 @@ export const RdTab: React.FC = () => {
                 </div>
               </div>
 
-              <div className="col-span-6 flex flex-col items-center">
+              <div className="col-span-6 flex flex-col items-center gap-1">
                 <RadarChart
                   attributes={modelPreview?.attributes ?? EMPTY_ATTRIBUTES}
-                  referenceAttributes={editingModel?.attributes}
-                  size={150}
+                  referenceAttributes={(editingModel ?? variantParentModel)?.attributes}
+                  size={144}
                   compact
                 />
                 <div className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
                   F&E: {modelPreview?.rdRequiredPoints ?? 0} Pkt. ·{' '}
                   {(modelPreview?.racHorsepower ?? 0).toFixed(1)} RAC-PS
                 </div>
+                {modelPreview?.estimatedMediaReview && (
+                  <MediaReviewBadge
+                    review={modelPreview.estimatedMediaReview}
+                    showVerdict
+                  />
+                )}
+                {(modelPreview?.optionalExtraRevenuePerUnitUsd ?? 0) > 0 && (
+                  <div className="font-mono-num text-[10px] font-semibold text-[var(--status-green-text)]">
+                    Extras-Marge: +
+                    {formatCurrency(
+                      (modelPreview?.optionalExtraRevenuePerUnitUsd ?? 0) -
+                        (modelPreview?.optionalExtraCostPerUnitUsd ?? 0)
+                    )}
+                    /Fzg.
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -2393,6 +2646,56 @@ export const RdTab: React.FC = () => {
           {/* Modellname & Karosserieform */}
           {!editingModel && (
             <>
+              {variantParentModel && (
+                <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-2.5">
+                  <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
+                    Baukasten-Variante auf Basis „{variantParentModel.name}“
+                  </div>
+                  <div className="font-ui text-[11px] text-[var(--text-secondary)]">
+                    Karosserieform und Chassis bleiben identisch — geringere Entwicklungskosten und gemeinsamer Produktionsmix im Werk ohne Umrüst-Stillstand.
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="variant-label-input"
+                      className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
+                    >
+                      Varianten-Kürzel
+                    </label>
+                    <input
+                      id="variant-label-input"
+                      type="text"
+                      maxLength={20}
+                      value={variantLabel}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setVariantLabel(val);
+                        setModelName(`${variantParentModel.name} ${val}`);
+                      }}
+                      className="font-ui mt-1 min-h-[42px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm text-[var(--text-primary)]"
+                    />
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {['Sport', 'Luxus', 'Touring', 'Spezial', 'Spar'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setVariantLabel(preset);
+                            setModelName(`${variantParentModel.name} ${preset}`);
+                          }}
+                          className={`min-h-[34px] rounded-[var(--radius-control)] border px-2.5 text-xs font-ui font-semibold ${
+                            variantLabel === preset
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label
                   htmlFor="model-name-input"
@@ -2410,38 +2713,40 @@ export const RdTab: React.FC = () => {
                 />
               </div>
 
-              <div>
-                <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                  Karosserieform
+              {!variantParentModel && (
+                <div>
+                  <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                    Karosserieform
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {STATIC_DATASET.bodyStyles
+                      .filter((b) => b.availableFromYear <= currentYear)
+                      .map((bs) => {
+                        const active = bodyStyleId === bs.id;
+                        const isObsolete =
+                          bs.obsoleteAfterYear !== undefined &&
+                          bs.obsoleteAfterYear < currentYear;
+                        return (
+                          <button
+                            key={bs.id}
+                            type="button"
+                            onClick={() => setBodyStyleId(bs.id)}
+                            className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border px-2.5 py-2 text-left text-xs cursor-pointer ${
+                              active
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] font-bold text-[var(--text-primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            <span className="truncate">{bs.name}</span>
+                            <span className="font-mono-num shrink-0 text-[10px]">
+                              {isObsolete ? 'Veraltet' : `${bs.weightKgBase}kg`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  {STATIC_DATASET.bodyStyles
-                    .filter((b) => b.availableFromYear <= currentYear)
-                    .map((bs) => {
-                      const active = bodyStyleId === bs.id;
-                      const isObsolete =
-                        bs.obsoleteAfterYear !== undefined &&
-                        bs.obsoleteAfterYear < currentYear;
-                      return (
-                        <button
-                          key={bs.id}
-                          type="button"
-                          onClick={() => setBodyStyleId(bs.id)}
-                          className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border px-2.5 py-2 text-left text-xs cursor-pointer ${
-                            active
-                              ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] font-bold text-[var(--text-primary)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-                          }`}
-                        >
-                          <span className="truncate">{bs.name}</span>
-                          <span className="font-mono-num shrink-0 text-[10px]">
-                            {isObsolete ? 'Veraltet' : `${bs.weightKgBase}kg`}
-                          </span>
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
+              )}
             </>
           )}
 
@@ -2496,13 +2801,14 @@ export const RdTab: React.FC = () => {
                 htmlFor="model-chassis-select"
                 className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
               >
-                Chassis / Fahrgestell
+                Chassis / Fahrgestell{variantParentModel ? ' (vom Basismodell)' : ''}
               </label>
               <select
                 id="model-chassis-select"
+                disabled={Boolean(variantParentModel)}
                 value={selectedChassisId}
                 onChange={(e) => setSelectedChassisId(e.target.value)}
-                className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] disabled:opacity-65"
               >
                 {chassises.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -2582,6 +2888,168 @@ export const RdTab: React.FC = () => {
               >
                 Ganzstahl-Karosserie (+$45)
               </button>
+            </div>
+          </div>
+
+          {/* Material- & Verarbeitungsqualität */}
+          <div className="grid grid-cols-1 gap-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
+              Materialgüte & Verarbeitungsqualität
+            </div>
+            <SliderField
+              label="Materialqualität (Rahmen, Bleche, Interieur)"
+              value={materialQuality}
+              min={0}
+              max={100}
+              step={5}
+              unit="/100"
+              onChange={setMaterialQuality}
+              leftLabel="Einfach (−Kosten)"
+              rightLabel="Edel (+Komfort/Stil)"
+            />
+            <SliderField
+              label="Verarbeitungsqualität & Spaltmaße"
+              value={workmanshipQuality}
+              min={0}
+              max={100}
+              step={5}
+              unit="/100"
+              onChange={setWorkmanshipQuality}
+              leftLabel="Schnellmontage"
+              rightLabel="Meisterfertigung (+F&E)"
+            />
+          </div>
+
+          {/* Abstimmung / Tuning-Fokus */}
+          <div>
+            <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+              Fahrwerks- & Motorabstimmung
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(Object.keys(TUNING_FOCUS_META) as TuningFocus[]).map((key) => {
+                const meta = TUNING_FOCUS_META[key];
+                const active = tuningFocus === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setTuningFocus(key)}
+                    className={`flex min-h-[48px] flex-col items-start justify-center rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left cursor-pointer ${
+                      active
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                    }`}
+                  >
+                    <span className="font-ui text-xs font-bold text-[var(--text-primary)]">
+                      {meta.label}
+                    </span>
+                    <span className="font-ui text-[10px] leading-snug text-[var(--text-muted)]">
+                      {meta.shortDesc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Lackierung & Finish */}
+          <div>
+            <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+              Lackierung & Oberflächenfinish
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(Object.keys(PAINT_FINISH_META) as PaintFinish[]).map((key) => {
+                const meta = PAINT_FINISH_META[key];
+                const active = paintFinish === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setPaintFinish(key)}
+                    className={`flex min-h-[48px] flex-col items-start justify-center rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left cursor-pointer ${
+                      active
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                    }`}
+                  >
+                    <span className="font-ui text-xs font-bold text-[var(--text-primary)]">
+                      {meta.label}
+                    </span>
+                    <span className="font-ui text-[10px] leading-snug text-[var(--text-muted)]">
+                      {meta.hint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Zusatzfunktionen (Serie kostenlos oder gegen Aufpreis) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-ui text-xs font-semibold text-[var(--text-primary)]">
+                Zusatzfunktionen & Sonderausstattung
+              </span>
+              <span className="font-mono-num text-[11px] text-[var(--text-muted)]">
+                {extraFeatures.length} aktiv
+              </span>
+            </div>
+            <div className="space-y-2">
+              {EXTRA_FEATURES.filter((f) => f.availableFromYear <= currentYear).map((feat) => {
+                const currentCfg = extraFeatures.find((e) => e.featureId === feat.id);
+                const mode = currentCfg?.mode ?? 'off';
+                const setFeatureMode = (nextMode: 'off' | 'standard' | 'optional') => {
+                  setExtraFeatures((prev) => {
+                    const filtered = prev.filter((e) => e.featureId !== feat.id);
+                    if (nextMode === 'off') return filtered;
+                    return [...filtered, { featureId: feat.id, mode: nextMode }];
+                  });
+                };
+
+                return (
+                  <div
+                    key={feat.id}
+                    className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
+                          {feat.name}
+                        </div>
+                        <div className="font-ui text-[11px] leading-snug text-[var(--text-muted)]">
+                          {feat.description}
+                        </div>
+                      </div>
+                      <span className="font-mono-num shrink-0 text-[10px] font-semibold text-[var(--text-secondary)]">
+                        Kosten +${feat.unitCostUsd} · Aufpr. +${feat.optionPriceUsd}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'off', label: 'Aus' },
+                          { id: 'standard', label: 'Serie (kostenlos)' },
+                          { id: 'optional', label: `Aufpreis (+$${feat.optionPriceUsd})` },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setFeatureMode(opt.id)}
+                          className={`min-h-[38px] rounded-[var(--radius-control)] border px-2 py-1 font-ui text-[11px] font-semibold cursor-pointer ${
+                            mode === opt.id
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -2791,6 +3259,13 @@ export const RdTab: React.FC = () => {
           )}
         </div>
       </BottomSheet>
+
+      <ModelSalesMarketingSheet
+        model={
+          playerCompany.models.find((m) => m.id === salesMarketingModelId) ?? null
+        }
+        onClose={() => setSalesMarketingModelId(null)}
+      />
     </div>
   );
 };

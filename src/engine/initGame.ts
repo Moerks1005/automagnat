@@ -3,6 +3,7 @@ import {
   getCommodityPricesAtDate,
   getRegionMacroAtDate,
 } from './interpolator';
+import { evaluateModelMediaReview } from './modules/mediaReview';
 import { evaluateAllCompaniesCompliance, syncActiveRegulations } from './modules/regulations';
 import { createComponentFromPayload, createVehicleModelFromPayload } from './modules/rd';
 import { nextRandom } from './prng';
@@ -279,6 +280,7 @@ export function createAiCompanyFromManufacturer(
     dealerPresence,
     marketingBudgetUsd: 1200 + Math.round(mfr.personality.aggressiveness * 1800),
     marketingFocus: isLuxury ? 'prestige' : mfr.personality.innovation > 0.7 ? 'innovation' : 'reliability',
+    marketingCampaigns: [],
     rdBudgetUsd: Math.round((2600 + mfr.personality.innovation * 2800) * rdMultiplier),
     activePlayerModifiers: [],
     activeGrayAreaRisks: [],
@@ -312,6 +314,17 @@ export function createAiCompanyFromManufacturer(
       bodyMaterial: 'wood_steel',
       qaLevel: isLuxury ? 1.15 : 1.0,
       cutCornersActive: false,
+      materialQuality: isLuxury ? 64 : isMass ? 44 : 52,
+      workmanshipQuality: isLuxury ? 66 : isMass ? 46 : 54,
+      tuningFocus: isLuxury
+        ? 'comfort'
+        : mfr.startingImage.sportiness >= 60
+          ? 'sport'
+          : bodyStyle.id === 'light_truck' || isMass
+            ? 'utility'
+            : 'balanced',
+      paintFinish: isLuxury ? 'two_tone_lacquer' : isMass ? 'basic_black' : 'standard_color',
+      extraFeatures: [],
       subsystemTechIds: [],
       supplierKitIds: [],
       initialPriceUsd: 900,
@@ -331,6 +344,9 @@ export function createAiCompanyFromManufacturer(
   }
   starterModel.status = 'active';
   starterModel.rdProgress = starterModel.rdRequired;
+  starterModel.launchedYear = year;
+  starterModel.currentYearUnitsSold = 0;
+  starterModel.lastYearUnitsSold = 0;
   company.models.push(starterModel);
 
   const exportAllocations: Record<string, number> = { [mfr.homeRegionId]: 75 };
@@ -459,6 +475,7 @@ export function createInitialGameState(
     ),
     marketingBudgetUsd: 1500,
     marketingFocus: 'reliability',
+    marketingCampaigns: [],
     rdBudgetUsd: 3500,
     activePlayerModifiers: [],
     activeGrayAreaRisks: [],
@@ -507,10 +524,24 @@ export function createInitialGameState(
     pendingBoardEvents: [],
     regionStates,
     commodityPrices,
+    annualTop10History: [],
   };
 
   syncActiveRegulations(state, dataset);
   evaluateAllCompaniesCompliance(state, dataset);
+
+  for (const ai of state.aiCompanies) {
+    const homeMacro = state.regionStates[ai.homeRegionId]?.macro;
+    for (const model of ai.models) {
+      model.mediaReview = evaluateModelMediaReview(model, ai, {
+        year: startYear,
+        quarter: startQuarter,
+        era: pioneerEra,
+        homeMacro,
+        dataset,
+      });
+    }
+  }
 
   return state;
 }

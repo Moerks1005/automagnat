@@ -1,6 +1,7 @@
 import type {
   AttributeKey,
   CommodityId,
+  EraThemeId,
   EventDefinition,
   FactoryTierId,
   ImageAxis,
@@ -67,6 +68,77 @@ export interface ComponentDesign {
 
 export type InteriorLevel = 'basic' | 'standard' | 'comfort' | 'luxury';
 export type BodyMaterial = 'wood_steel' | 'all_steel';
+export type TuningFocus = 'comfort' | 'balanced' | 'sport' | 'utility';
+export type PaintFinish = 'basic_black' | 'standard_color' | 'two_tone_lacquer' | 'coachbuilt_gloss';
+
+export interface ExtraFeatureConfig {
+  featureId: string;
+  mode: 'standard' | 'optional';
+}
+
+export interface MediaReviewSubGrades {
+  powertrain: number;     // 1.0 .. 6.0
+  comfortStyle: number;   // 1.0 .. 6.0
+  quality: number;        // 1.0 .. 6.0
+  safetyTech: number;     // 1.0 .. 6.0
+  valueForMoney: number;  // 1.0 .. 6.0
+}
+
+export interface MediaReview {
+  overallGrade: number; // 1.0 .. 6.0 (German school grade: 1.0 best, 6.0 worst)
+  verdictLabel: string;
+  publicationName: string;
+  reviewedYear: number;
+  reviewedQuarter: 1 | 2 | 3 | 4;
+  subGrades: MediaReviewSubGrades;
+  summary: string;
+  pros: string[];
+  cons: string[];
+  salesImpactPct: number;
+}
+
+export type MarketingCampaignType =
+  | 'print_posters'
+  | 'auto_show'
+  | 'reliability_trial'
+  | 'price_promo';
+
+export interface ModelMarketingCampaign {
+  id: string;
+  modelId: string;
+  type: MarketingCampaignType;
+  scope: 'global' | 'region';
+  targetRegionId?: string;
+  quarterlyBudgetUsd: number;
+  quartersTotal: number;
+  quartersRemaining: number;
+  startedQuarter: number;
+}
+
+export interface GlobalModelRankingEntry {
+  rank: number;
+  modelId: string;
+  modelName: string;
+  companyId: string;
+  companyName: string;
+  isPlayer: boolean;
+  bodyStyleId: string;
+  yearUnitsSold: number;
+  quarterUnitsSold: number;
+  cumulativeUnitsSold: number;
+  avgPriceUsd: number;
+  mediaGrade: number | null;
+  eraThemeId: EraThemeId;
+  parentModelId?: string;
+  variantLabel?: string;
+}
+
+export interface AnnualTop10Report {
+  year: number;
+  totalGlobalYearUnits: number;
+  entries: GlobalModelRankingEntry[];
+  playerBestRank: number | null;
+}
 
 export interface UnmetRegulationDetail {
   regulationId: string;
@@ -93,6 +165,19 @@ export interface VehicleModel {
   bodyMaterial: BodyMaterial;
   qaLevel: number;           // 0.5 .. 1.5 (1.0 = Standard)
   cutCornersActive: boolean; // Riskante Material-/QS-Einsparung (-14 % Kosten, erhöhtes Rückrufrisiko)
+  materialQuality?: number;    // 0 .. 100 (50 = Standard)
+  workmanshipQuality?: number; // 0 .. 100 (50 = Standard)
+  tuningFocus?: TuningFocus;
+  paintFinish?: PaintFinish;
+  extraFeatures?: ExtraFeatureConfig[];
+  optionalExtraRevenuePerUnitUsd?: number;
+  optionalExtraCostPerUnitUsd?: number;
+  mediaReview?: MediaReview;
+  parentModelId?: string;
+  variantLabel?: string;
+  launchedYear?: number;
+  currentYearUnitsSold?: number;
+  lastYearUnitsSold?: number;
   subsystemTechIds: string[];
   supplierKitIds: string[];
   status: 'in_rd' | 'facelift' | 'active' | 'discontinued';
@@ -128,6 +213,7 @@ export interface FactoryState {
   quartersRemaining: number;
   pendingTier?: FactoryTierId;
   assignedModelId: string | null;
+  variantProductionSplit?: Record<string, number>;
   targetProductionUnits: number;
   exportAllocations: Record<string, number>; // regionId -> Anteilgewicht (0..100)
   lastQuarterProducedUnits: number;
@@ -203,6 +289,7 @@ export interface CompanyState {
   dealerPresence: Record<string, number>; // regionId -> 0..1
   marketingBudgetUsd: number;
   marketingFocus: ImageAxis;
+  marketingCampaigns?: ModelMarketingCampaign[];
   rdBudgetUsd: number;
   activePlayerModifiers: ActivePlayerModifier[];
   activeGrayAreaRisks: ActiveGrayAreaRisk[];
@@ -275,6 +362,7 @@ export interface GameState {
   pendingBoardEvents: EventDefinition[];
   regionStates: Record<string, RegionRuntimeState>;
   commodityPrices: Record<CommodityId, number>;
+  annualTop10History?: AnnualTop10Report[];
   gameOver?: GameOverSummary;
   extensions?: {
     motorsport?: unknown;

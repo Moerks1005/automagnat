@@ -1,3 +1,4 @@
+import { MARKETING_CAMPAIGN_TYPES } from '../../data/extraFeatures';
 import type { ImageAxis, StaticGameDataset } from '../types/dataSchemas';
 import type { BrandImage, CompanyState, GameState, VehicleModel } from '../types/gameState';
 
@@ -67,6 +68,36 @@ function computeModelImageSignal(
   };
 }
 
+function computeCampaignImageBoost(
+  company: CompanyState,
+  regionId: string
+): Partial<BrandImage> {
+  const campaigns = company.marketingCampaigns ?? [];
+  if (campaigns.length === 0) return {};
+
+  const acc: Partial<BrandImage> = {};
+  for (const camp of campaigns) {
+    if (camp.quartersRemaining <= 0) continue;
+    if (camp.scope === 'region' && camp.targetRegionId !== regionId) continue;
+    const meta = MARKETING_CAMPAIGN_TYPES[camp.type];
+    if (!meta) continue;
+    const budgetFactor = Math.min(
+      1.8,
+      Math.sqrt(Math.max(0, camp.quarterlyBudgetUsd) / 1500) * 0.65
+    );
+    const scopeWeight = camp.scope === 'global' ? 0.55 : 0.85;
+    for (const axis of IMAGE_AXES) {
+      const fx = meta.imageEffects[axis];
+      if (!fx) continue;
+      if (fx < 0 && (company.regionalImages[regionId]?.[axis] ?? company.globalImage[axis]) <= 55) {
+        continue;
+      }
+      acc[axis] = (acc[axis] ?? 0) + fx * budgetFactor * scopeWeight;
+    }
+  }
+  return acc;
+}
+
 export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDataset): void {
   const allCompanies = getAllCompanies(state);
   const regionIds = dataset.regions.map((r) => r.id);
@@ -133,6 +164,7 @@ export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDa
       }
 
       const presence = company.dealerPresence[regionId] ?? 0;
+      const campaignBoost = computeCampaignImageBoost(company, regionId);
 
       if (signalWeight > 0) {
         for (const axis of IMAGE_AXES) {
@@ -145,8 +177,9 @@ export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDa
           if (axis === 'innovation' && patentInnovationBoost > 0) {
             delta += patentInnovationBoost * 0.4;
           }
+          const campDelta = campaignBoost[axis] ?? 0;
           const msBonus = motorsportHookBonus[axis] ?? 0;
-          regImg[axis] = clampImage(regImg[axis] + delta + msBonus);
+          regImg[axis] = clampImage(regImg[axis] + delta + campDelta + msBonus);
         }
       } else {
         // Gentle decay toward neutral baseline when inactive in a region
@@ -156,7 +189,8 @@ export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDa
             axis === company.marketingFocus && regionId === company.homeRegionId
               ? marketingScale * 0.35
               : 0;
-          regImg[axis] = clampImage(regImg[axis] + drift + mkt);
+          const campDelta = campaignBoost[axis] ?? 0;
+          regImg[axis] = clampImage(regImg[axis] + drift + mkt + campDelta * 0.5);
         }
       }
 

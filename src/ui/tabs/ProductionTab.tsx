@@ -131,22 +131,38 @@ export const ProductionTab: React.FC = () => {
 
   const effectiveFactories = useMemo(() => {
     if (!gameState) return [];
+    const modelMap = new Map(gameState.playerCompany.models.map((m) => [m.id, m]));
     return gameState.playerCompany.factories.map((fac) => {
       let effectiveAssignedModelId = fac.assignedModelId;
       let effectiveTargetUnits = fac.targetProductionUnits;
       let effectiveAllocations = { ...fac.exportAllocations };
+      let effectiveVariantSplit: Record<string, number> | undefined = fac.variantProductionSplit
+        ? { ...fac.variantProductionSplit }
+        : undefined;
       let queuedUpgradeTier: FactoryTierId | null = null;
       let queuedModelSwitch = false;
 
       for (const cmd of pendingCommands) {
         if (cmd.type === 'assignFactoryModel' && cmd.payload.factoryId === fac.id) {
+          const prevM = effectiveAssignedModelId ? modelMap.get(effectiveAssignedModelId) : undefined;
+          const nextM = cmd.payload.modelId ? modelMap.get(cmd.payload.modelId) : undefined;
+          const sameFamily = Boolean(
+            prevM &&
+              nextM &&
+              (prevM.parentModelId ?? prevM.id) === (nextM.parentModelId ?? nextM.id)
+          );
           effectiveAssignedModelId = cmd.payload.modelId;
           if (cmd.payload.modelId === null) {
             effectiveTargetUnits = 0;
+            effectiveVariantSplit = undefined;
+          } else if (!sameFamily) {
+            effectiveVariantSplit = undefined;
           }
           queuedModelSwitch = cmd.payload.modelId !== fac.assignedModelId;
         } else if (cmd.type === 'setFactoryProduction' && cmd.payload.factoryId === fac.id) {
           effectiveTargetUnits = cmd.payload.targetUnits;
+        } else if (cmd.type === 'setFactoryVariantSplit' && cmd.payload.factoryId === fac.id) {
+          effectiveVariantSplit = { ...cmd.payload.splits };
         } else if (cmd.type === 'setExportAllocations' && cmd.payload.factoryId === fac.id) {
           effectiveAllocations = { ...cmd.payload.allocations };
         } else if (cmd.type === 'upgradeFactory' && cmd.payload.factoryId === fac.id) {
@@ -154,18 +170,28 @@ export const ProductionTab: React.FC = () => {
         }
       }
 
+      const oldModel = fac.assignedModelId ? modelMap.get(fac.assignedModelId) : undefined;
+      const newModel = effectiveAssignedModelId ? modelMap.get(effectiveAssignedModelId) : undefined;
+      const sameFamily = Boolean(
+        oldModel &&
+          newModel &&
+          (oldModel.parentModelId ?? oldModel.id) === (newModel.parentModelId ?? newModel.id)
+      );
+
       const willRetoolOnModelSwitch =
         queuedModelSwitch &&
         fac.status === 'active' &&
         fac.assignedModelId !== null &&
         effectiveAssignedModelId !== null &&
-        fac.assignedModelId !== effectiveAssignedModelId;
+        fac.assignedModelId !== effectiveAssignedModelId &&
+        !sameFamily;
 
       return {
         base: fac,
         effectiveAssignedModelId,
         effectiveTargetUnits,
         effectiveAllocations,
+        effectiveVariantSplit,
         queuedUpgradeTier,
         queuedModelSwitch,
         willRetoolOnModelSwitch,
@@ -271,6 +297,25 @@ export const ProductionTab: React.FC = () => {
     upsertCommand(
       (c) => c.type === 'setFactoryProduction' && c.payload.factoryId === factory.id,
       { type: 'setFactoryProduction', payload: { factoryId: factory.id, targetUnits: clamped } }
+    );
+  };
+
+  const handleVariantSplitChange = (
+    factory: FactoryState,
+    currentSplits: Record<string, number>,
+    variantId: string,
+    weight: number
+  ) => {
+    const nextSplits: Record<string, number> = {
+      ...currentSplits,
+      [variantId]: Math.max(0, Math.min(100, Math.round(weight))),
+    };
+    upsertCommand(
+      (c) => c.type === 'setFactoryVariantSplit' && c.payload.factoryId === factory.id,
+      {
+        type: 'setFactoryVariantSplit',
+        payload: { factoryId: factory.id, splits: nextSplits },
+      }
     );
   };
 
@@ -819,10 +864,19 @@ export const ProductionTab: React.FC = () => {
 
                   {availableModels.map((model) => {
                     const isSelected = selectedEntry.effectiveAssignedModelId === model.id;
+                    const existingFacModel = selectedFactory.assignedModelId
+                      ? playerCompany.models.find((m) => m.id === selectedFactory.assignedModelId)
+                      : undefined;
+                    const sameFamilySwitch = Boolean(
+                      existingFacModel &&
+                        (existingFacModel.parentModelId ?? existingFacModel.id) ===
+                          (model.parentModelId ?? model.id)
+                    );
                     const willTriggerRetool =
                       selectedFactory.status === 'active' &&
                       selectedFactory.assignedModelId !== null &&
-                      selectedFactory.assignedModelId !== model.id;
+                      selectedFactory.assignedModelId !== model.id &&
+                      !sameFamilySwitch;
                     const bodyName =
                       BODY_STYLE_MAP.get(model.bodyStyleId)?.name ?? model.bodyStyleId;
                     const suppliers = getEffectiveModelSuppliers(
@@ -858,11 +912,15 @@ export const ProductionTab: React.FC = () => {
                                 ? 'In Entwicklung'
                                 : 'Facelift'}
                           </span>
-                          {willTriggerRetool && (
+                          {willTriggerRetool ? (
                             <span className="font-semibold text-[var(--status-yellow-text)]">
                               +{FACTORY_TIERS[selectedFactory.tier].retoolQuarters} Q Retooling
                             </span>
-                          )}
+                          ) : sameFamilySwitch && selectedFactory.assignedModelId !== model.id ? (
+                            <span className="font-semibold text-[var(--status-green-text)]">
+                              0 Q Umrüstung (Modellfamilie)
+                            </span>
+                          ) : null}
                         </div>
                         {suppliers.length > 0 && (
                           <div className="text-[10px] font-ui text-[var(--text-muted)]">
@@ -886,7 +944,7 @@ export const ProductionTab: React.FC = () => {
               )}
             </EraCard>
 
-            {/* 2. Stückzahl-Slider */}
+            {/* 2. Stückzahl-Slider & Varianten-Mix */}
             <EraCard
               title="2. Produktionsmenge (Stückzahl)"
               subtitle="Steuert den geplanten Quartalsausstoß dieses Werks"
@@ -929,6 +987,73 @@ export const ProductionTab: React.FC = () => {
                       );
                     })}
                   </div>
+
+                  {(() => {
+                    const familyRootId = assignedModel.parentModelId ?? assignedModel.id;
+                    const familyMembers = playerCompany.models.filter(
+                      (m) =>
+                        (m.status === 'active' || m.status === 'facelift') &&
+                        (m.parentModelId ?? m.id) === familyRootId
+                    );
+                    if (familyMembers.length < 2) return null;
+
+                    const baseSplits: Record<string, number> = {};
+                    const eqWeight = Math.round(100 / familyMembers.length);
+                    for (const fm of familyMembers) {
+                      baseSplits[fm.id] =
+                        selectedEntry.effectiveVariantSplit?.[fm.id] ?? eqWeight;
+                    }
+                    const weightSum = Object.values(baseSplits).reduce((s, v) => s + v, 0);
+
+                    return (
+                      <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
+                              Varianten-Mix auf dieser Linie
+                            </div>
+                            <div className="font-ui text-[11px] text-[var(--text-secondary)]">
+                              Verteilt die {formatNumber(selectedEntry.effectiveTargetUnits)} Stk ohne Umrüstung auf Basismodell & Varianten.
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          {familyMembers.map((fm) => {
+                            const w = baseSplits[fm.id] ?? 0;
+                            const sharePct =
+                              weightSum > 0
+                                ? Math.round((w / weightSum) * 100)
+                                : fm.id === assignedModel.id
+                                  ? 100
+                                  : 0;
+                            const estUnits = Math.round(
+                              (selectedEntry.effectiveTargetUnits * sharePct) / 100
+                            );
+                            return (
+                              <SliderField
+                                key={fm.id}
+                                label={`${fm.name}${fm.variantLabel ? ` (${fm.variantLabel})` : ' (Basis)'}`}
+                                value={w}
+                                min={0}
+                                max={100}
+                                step={5}
+                                onChange={(val) =>
+                                  handleVariantSplitChange(
+                                    selectedFactory,
+                                    baseSplits,
+                                    fm.id,
+                                    val
+                                  )
+                                }
+                                formatValue={() => `${sharePct} % (~${estUnits} Stk)`}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {(() => {
                     const tierCfg = FACTORY_TIERS[selectedFactory.tier];

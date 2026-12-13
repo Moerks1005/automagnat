@@ -9,6 +9,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Store,
+  Trophy,
   Users,
 } from 'lucide-react';
 import {
@@ -28,8 +29,9 @@ import {
 } from '../../storage/namePackService';
 import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
-import { useUiStore } from '../../store/useUiStore';
+import { type MarketsSubTab, useUiStore } from '../../store/useUiStore';
 import { BottomSheet } from '../components/BottomSheet';
+import { GlobalModelsCatalog } from '../components/GlobalModelsCatalog';
 import {
   EraCard,
   SegmentedTabs,
@@ -95,8 +97,11 @@ export const MarketsTab: React.FC = () => {
   const pendingCommands = useGameStore((s) => s.pendingCommands);
   const queueCommand = useGameStore((s) => s.queueCommand);
   const removePendingCommand = useGameStore((s) => s.removePendingCommand);
+  const marketsSubTab = useUiStore((s) => s.marketsSubTab);
+  const setMarketsSubTab = useUiStore((s) => s.setMarketsSubTab);
   const selectedRegionId = useUiStore((s) => s.selectedRegionId);
   const setSelectedRegionId = useUiStore((s) => s.setSelectedRegionId);
+  const setShowAnnualTop10Modal = useUiStore((s) => s.setShowAnnualTop10Modal);
   const activePack = useNamePackStore((s) => s.activePack);
 
   const [mapMode, setMapMode] = useState<WorldMapMode>('compliance');
@@ -340,24 +345,52 @@ export const MarketsTab: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* Map Mode Switcher */}
-      <SegmentedTabs<WorldMapMode>
-        value={mapMode}
-        onChange={setMapMode}
-        options={[
-          { value: 'compliance', label: 'Regulierung' },
-          { value: 'share', label: 'Marktanteil' },
-          { value: 'demand', label: 'Nachfrage' },
-        ]}
-      />
+      {/* Top Sub-Tab Switcher + Top 10 Button */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <SegmentedTabs<MarketsSubTab>
+            value={marketsSubTab}
+            onChange={setMarketsSubTab}
+            options={[
+              { value: 'regions', label: 'Regionen & Weltkarte' },
+              { value: 'models', label: 'Alle Modelle & Konkurrenz' },
+            ]}
+          />
+        </div>
+        {(gameState.annualTop10History?.length ?? 0) > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowAnnualTop10Modal(true)}
+            className="era-btn era-btn-secondary min-h-[44px] shrink-0 px-3 text-xs"
+          >
+            <Trophy className="h-4 w-4 text-[var(--accent-text)]" />
+            <span>Jahres-Top 10</span>
+          </button>
+        )}
+      </div>
 
-      {/* Interactive 14-Region World Map */}
-      <WorldRegionsMap
-        regions={mapEntries}
-        mode={mapMode}
-        selectedRegionId={selectedRegionId}
-        onSelectRegion={(id) => setSelectedRegionId(id)}
-      />
+      {marketsSubTab === 'models' ? (
+        <GlobalModelsCatalog />
+      ) : (
+        <>
+          {/* Map Mode Switcher */}
+          <SegmentedTabs<WorldMapMode>
+            value={mapMode}
+            onChange={setMapMode}
+            options={[
+              { value: 'compliance', label: 'Regulierung' },
+              { value: 'share', label: 'Marktanteil' },
+              { value: 'demand', label: 'Nachfrage' },
+            ]}
+          />
+
+          {/* Interactive 14-Region World Map */}
+          <WorldRegionsMap
+            regions={mapEntries}
+            mode={mapMode}
+            selectedRegionId={selectedRegionId}
+            onSelectRegion={(id) => setSelectedRegionId(id)}
+          />
 
       {/* Sortable List of all 14 Regions */}
       <div className="space-y-2.5">
@@ -1245,6 +1278,8 @@ export const MarketsTab: React.FC = () => {
           </div>
         )}
       </BottomSheet>
+        </>
+      )}
     </div>
   );
 };

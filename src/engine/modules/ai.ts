@@ -1,3 +1,4 @@
+import { EXTRA_FEATURES } from '../../data/extraFeatures';
 import { FACTORY_TIERS, createAiCompanyFromManufacturer } from '../initGame';
 import { randomChance } from '../prng';
 import type {
@@ -10,13 +11,17 @@ import type {
 } from '../types/dataSchemas';
 import type {
   CompanyState,
+  ExtraFeatureConfig,
   FactoryState,
   GameState,
+  PaintFinish,
+  TuningFocus,
   VehicleModel,
 } from '../types/gameState';
 import {
   applyFaceliftToModel,
   createComponentFromPayload,
+  createModelVariantFromPayload,
   createVehicleModelFromPayload,
 } from './rd';
 
@@ -37,6 +42,57 @@ function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDef
     if (e.startYear <= year) fallback = e;
   }
   return fallback;
+}
+
+function buildAiModelTrimOptions(
+  personality: ManufacturerDefinition['personality'],
+  bodyStyleId: string,
+  year: number
+): {
+  materialQuality: number;
+  workmanshipQuality: number;
+  tuningFocus: TuningFocus;
+  paintFinish: PaintFinish;
+  extraFeatures: ExtraFeatureConfig[];
+} {
+  const isLuxury = personality.luxuryFocus >= 0.68;
+  const isMass = personality.massMarket >= 0.72;
+
+  const materialQuality = isLuxury ? 64 : isMass ? 44 : 52;
+  const workmanshipQuality = isLuxury ? 66 : isMass ? 46 : 54;
+  const tuningFocus: TuningFocus = isLuxury
+    ? 'comfort'
+    : bodyStyleId === 'roadster' || bodyStyleId === 'coupe' || personality.innovation >= 0.75
+      ? 'sport'
+      : bodyStyleId === 'light_truck' || isMass
+        ? 'utility'
+        : 'balanced';
+  const paintFinish: PaintFinish =
+    personality.luxuryFocus >= 0.82
+      ? 'coachbuilt_gloss'
+      : isLuxury
+        ? 'two_tone_lacquer'
+        : isMass && year < 1924
+          ? 'basic_black'
+          : 'standard_color';
+
+  const eligible = EXTRA_FEATURES.filter(
+    (f) => f.availableFromYear <= year && (f.id !== 'heavy_duty_cargo' || bodyStyleId === 'light_truck')
+  );
+  const extraFeatures: ExtraFeatureConfig[] = eligible
+    .slice(0, isLuxury ? 2 : 1)
+    .map((f) => ({
+      featureId: f.id,
+      mode: isLuxury ? 'standard' : 'optional',
+    }));
+
+  return {
+    materialQuality,
+    workmanshipQuality,
+    tuningFocus,
+    paintFinish,
+    extraFeatures,
+  };
 }
 
 function getPersonality(
@@ -697,6 +753,11 @@ export function runAiQuarterDecisions(
         if (needsNewPortfolioSlot) {
           const preferUtility = activeModels.length === 1 && personality.massMarket >= 0.6;
           const bodyStyle = selectAiBodyStyle(personality, dataset, year, preferUtility);
+          const trimOpts = buildAiModelTrimOptions(
+            personality,
+            bodyStyle.id,
+            year
+          );
           const enabledRegions = dataset.regions
             .filter(
               (r) =>
@@ -722,6 +783,7 @@ export function runAiQuarterDecisions(
               bodyMaterial,
               qaLevel: personality.riskAppetite > 0.35 ? 0.92 : 1.05,
               cutCornersActive: false,
+              ...trimOpts,
               subsystemTechIds,
               supplierKitIds: compliantKitIds,
               initialPriceUsd: 950,
@@ -761,6 +823,11 @@ export function runAiQuarterDecisions(
               // Retire obsolete body style and design successor
               modelToRefresh.status = 'discontinued';
               const bodyStyle = selectAiBodyStyle(personality, dataset, year);
+              const trimOpts = buildAiModelTrimOptions(
+                personality,
+                bodyStyle.id,
+                year
+              );
               const enabledRegions = Object.entries(modelToRefresh.regionalSalesEnabled)
                 .filter(([, on]) => on)
                 .map(([rId]) => rId);
@@ -776,6 +843,7 @@ export function runAiQuarterDecisions(
                   bodyMaterial,
                   qaLevel: personality.luxuryFocus >= 0.7 ? 1.15 : 1.0,
                   cutCornersActive: false,
+                  ...trimOpts,
                   subsystemTechIds,
                   supplierKitIds: compliantKitIds,
                   initialPriceUsd: 950,
@@ -798,6 +866,11 @@ export function runAiQuarterDecisions(
               }
               ai.models.push(successor);
             } else {
+              const trimOpts = buildAiModelTrimOptions(
+                personality,
+                modelToRefresh.bodyStyleId,
+                year
+              );
               const facelifted = applyFaceliftToModel(
                 modelToRefresh,
                 {
@@ -806,6 +879,7 @@ export function runAiQuarterDecisions(
                   transmissionId: trans.id,
                   chassisId: chas.id,
                   bodyMaterial,
+                  ...trimOpts,
                   subsystemTechIds,
                   supplierKitIds: compliantKitIds,
                 },
@@ -816,6 +890,95 @@ export function runAiQuarterDecisions(
               );
               const idx = ai.models.findIndex((m) => m.id === modelToRefresh.id);
               if (idx !== -1) ai.models[idx] = facelifted;
+            }
+          } else if (
+            ai.unlockedTechIds.includes('tech_modular_variants') &&
+            year >= 1909 &&
+            ai.cashUsd >= 135000 &&
+            activeModels.length < 3
+          ) {
+            const baseModel = activeModels.find(
+              (m) =>
+                !m.parentModelId &&
+                m.ageQuarters >= 2 &&
+                m.ageQuarters <= 14 &&
+                !ai.models.some((v) => v.parentModelId === m.id)
+            );
+            if (baseModel) {
+              const varRoll = randomChance(state.prngState, 0.22);
+              state.prngState = varRoll.nextState;
+              if (varRoll.hit) {
+                const readyEngines = ai.components.filter(
+                  (c) => c.type === 'engine' && c.status === 'ready'
+                );
+                const altEngine =
+                  readyEngines.find((c) => c.id !== baseModel.engineId) ?? eng;
+                const isSporty =
+                  ai.globalImage.sportiness >= 58 ||
+                  baseModel.bodyStyleId === 'roadster' ||
+                  baseModel.bodyStyleId === 'coupe';
+                const variantLabel =
+                  altEngine.id !== baseModel.engineId
+                    ? 'Spezial'
+                    : isSporty
+                      ? 'Sport'
+                      : 'Luxus';
+                const trimOpts = buildAiModelTrimOptions(
+                  personality,
+                  baseModel.bodyStyleId,
+                  year
+                );
+                const enabledRegions = Object.entries(baseModel.regionalSalesEnabled)
+                  .filter(([, on]) => on)
+                  .map(([rId]) => rId);
+                const variant = createModelVariantFromPayload(
+                  `${ai.id}_mv_${currentQ}`,
+                  {
+                    parentModelId: baseModel.id,
+                    variantLabel,
+                    name: `${baseModel.name} ${variantLabel}`,
+                    engineId: altEngine.id,
+                    transmissionId: trans.id,
+                    interiorLevel:
+                      personality.luxuryFocus >= 0.55 || variantLabel === 'Luxus'
+                        ? 'luxury'
+                        : baseModel.interiorLevel,
+                    bodyMaterial,
+                    qaLevel: baseModel.qaLevel,
+                    cutCornersActive: false,
+                    materialQuality: Math.min(82, trimOpts.materialQuality + 8),
+                    workmanshipQuality: Math.min(82, trimOpts.workmanshipQuality + 6),
+                    tuningFocus: isSporty ? 'sport' : 'comfort',
+                    paintFinish:
+                      trimOpts.paintFinish === 'basic_black'
+                        ? 'two_tone_lacquer'
+                        : trimOpts.paintFinish,
+                    extraFeatures: trimOpts.extraFeatures,
+                    subsystemTechIds,
+                    supplierKitIds: compliantKitIds,
+                    initialPriceUsd: Math.round((baseModel.unitCostUsd + 180) * 1.45),
+                    enabledRegionIds:
+                      enabledRegions.length > 0 ? enabledRegions : [ai.homeRegionId],
+                  },
+                  baseModel,
+                  ai,
+                  era,
+                  dataset,
+                  state.commodityPrices,
+                  year
+                );
+                for (const region of dataset.regions) {
+                  variant.regionalPrices[region.id] = computeCompetitiveRegionalPrice(
+                    ai,
+                    variant,
+                    region.id,
+                    personality,
+                    state,
+                    dataset
+                  );
+                }
+                ai.models.push(variant);
+              }
             }
           }
         }
