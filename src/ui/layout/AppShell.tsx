@@ -4,6 +4,7 @@ import {
   Ban,
   FolderOpen,
   ListChecks,
+  Newspaper,
   Trophy,
 } from 'lucide-react';
 import { getEraForYear } from '../../data/index';
@@ -29,6 +30,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   const gameState = useGameStore((s) => s.gameState);
   const pendingCommands = useGameStore((s) => s.pendingCommands);
   const activeTab = useUiStore((s) => s.activeTab);
+  const setShowAutoFotoModal = useUiStore((s) => s.setShowAutoFotoModal);
+  const lastReadMagazineQuarter = useUiStore((s) => s.lastReadMagazineQuarter);
 
   if (!gameState) {
     return null;
@@ -36,6 +39,9 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const { playerCompany, date } = gameState;
   const era = getEraForYear(date.year);
+  const hasUnreadMagazine =
+    Boolean(gameState.magazine) &&
+    date.totalQuartersElapsed > lastReadMagazineQuarter;
 
   let bannedCount = 0;
   let penalizedCount = 0;
@@ -69,7 +75,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         className="sticky top-0 z-30 w-full border-b px-3 py-1.5"
       >
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-0.5 overflow-hidden">
-          {/* Zeile 1: Firmenname + Cash + Saldo + Spielstände-Button */}
+          {/* Zeile 1: Firmenname + Cash + Saldo + Auto Foto + Spielstände-Button */}
           <div className="flex items-center justify-between gap-2 min-w-0">
             <h1 className="font-display min-w-0 flex-1 truncate text-sm font-bold leading-tight text-[var(--text-primary)] sm:text-base">
               {gameState.companyName}
@@ -103,6 +109,22 @@ export const AppShell: React.FC<AppShellProps> = ({
                   </span>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setShowAutoFotoModal(true, 'tests')}
+                aria-label="Magazin Auto Foto öffnen"
+                title="Magazin Auto Foto"
+                className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent-text)] active:scale-95 cursor-pointer"
+              >
+                <Newspaper className="h-4 w-4" />
+                {hasUnreadMagazine && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--status-red-border)]"
+                  />
+                )}
+              </button>
 
               <button
                 type="button"

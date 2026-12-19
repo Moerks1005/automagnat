@@ -4,7 +4,8 @@ import {
   TUNING_FOCUS_META,
 } from '../../data/extraFeatures';
 import { interpolateAnchors } from '../interpolator';
-import { evaluateModelMediaReview } from './mediaReview';
+import { estimateModelMediaReviewRange } from './mediaReview';
+import { computeCompanyCapabilities } from './skillsWorkforce';
 import type {
   BodyStyleDefinition,
   CommodityId,
@@ -18,7 +19,7 @@ import type {
   EngineSpec,
   ExtraFeatureConfig,
   GameState,
-  MediaReview,
+  MediaReviewEstimate,
   PaintFinish,
   TransmissionSpec,
   TuningFocus,
@@ -31,7 +32,11 @@ import type {
   StartFaceliftPayload,
   StartModelDesignPayload,
 } from '../types/commands';
-import type { ComponentPreviewResult, VehiclePreviewResult } from '../../worker/protocol';
+import type {
+  CompanyCapabilitySummary,
+  ComponentPreviewResult,
+  VehiclePreviewResult,
+} from '../../worker/protocol';
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -84,13 +89,32 @@ export function previewComponentDesign(
   draft: StartComponentRdPayload,
   era: EraDefinition,
   unlockedTechIds: string[],
+  company?: CompanyState,
+  currentYear?: number,
 ): ComponentPreviewResult {
+  const caps = company
+    ? computeCompanyCapabilities(company, era, currentYear ?? era.startYear)
+    : undefined;
   const techMaturity = Math.min(18, unlockedTechIds.length * 1.4);
   const eraProgressYears = Math.max(0, era.startYear - 1900);
   const eraBonus = eraProgressYears * 0.14;
 
   if (draft.type === 'engine') {
-    const rawSpec = draft.engineSpec ?? defaultEngineSpec();
+    const rawInput = draft.engineSpec ?? defaultEngineSpec();
+    const rawSpec: EngineSpec = caps
+      ? {
+          ...rawInput,
+          cylinders: caps.unlockedCylinders.includes(rawInput.cylinders)
+            ? rawInput.cylinders
+            : caps.unlockedCylinders[caps.unlockedCylinders.length - 1],
+          layout: caps.unlockedLayouts.includes(rawInput.layout)
+            ? rawInput.layout
+            : 'inline',
+          valvetrain: caps.unlockedValvetrains.includes(rawInput.valvetrain)
+            ? rawInput.valvetrain
+            : 'sv',
+        }
+      : rawInput;
     const boreMm = clamp(rawSpec.boreMm, 45, 150);
     const strokeMm = clamp(rawSpec.strokeMm, 50, 160);
     const cylinders = rawSpec.cylinders;
@@ -174,23 +198,25 @@ export function previewComponentDesign(
     const starterRel = rawSpec.hasElectricStarter ? (hasStarter ? 3 : -2) : 0;
 
     const performance =
-      (5.5 + cylinders * 1.45 + Math.sqrt(dispLiters) * 4.2) *
+      ((5.5 + cylinders * 1.45 + Math.sqrt(dispLiters) * 4.2) *
         valvetrainPerfMult *
         (0.75 + 0.48 * (powerFocus / 100)) +
-      (hasSupercharger ? 5 : 0) +
-      layoutPerf +
-      ignitionPerf +
-      techMaturity * 0.28 +
-      eraBonus * 0.35 -
-      costFocus * 0.03;
+        (hasSupercharger ? 5 : 0) +
+        layoutPerf +
+        ignitionPerf +
+        techMaturity * 0.28 +
+        eraBonus * 0.35 -
+        costFocus * 0.03) *
+      (1 + (caps?.enginePerformanceSkillBonus ?? 0));
 
     const efficiency =
-      26 -
-      dispLiters * 3.1 -
-      (powerFocus / 100) * 8.5 +
-      (rawSpec.valvetrain === 'ohv' ? 3 : rawSpec.valvetrain === 'ohc' ? 2 : 0) +
-      costFocus * 0.03 +
-      techMaturity * 0.25;
+      (26 -
+        dispLiters * 3.1 -
+        (powerFocus / 100) * 8.5 +
+        (rawSpec.valvetrain === 'ohv' ? 3 : rawSpec.valvetrain === 'ohc' ? 2 : 0) +
+        costFocus * 0.03 +
+        techMaturity * 0.25) *
+      (1 + (caps?.engineEfficiencySkillBonus ?? 0));
 
     const reliability =
       11 +
@@ -209,7 +235,8 @@ export function previewComponentDesign(
       durabilityFocus * 0.03 +
       layoutComfort +
       ignitionComfort +
-      starterComfort -
+      starterComfort +
+      (caps?.engineComfortSkillBonus ?? 0) -
       Math.max(0, powerFocus - 70) * 0.08;
 
     const safety = 1 + starterSafety + durabilityFocus * 0.03;
@@ -281,7 +308,18 @@ export function previewComponentDesign(
   }
 
   if (draft.type === 'transmission') {
-    const spec = draft.transmissionSpec ?? defaultTransmissionSpec();
+    const rawTrans = draft.transmissionSpec ?? defaultTransmissionSpec();
+    const spec: TransmissionSpec = caps
+      ? {
+          ...rawTrans,
+          gears: caps.unlockedGears.includes(rawTrans.gears)
+            ? rawTrans.gears
+            : caps.unlockedGears[caps.unlockedGears.length - 1],
+          shiftType: caps.unlockedShiftTypes.includes(rawTrans.shiftType)
+            ? rawTrans.shiftType
+            : 'sliding_mesh',
+        }
+      : rawTrans;
     const gears = spec.gears;
     const ratioFocus = clamp(spec.ratioFocus, 0, 100);
     const hasSynchromesh = hasTechPattern(unlockedTechIds, ['synchromesh']);
@@ -303,22 +341,24 @@ export function previewComponentDesign(
       techMaturity * 0.25;
 
     const reliability =
-      5 +
-      (spec.shiftType === 'planetary'
-        ? 5
-        : spec.shiftType === 'synchromesh'
-          ? hasSynchromesh
-            ? 5
-            : -2
-          : 2) -
-      Math.max(0, ratioFocus - 75) * 0.1 +
-      techMaturity * 0.28;
+      (5 +
+        (spec.shiftType === 'planetary'
+          ? 5
+          : spec.shiftType === 'synchromesh'
+            ? hasSynchromesh
+              ? 5
+              : -2
+            : 2) -
+        Math.max(0, ratioFocus - 75) * 0.1 +
+        techMaturity * 0.28) *
+      (1 + (caps?.drivetrainRelComfortSkillBonus ?? 0));
 
     const comfort =
-      1 +
-      gears * 1.2 +
-      (spec.shiftType === 'synchromesh' ? 6 : spec.shiftType === 'planetary' ? 4 : -1) +
-      techMaturity * 0.22;
+      (1 +
+        gears * 1.2 +
+        (spec.shiftType === 'synchromesh' ? 6 : spec.shiftType === 'planetary' ? 4 : -1) +
+        techMaturity * 0.22) *
+      (1 + (caps?.drivetrainRelComfortSkillBonus ?? 0));
 
     const unitCostUsd =
       34 +
@@ -361,7 +401,21 @@ export function previewComponentDesign(
   }
 
   // Chassis
-  const spec = draft.chassisSpec ?? defaultChassisSpec();
+  const rawChassis = draft.chassisSpec ?? defaultChassisSpec();
+  const spec: ChassisSpec = caps
+    ? {
+        ...rawChassis,
+        frameType: caps.unlockedFrameTypes.includes(rawChassis.frameType)
+          ? rawChassis.frameType
+          : 'steel_ladder',
+        suspensionType: caps.unlockedSuspensionTypes.includes(rawChassis.suspensionType)
+          ? rawChassis.suspensionType
+          : 'leaf_solid',
+        brakeType: caps.unlockedBrakeTypes.includes(rawChassis.brakeType)
+          ? rawChassis.brakeType
+          : 'rear_mechanical',
+      }
+    : rawChassis;
   const wheelbaseMm = clamp(spec.wheelbaseMm, 1700, 4000);
   const ruggedness = clamp(spec.ruggednessFocus, 0, 100);
   const wbFactor = (wheelbaseMm - 2000) / 1000;
@@ -431,12 +485,14 @@ export function previewComponentDesign(
     suspRel +
     brakeRel +
     ruggedness * 0.1 +
-    techMaturity * 0.3;
+    techMaturity * 0.3 +
+    (caps?.chassisRelComfortSkillBonus ?? 0);
   const comfort =
     frameMap.comf +
     suspComf +
     wbFactor * 6 +
-    techMaturity * 0.25;
+    techMaturity * 0.25 +
+    (caps?.chassisRelComfortSkillBonus ?? 0);
   const performance =
     frameMap.perf +
     suspPerf +
@@ -509,12 +565,26 @@ export function createComponentFromPayload(
   era: EraDefinition,
   unlockedTechIds: string[],
   quarterIndex: number,
+  company?: CompanyState,
+  currentYear?: number,
 ): ComponentDesign {
-  const preview = previewComponentDesign(draft, era, unlockedTechIds);
+  const preview = previewComponentDesign(draft, era, unlockedTechIds, company, currentYear);
+  const caps = company
+    ? computeCompanyCapabilities(company, era, currentYear ?? era.startYear)
+    : undefined;
 
   let engineSpec = draft.engineSpec ? { ...draft.engineSpec } : undefined;
   if (draft.type === 'engine') {
     const base = engineSpec ?? defaultEngineSpec();
+    if (caps) {
+      base.cylinders = caps.unlockedCylinders.includes(base.cylinders)
+        ? base.cylinders
+        : caps.unlockedCylinders[caps.unlockedCylinders.length - 1];
+      base.layout = caps.unlockedLayouts.includes(base.layout) ? base.layout : 'inline';
+      base.valvetrain = caps.unlockedValvetrains.includes(base.valvetrain)
+        ? base.valvetrain
+        : 'sv';
+    }
     base.displacementCc = Math.round(
       (Math.PI / 4) *
         Math.pow(clamp(base.boreMm, 45, 150) / 10, 2) *
@@ -524,13 +594,42 @@ export function createComponentFromPayload(
     engineSpec = base;
   }
 
+  let transmissionSpec =
+    draft.type === 'transmission'
+      ? { ...(draft.transmissionSpec ?? defaultTransmissionSpec()) }
+      : undefined;
+  if (transmissionSpec && caps) {
+    transmissionSpec.gears = caps.unlockedGears.includes(transmissionSpec.gears)
+      ? transmissionSpec.gears
+      : caps.unlockedGears[caps.unlockedGears.length - 1];
+    transmissionSpec.shiftType = caps.unlockedShiftTypes.includes(transmissionSpec.shiftType)
+      ? transmissionSpec.shiftType
+      : 'sliding_mesh';
+  }
+
+  let chassisSpec =
+    draft.type === 'chassis'
+      ? { ...(draft.chassisSpec ?? defaultChassisSpec()) }
+      : undefined;
+  if (chassisSpec && caps) {
+    chassisSpec.frameType = caps.unlockedFrameTypes.includes(chassisSpec.frameType)
+      ? chassisSpec.frameType
+      : 'steel_ladder';
+    chassisSpec.suspensionType = caps.unlockedSuspensionTypes.includes(chassisSpec.suspensionType)
+      ? chassisSpec.suspensionType
+      : 'leaf_solid';
+    chassisSpec.brakeType = caps.unlockedBrakeTypes.includes(chassisSpec.brakeType)
+      ? chassisSpec.brakeType
+      : 'rear_mechanical';
+  }
+
   return {
     id,
     name: draft.name.trim() || `${draft.type}-${id}`,
     type: draft.type,
     engineSpec,
-    transmissionSpec: draft.type === 'transmission' ? { ...(draft.transmissionSpec ?? defaultTransmissionSpec()) } : undefined,
-    chassisSpec: draft.type === 'chassis' ? { ...(draft.chassisSpec ?? defaultChassisSpec()) } : undefined,
+    transmissionSpec,
+    chassisSpec,
     isSupplierPart: false,
     status: 'in_rd',
     rdProgress: 0,
@@ -595,6 +694,8 @@ function computeVehicleInternal(
   era: EraDefinition,
   dataset: StaticGameDataset,
   commodityPrices: Record<CommodityId, number>,
+  company?: CompanyState,
+  currentYear?: number,
 ): {
   attributes: VehicleAttributes;
   safetyStars: number;
@@ -604,44 +705,77 @@ function computeVehicleInternal(
   optionalExtraRevenuePerUnitUsd: number;
   optionalExtraCostPerUnitUsd: number;
   bodyStyle: BodyStyleDefinition | undefined;
+  appliedInteriorLevel: VehicleModel['interiorLevel'];
+  appliedBodyMaterial: VehicleModel['bodyMaterial'];
+  appliedPaintFinish: PaintFinish;
+  appliedMaterialQuality: number;
+  appliedWorkmanshipQuality: number;
+  appliedQaLevel: number;
 } {
+  const caps = company
+    ? computeCompanyCapabilities(company, era, currentYear ?? era.startYear)
+    : undefined;
+
   const bodyStyle =
     dataset.bodyStyles.find((b) => b.id === params.bodyStyleId) ?? dataset.bodyStyles[0];
   const engine = components.find((c) => c.id === params.engineId);
   const transmission = components.find((c) => c.id === params.transmissionId);
   const chassis = components.find((c) => c.id === params.chassisId);
 
+  // Enforce capability gates when company is provided
+  let appliedInteriorLevel = params.interiorLevel;
+  if (caps && !caps.unlockedInteriors.includes(appliedInteriorLevel)) {
+    appliedInteriorLevel = caps.unlockedInteriors[caps.unlockedInteriors.length - 1];
+  }
+
+  let appliedBodyMaterial = params.bodyMaterial;
+  if (caps && !caps.unlockedBodyMaterials.includes(appliedBodyMaterial)) {
+    appliedBodyMaterial = 'wood_steel';
+  }
+
+  let appliedPaintFinish = params.paintFinish ?? 'standard_color';
+  if (caps && !caps.unlockedPaintFinishes.includes(appliedPaintFinish)) {
+    appliedPaintFinish = 'standard_color';
+  }
+
   const interiorMap = {
     basic: { cost: 25, weight: 25, comfort: 3, style: 4, safety: 0, reliability: 2 },
     standard: { cost: 65, weight: 55, comfort: 9, style: 9, safety: 1, reliability: 1 },
     comfort: { cost: 145, weight: 95, comfort: 19, style: 16, safety: 3, reliability: 0 },
     luxury: { cost: 310, weight: 150, comfort: 34, style: 28, safety: 6, reliability: -2 },
-  }[params.interiorLevel];
+  }[appliedInteriorLevel];
 
-  const isAllSteel = params.bodyMaterial === 'all_steel';
+  const isAllSteel = appliedBodyMaterial === 'all_steel';
   const materialWeight = isAllSteel ? 20 : 0;
   const materialBaseCost = isAllSteel ? 45 : 0;
   const materialSafety = isAllSteel ? 12 : 2;
   const materialRel = isAllSteel ? 7 : 2;
   const materialStyle = isAllSteel ? 6 : 3;
 
-  const qaLevel = clamp(params.qaLevel, 0.5, 1.5);
-  const qaCostMult = 1 + (qaLevel - 1.0) * 0.14;
-  const qaRelDelta = (qaLevel - 1.0) * 18;
-  const qaSafetyDelta = (qaLevel - 1.0) * 8;
+  const appliedQaLevel = clamp(params.qaLevel, 0.5, caps ? caps.maxQaLevel : 1.5);
+  const qaCostMult = 1 + (appliedQaLevel - 1.0) * 0.14;
+  const qaRelDelta = (appliedQaLevel - 1.0) * 18;
+  const qaSafetyDelta = (appliedQaLevel - 1.0) * 8;
 
   const shortcutCostMult = params.cutCornersActive ? 0.86 : 1.0;
   const shortcutRelDelta = params.cutCornersActive ? -10 : 0;
   const shortcutSafetyDelta = params.cutCornersActive ? -6 : 0;
 
-  const materialQuality = clamp(params.materialQuality ?? 50, 0, 100);
-  const workmanshipQuality = clamp(params.workmanshipQuality ?? 50, 0, 100);
+  const appliedMaterialQuality = clamp(
+    params.materialQuality ?? 50,
+    0,
+    caps ? caps.maxMaterialQuality : 100,
+  );
+  const appliedWorkmanshipQuality = clamp(
+    params.workmanshipQuality ?? 50,
+    0,
+    caps ? caps.maxWorkmanshipQuality : 100,
+  );
   const tuningFocus = params.tuningFocus ?? 'balanced';
-  const paintFinish = params.paintFinish ?? 'standard_color';
   const extraFeatures = params.extraFeatures ?? [];
 
-  const mDelta = (materialQuality - 50) / 50;
-  const wDelta = (workmanshipQuality - 50) / 50;
+  const mDelta = (appliedMaterialQuality - 50) / 50;
+  const wDelta = (appliedWorkmanshipQuality - 50) / 50;
   const materialQualityCostMult = 1 + mDelta * 0.14;
   const workmanshipCostMult = 1 + wDelta * 0.13;
 
@@ -684,7 +818,7 @@ function computeVehicleInternal(
   }
 
   raw.comfort += interiorMap.comfort + (bodyStyle?.svgGeometry.hasOpenCabin ? 0 : 7) + mDelta * 7 + wDelta * 5;
-  raw.style += interiorMap.style + materialStyle + mDelta * 6;
+  raw.style += interiorMap.style + materialStyle + mDelta * 6 + (caps?.styleSkillBonus ?? 0);
   raw.safety +=
     interiorMap.safety +
     materialSafety +
@@ -701,17 +835,18 @@ function computeVehicleInternal(
     mDelta * 6 +
     wDelta * 9;
 
-  // Tuning character focus (neutral when 'balanced')
+  // Tuning character focus (neutral when 'balanced', amplified by four_wheel_dynamics skill)
   const tuningDeltas = TUNING_FOCUS_META[tuningFocus]?.deltas ?? {};
-  raw.performance += tuningDeltas.performance ?? 0;
-  raw.comfort += tuningDeltas.comfort ?? 0;
-  raw.reliability += tuningDeltas.reliability ?? 0;
-  raw.safety += tuningDeltas.safety ?? 0;
-  raw.efficiency += tuningDeltas.efficiency ?? 0;
-  raw.style += tuningDeltas.style ?? 0;
+  const tuningMult = caps?.tuningEffectivenessMultiplier ?? 1.0;
+  raw.performance += (tuningDeltas.performance ?? 0) * tuningMult;
+  raw.comfort += (tuningDeltas.comfort ?? 0) * tuningMult;
+  raw.reliability += (tuningDeltas.reliability ?? 0) * tuningMult;
+  raw.safety += (tuningDeltas.safety ?? 0) * tuningMult;
+  raw.efficiency += (tuningDeltas.efficiency ?? 0) * tuningMult;
+  raw.style += (tuningDeltas.style ?? 0) * tuningMult;
 
   // Paint finish (neutral when 'standard_color')
-  const paintMeta = PAINT_FINISH_META[paintFinish] ?? PAINT_FINISH_META.standard_color;
+  const paintMeta = PAINT_FINISH_META[appliedPaintFinish] ?? PAINT_FINISH_META.standard_color;
   raw.style += paintMeta.styleDelta;
   raw.reliability += paintMeta.reliabilityDelta;
 
@@ -789,6 +924,16 @@ function computeVehicleInternal(
     }
   }
 
+  // Apply era-adapted department staff execution factors when company is provided
+  if (caps) {
+    raw.performance *= caps.deptExecution.powertrain_eng;
+    raw.efficiency *= caps.deptExecution.powertrain_eng;
+    raw.comfort *= caps.deptExecution.body_design;
+    raw.style *= caps.deptExecution.body_design;
+    raw.reliability *= caps.deptExecution.production_craft;
+    raw.safety *= caps.deptExecution.testing_qa;
+  }
+
   // Era normalization against attributeNormalizationCaps -> 0..100
   const attributes: VehicleAttributes = {
     performance: clamp(
@@ -858,6 +1003,12 @@ function computeVehicleInternal(
     optionalExtraRevenuePerUnitUsd,
     optionalExtraCostPerUnitUsd,
     bodyStyle,
+    appliedInteriorLevel,
+    appliedBodyMaterial,
+    appliedPaintFinish,
+    appliedMaterialQuality,
+    appliedWorkmanshipQuality,
+    appliedQaLevel,
   };
 }
 
@@ -884,6 +1035,12 @@ export function previewVehicleModel(
     draft.chassisId,
     existingModels,
   );
+
+  const company = context?.company;
+  const currentYear = context?.year;
+  const caps = company
+    ? computeCompanyCapabilities(company, era, currentYear ?? era.startYear)
+    : undefined;
 
   const materialQuality = clamp(draft.materialQuality ?? 50, 0, 100);
   const workmanshipQuality = clamp(draft.workmanshipQuality ?? 50, 0, 100);
@@ -914,16 +1071,23 @@ export function previewVehicleModel(
     era,
     dataset,
     commodityPrices,
+    company,
+    currentYear,
   );
 
   const qualityRdExtra = Math.round(
-    Math.max(0, materialQuality - 65) * 0.3 + Math.max(0, workmanshipQuality - 65) * 0.3,
+    Math.max(0, computed.appliedMaterialQuality - 65) * 0.3 +
+      Math.max(0, computed.appliedWorkmanshipQuality - 65) * 0.3,
   );
   const baseModelRd =
     185 +
     ((computed.bodyStyle?.costMultiplier ?? 1) > 1.1 ? 35 : 15) +
-    (draft.interiorLevel === 'luxury' ? 40 : draft.interiorLevel === 'comfort' ? 20 : 0) +
-    (draft.bodyMaterial === 'all_steel' ? 25 : 0) +
+    (computed.appliedInteriorLevel === 'luxury'
+      ? 40
+      : computed.appliedInteriorLevel === 'comfort'
+        ? 20
+        : 0) +
+    (computed.appliedBodyMaterial === 'all_steel' ? 25 : 0) +
     draft.subsystemTechIds.length * 14 +
     extraFeatures.length * 4 +
     qualityRdExtra;
@@ -933,8 +1097,10 @@ export function previewVehicleModel(
     Math.round(baseModelRd * (1 - platformSharingDiscountPct / 100)),
   );
 
-  let estimatedMediaReview: MediaReview | undefined;
-  if (context) {
+  let estimatedMediaReviewRange: MediaReviewEstimate | undefined;
+  let capabilitySummary: CompanyCapabilitySummary | undefined;
+
+  if (context && caps) {
     const regionalPrices: Record<string, number> = {
       [context.homeRegionId]: Math.max(100, Math.round(draft.initialPriceUsd)),
     };
@@ -950,14 +1116,15 @@ export function previewVehicleModel(
       engineId: draft.engineId,
       transmissionId: draft.transmissionId,
       chassisId: draft.chassisId,
-      interiorLevel: draft.interiorLevel,
-      bodyMaterial: draft.bodyMaterial,
-      qaLevel: clamp(draft.qaLevel, 0.5, 1.5),
+      interiorLevel: computed.appliedInteriorLevel,
+      bodyMaterial: computed.appliedBodyMaterial,
+      qaLevel: computed.appliedQaLevel,
       cutCornersActive: draft.cutCornersActive,
-      materialQuality,
-      workmanshipQuality,
+      materialQuality: computed.appliedMaterialQuality,
+      workmanshipQuality: computed.appliedWorkmanshipQuality,
       tuningFocus,
-      paintFinish,
+      paintFinish: computed.appliedPaintFinish,
+      visualVariantIndex: clamp(Math.round(draft.visualVariantIndex ?? 1), 1, 10),
       extraFeatures,
       optionalExtraRevenuePerUnitUsd: computed.optionalExtraRevenuePerUnitUsd,
       optionalExtraCostPerUnitUsd: computed.optionalExtraCostPerUnitUsd,
@@ -984,7 +1151,7 @@ export function previewVehicleModel(
       lastQuarterProfitUsd: 0,
       cumulativeUnitsSold: 0,
     };
-    estimatedMediaReview = evaluateModelMediaReview(previewModel, context.company, {
+    estimatedMediaReviewRange = estimateModelMediaReviewRange(previewModel, context.company, {
       year: context.year,
       quarter: context.quarter,
       era,
@@ -992,6 +1159,14 @@ export function previewVehicleModel(
       dataset,
       isPreview: true,
     });
+    capabilitySummary = {
+      maxMaterialQuality: caps.maxMaterialQuality,
+      maxWorkmanshipQuality: caps.maxWorkmanshipQuality,
+      maxQaLevel: caps.maxQaLevel,
+      deptExecution: { ...caps.deptExecution },
+      reviewRangeHalfWidth: caps.reviewRangeHalfWidth,
+      outlierChancePct: Math.round(caps.outlierChance * 100),
+    };
   }
 
   return {
@@ -1004,7 +1179,8 @@ export function previewVehicleModel(
     platformSharingDiscountPct,
     optionalExtraRevenuePerUnitUsd: computed.optionalExtraRevenuePerUnitUsd,
     optionalExtraCostPerUnitUsd: computed.optionalExtraCostPerUnitUsd,
-    estimatedMediaReview,
+    estimatedMediaReviewRange,
+    capabilitySummary,
   };
 }
 
@@ -1014,6 +1190,8 @@ export function recomputeModelAttributesAndCosts(
   era: EraDefinition,
   dataset: StaticGameDataset,
   commodityPrices: Record<CommodityId, number>,
+  company?: CompanyState,
+  currentYear?: number,
 ): void {
   const computed = computeVehicleInternal(
     {
@@ -1038,6 +1216,8 @@ export function recomputeModelAttributesAndCosts(
     era,
     dataset,
     commodityPrices,
+    company,
+    currentYear,
   );
 
   model.attributes = computed.attributes;
@@ -1056,14 +1236,61 @@ export function createVehicleModelFromPayload(
   era: EraDefinition,
   dataset: StaticGameDataset,
   commodityPrices: Record<CommodityId, number>,
+  currentYear?: number,
 ): VehicleModel {
-  const preview = previewVehicleModel(
-    draft,
+  const platformSharingDiscountPct = computePlatformSharingDiscountPct(
+    draft.engineId,
+    draft.transmissionId,
+    draft.chassisId,
+    company.models,
+  );
+  const computed = computeVehicleInternal(
+    {
+      bodyStyleId: draft.bodyStyleId,
+      engineId: draft.engineId,
+      transmissionId: draft.transmissionId,
+      chassisId: draft.chassisId,
+      interiorLevel: draft.interiorLevel,
+      bodyMaterial: draft.bodyMaterial,
+      qaLevel: draft.qaLevel,
+      cutCornersActive: draft.cutCornersActive,
+      materialQuality: draft.materialQuality ?? 50,
+      workmanshipQuality: draft.workmanshipQuality ?? 50,
+      tuningFocus: draft.tuningFocus ?? 'balanced',
+      paintFinish: draft.paintFinish ?? 'standard_color',
+      extraFeatures: draft.extraFeatures ? [...draft.extraFeatures] : [],
+      subsystemTechIds: draft.subsystemTechIds,
+      supplierKitIds: draft.supplierKitIds,
+      platformSharingDiscountPct,
+    },
     company.components,
     era,
     dataset,
     commodityPrices,
-    company.models,
+    company,
+    currentYear,
+  );
+
+  const extraFeatures = draft.extraFeatures ? [...draft.extraFeatures] : [];
+  const qualityRdExtra = Math.round(
+    Math.max(0, computed.appliedMaterialQuality - 65) * 0.3 +
+      Math.max(0, computed.appliedWorkmanshipQuality - 65) * 0.3,
+  );
+  const baseModelRd =
+    185 +
+    ((computed.bodyStyle?.costMultiplier ?? 1) > 1.1 ? 35 : 15) +
+    (computed.appliedInteriorLevel === 'luxury'
+      ? 40
+      : computed.appliedInteriorLevel === 'comfort'
+        ? 20
+        : 0) +
+    (computed.appliedBodyMaterial === 'all_steel' ? 25 : 0) +
+    draft.subsystemTechIds.length * 14 +
+    extraFeatures.length * 4 +
+    qualityRdExtra;
+  const rdRequiredPoints = Math.max(
+    60,
+    Math.round(baseModelRd * (1 - platformSharingDiscountPct / 100)),
   );
 
   const regionalPrices: Record<string, number> = {};
@@ -1082,35 +1309,36 @@ export function createVehicleModelFromPayload(
     engineId: draft.engineId,
     transmissionId: draft.transmissionId,
     chassisId: draft.chassisId,
-    interiorLevel: draft.interiorLevel,
-    bodyMaterial: draft.bodyMaterial,
-    qaLevel: clamp(draft.qaLevel, 0.5, 1.5),
+    interiorLevel: computed.appliedInteriorLevel,
+    bodyMaterial: computed.appliedBodyMaterial,
+    qaLevel: computed.appliedQaLevel,
     cutCornersActive: draft.cutCornersActive,
-    materialQuality: clamp(draft.materialQuality ?? 50, 0, 100),
-    workmanshipQuality: clamp(draft.workmanshipQuality ?? 50, 0, 100),
+    materialQuality: computed.appliedMaterialQuality,
+    workmanshipQuality: computed.appliedWorkmanshipQuality,
     tuningFocus: draft.tuningFocus ?? 'balanced',
-    paintFinish: draft.paintFinish ?? 'standard_color',
-    extraFeatures: draft.extraFeatures ? [...draft.extraFeatures] : [],
-    optionalExtraRevenuePerUnitUsd: preview.optionalExtraRevenuePerUnitUsd,
-    optionalExtraCostPerUnitUsd: preview.optionalExtraCostPerUnitUsd,
+    paintFinish: computed.appliedPaintFinish,
+    visualVariantIndex: clamp(Math.round(draft.visualVariantIndex ?? 1), 1, 10),
+    extraFeatures,
+    optionalExtraRevenuePerUnitUsd: computed.optionalExtraRevenuePerUnitUsd,
+    optionalExtraCostPerUnitUsd: computed.optionalExtraCostPerUnitUsd,
     subsystemTechIds: [...draft.subsystemTechIds],
     supplierKitIds: [...draft.supplierKitIds],
     status: 'in_rd',
     rdProgress: 0,
-    rdRequired: preview.rdRequiredPoints,
+    rdRequired: rdRequiredPoints,
     ageQuarters: 0,
     faceliftCount: 0,
-    attributes: preview.attributes,
-    safetyStars: preview.safetyStars,
-    unitCostUsd: preview.unitCostUsd,
-    weightKg: preview.weightKg,
-    racHorsepower: preview.racHorsepower,
+    attributes: computed.attributes,
+    safetyStars: computed.safetyStars,
+    unitCostUsd: computed.unitCostUsd,
+    weightKg: computed.weightKg,
+    racHorsepower: computed.racHorsepower,
     fleetOnRoad: 0,
     regionalPrices,
     regionalSalesEnabled,
     grayAreaBypasses: {},
     complianceByRegion: {},
-    platformSharingDiscountPct: preview.platformSharingDiscountPct,
+    platformSharingDiscountPct,
     lastQuarterUnitsSold: 0,
     lastQuarterRevenueUsd: 0,
     lastQuarterProfitUsd: 0,
@@ -1149,6 +1377,7 @@ export function createModelVariantFromPayload(
     workmanshipQuality: payload.workmanshipQuality ?? parentModel.workmanshipQuality ?? 50,
     tuningFocus: payload.tuningFocus ?? parentModel.tuningFocus ?? 'balanced',
     paintFinish: payload.paintFinish ?? parentModel.paintFinish ?? 'standard_color',
+    visualVariantIndex: payload.visualVariantIndex ?? parentModel.visualVariantIndex ?? 1,
     extraFeatures: payload.extraFeatures
       ? [...payload.extraFeatures]
       : [...(parentModel.extraFeatures ?? [])],
@@ -1165,6 +1394,7 @@ export function createModelVariantFromPayload(
     era,
     dataset,
     commodityPrices,
+    currentYear,
   );
   model.parentModelId = rootParentId;
   model.variantLabel = variantLabel;
@@ -1189,24 +1419,45 @@ export function applyFaceliftToModel(
   era: EraDefinition,
   dataset: StaticGameDataset,
   commodityPrices: Record<CommodityId, number>,
+  currentYear?: number,
 ): VehicleModel {
+  const caps = computeCompanyCapabilities(company, era, currentYear ?? era.startYear);
+  const nextInterior = payload.interiorLevel ?? model.interiorLevel;
+  const nextBodyMaterial = payload.bodyMaterial ?? model.bodyMaterial;
+  const nextPaint = payload.paintFinish ?? model.paintFinish ?? 'standard_color';
+
   const updated: VehicleModel = {
     ...model,
     engineId: payload.engineId ?? model.engineId,
     transmissionId: payload.transmissionId ?? model.transmissionId,
     chassisId: payload.chassisId ?? model.chassisId,
-    interiorLevel: payload.interiorLevel ?? model.interiorLevel,
-    bodyMaterial: payload.bodyMaterial ?? model.bodyMaterial,
-    qaLevel: clamp(payload.qaLevel ?? model.qaLevel, 0.5, 1.5),
+    interiorLevel: caps.unlockedInteriors.includes(nextInterior)
+      ? nextInterior
+      : model.interiorLevel,
+    bodyMaterial: caps.unlockedBodyMaterials.includes(nextBodyMaterial)
+      ? nextBodyMaterial
+      : model.bodyMaterial,
+    qaLevel: clamp(payload.qaLevel ?? model.qaLevel, 0.5, caps.maxQaLevel),
     cutCornersActive: payload.cutCornersActive ?? model.cutCornersActive,
-    materialQuality: clamp(payload.materialQuality ?? model.materialQuality ?? 50, 0, 100),
+    materialQuality: clamp(
+      payload.materialQuality ?? model.materialQuality ?? 50,
+      0,
+      caps.maxMaterialQuality,
+    ),
     workmanshipQuality: clamp(
       payload.workmanshipQuality ?? model.workmanshipQuality ?? 50,
       0,
-      100,
+      caps.maxWorkmanshipQuality,
     ),
     tuningFocus: payload.tuningFocus ?? model.tuningFocus ?? 'balanced',
-    paintFinish: payload.paintFinish ?? model.paintFinish ?? 'standard_color',
+    paintFinish: caps.unlockedPaintFinishes.includes(nextPaint)
+      ? nextPaint
+      : model.paintFinish ?? 'standard_color',
+    visualVariantIndex: clamp(
+      Math.round(payload.visualVariantIndex ?? model.visualVariantIndex ?? 1),
+      1,
+      10,
+    ),
     extraFeatures: payload.extraFeatures
       ? [...payload.extraFeatures]
       : [...(model.extraFeatures ?? [])],
@@ -1237,7 +1488,15 @@ export function applyFaceliftToModel(
   );
 
   updated.rdRequired = Math.max(55, Math.round(model.rdRequired * 0.25 + extraPoints));
-  recomputeModelAttributesAndCosts(updated, company.components, era, dataset, commodityPrices);
+  recomputeModelAttributesAndCosts(
+    updated,
+    company.components,
+    era,
+    dataset,
+    commodityPrices,
+    company,
+    currentYear,
+  );
   return updated;
 }
 

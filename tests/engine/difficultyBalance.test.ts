@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { STATIC_DATASET } from '../../src/data/index';
+import {
+  SKILLS,
+  STAFF_DEPARTMENTS,
+  STAFF_TIER_CONFIGS,
+  STATIC_DATASET,
+  type StaffTier,
+} from '../../src/data/index';
 import { FACTORY_TIERS, createInitialGameState } from '../../src/engine/initGame';
+import { canUnlockSkill } from '../../src/engine/modules/skillsWorkforce';
 import { stepQuarter } from '../../src/engine/turnPipeline';
 import type { PlayerCommand } from '../../src/engine/types/commands';
 import type { GameState } from '../../src/engine/types/gameState';
@@ -493,6 +500,10 @@ function runRegulationIgnorerBot(homeRegionId: string, seed = 1003): BotRunSumma
 
     if (q === 0) {
       cmds.push({
+        type: 'unlockSkill',
+        payload: { skillId: 'skill_multi_cylinder_casting' },
+      });
+      cmds.push({
         type: 'setBudgets',
         payload: { rdBudgetUsd: 3500, marketingBudgetUsd: 1500, marketingFocus: 'sportiness' },
       });
@@ -635,6 +646,125 @@ function runRegulationIgnorerBot(homeRegionId: string, seed = 1003): BotRunSumma
  * upgrades to batch_line/assembly_line only with healthy utilization & cash buffer,
  * and throttles production/budgets during WW1 (1914) and Great Depression (1929).
  */
+function queueStrategicSkillAndStaffCommands(
+  player: GameState['playerCompany'],
+  year: number,
+  cmds: PlayerCommand[],
+  cashReserveUsd: number,
+  inCrisis: boolean,
+  strategy: 'mass' | 'luxury' = 'mass'
+): void {
+  const currentTiers = player.staffTiers ?? {
+    powertrain_eng: 1,
+    body_design: 1,
+    production_craft: 1,
+    testing_qa: 1,
+  };
+
+  // In a severe crisis with limited cash, trim one Tier-4 department back to Tier 3
+  if (inCrisis && player.cashUsd < 120000) {
+    for (const dept of STAFF_DEPARTMENTS) {
+      if ((currentTiers[dept.id] ?? 1) === 4) {
+        cmds.push({
+          type: 'setDepartmentStaffTier',
+          payload: { departmentId: dept.id, tier: 3 },
+        });
+        break;
+      }
+    }
+    return;
+  }
+
+  if (inCrisis || player.cashUsd < cashReserveUsd) return;
+
+  // Unlock up to 1 affordable skill per quarter, tailored to company strategy
+  const massPriorityOrder = [
+    'skill_apprenticeship_program',
+    'skill_handcraft_jigs',
+    'skill_multi_cylinder_casting',
+    'skill_coachbuilding_craft',
+    'skill_test_track_proving',
+    'skill_interchangeable_parts',
+    'skill_engineering_bureau',
+    'skill_precision_valvetrain',
+    'skill_stamping_presses',
+    'skill_flow_assembly',
+    'skill_quality_assurance_lab',
+    'skill_industrial_academy',
+    'skill_modern_tolerance_control',
+    'skill_chassis_metallurgy',
+    'skill_bespoke_luxury',
+    'skill_precision_lacquer',
+    'skill_six_cylinder_balancing',
+    'skill_high_rev_metallurgy',
+    'skill_four_wheel_dynamics',
+    'skill_synchro_drivetrain',
+    'skill_wind_tunnel_unibody',
+  ];
+
+  const luxuryPriorityOrder = [
+    'skill_coachbuilding_craft',
+    'skill_apprenticeship_program',
+    'skill_multi_cylinder_casting',
+    'skill_bespoke_luxury',
+    'skill_six_cylinder_balancing',
+    'skill_chassis_metallurgy',
+    'skill_handcraft_jigs',
+    'skill_engineering_bureau',
+    'skill_precision_lacquer',
+    'skill_test_track_proving',
+    'skill_precision_valvetrain',
+    'skill_high_rev_metallurgy',
+    'skill_four_wheel_dynamics',
+    'skill_quality_assurance_lab',
+    'skill_industrial_academy',
+    'skill_synchro_drivetrain',
+    'skill_wind_tunnel_unibody',
+  ];
+
+  const priorityOrder = strategy === 'luxury' ? luxuryPriorityOrder : massPriorityOrder;
+
+  const candidates = SKILLS.filter((s) => {
+    if (strategy === 'luxury' && s.id === 'skill_flow_assembly') return false;
+    if (!canUnlockSkill(player, s.id, year).ok) return false;
+    const cashFloor = s.tier === 1 ? Math.max(cashReserveUsd, 40000) : Math.max(cashReserveUsd, 65000);
+    return player.cashUsd - s.cashCostUsd >= cashFloor;
+  }).sort((a, b) => {
+    const ia = priorityOrder.indexOf(a.id);
+    const ib = priorityOrder.indexOf(b.id);
+    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+  });
+
+  if (candidates.length > 0) {
+    cmds.push({
+      type: 'unlockSkill',
+      payload: { skillId: candidates[0].id },
+    });
+  }
+
+  // Upgrade staff tier gradually when cash, profit & era comfortably support higher recurring wages
+  for (const dept of STAFF_DEPARTMENTS) {
+    const cur = (currentTiers[dept.id] ?? 1) as StaffTier;
+    const next = (cur + 1) as StaffTier;
+    if (next > 4) continue;
+    const cfg = STAFF_TIER_CONFIGS[next];
+    if (cfg.requiredSkillId && !(player.unlockedSkillIds ?? []).includes(cfg.requiredSkillId)) continue;
+    const tierEligible =
+      next === 2
+        ? player.cashUsd >= Math.max(cashReserveUsd, 48000)
+        : next === 3
+          ? year >= 1912 && player.cashUsd >= 175000 && player.lastQuarterProfitUsd > 0
+          : year >= 1924 && player.cashUsd >= 450000 && player.lastQuarterProfitUsd > 8000;
+    if (tierEligible) {
+      cmds.push({
+        type: 'setDepartmentStaffTier',
+        payload: { departmentId: dept.id, tier: next },
+      });
+      break;
+    }
+  }
+}
+
 function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSummary {
   let state = createInitialGameState(
     {
@@ -680,6 +810,8 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
         });
       }
     }
+
+    queueStrategicSkillAndStaffCommands(player, year, cmds, 38000, inCrisis);
 
     // 2. Dynamic R&D and Marketing budget management (boost R&D during facelift so downtime is 1-2 Q)
     const hasFacelift = player.models.some((m) => m.status === 'facelift');
@@ -1196,16 +1328,30 @@ function runStrategicPatentLuxuryBot(homeRegionId: string, seed = 1005): BotRunS
       }
     }
 
+    if (q === 0) {
+      cmds.push({
+        type: 'unlockSkill',
+        payload: { skillId: 'skill_multi_cylinder_casting' },
+      });
+    } else {
+      queueStrategicSkillAndStaffCommands(player, year, cmds, 32000, inCrisis, 'luxury');
+    }
+
     const hasFacelift = player.models.some((m) => m.status === 'facelift');
     const targetRd =
       player.cashUsd < 35000
         ? 2500
-        : hasFacelift
-          ? 10000
-          : player.cashUsd > 130000
-            ? 9500
-            : 6200;
-    const targetMkt = player.cashUsd < 35000 ? 800 : 2200;
+        : inCrisis && player.cashUsd < 90000
+          ? hasFacelift
+            ? 5000
+            : 2500
+          : hasFacelift
+            ? 10000
+            : player.cashUsd > 130000
+              ? 9500
+              : 6200;
+    const targetMkt =
+      player.cashUsd < 35000 ? 800 : inCrisis && player.cashUsd < 90000 ? 1000 : 2200;
     if (targetRd !== player.rdBudgetUsd || targetMkt !== player.marketingBudgetUsd) {
       cmds.push({
         type: 'setBudgets',
@@ -1424,6 +1570,9 @@ function runStrategicPatentLuxuryBot(homeRegionId: string, seed = 1005): BotRunS
                 bodyMaterial,
                 qaLevel: 1.15,
                 cutCornersActive: false,
+                materialQuality: 78,
+                workmanshipQuality: 74,
+                paintFinish: 'coachbuilt_gloss',
                 subsystemTechIds: subTechs,
                 supplierKitIds: [],
                 initialPriceUsd: 1750,
@@ -1439,6 +1588,9 @@ function runStrategicPatentLuxuryBot(homeRegionId: string, seed = 1005): BotRunS
                 chassisId: readyChas.id,
                 interiorLevel: 'luxury',
                 bodyMaterial,
+                materialQuality: 78,
+                workmanshipQuality: 74,
+                paintFinish: 'coachbuilt_gloss',
                 subsystemTechIds: subTechs,
               },
             });
@@ -1454,6 +1606,7 @@ function runStrategicPatentLuxuryBot(homeRegionId: string, seed = 1005): BotRunS
       player.factories[0].tier === 'workshop' &&
       player.factories[0].status === 'active' &&
       player.cashUsd > 130000 &&
+      (activeModels[0]?.lastQuarterUnitsSold ?? 0) >= 42 &&
       !inCrisis
     ) {
       cmds.push({
@@ -1508,16 +1661,17 @@ function runStrategicPatentLuxuryBot(homeRegionId: string, seed = 1005): BotRunS
       for (const inv of Object.values(player.regionalInventory)) {
         stock += inv[activeModel.id] ?? 0;
       }
+      const rampTarget =
+        stock === 0 && !inCrisis
+          ? Math.max(
+              activeModel.lastQuarterUnitsSold + 6,
+              Math.round(activeModel.lastQuarterUnitsSold * 1.15)
+            )
+          : Math.round(activeModel.lastQuarterUnitsSold * (inCrisis ? 0.8 : 1.1));
       const target =
         activeModel.lastQuarterUnitsSold === 0 && stock === 0
           ? 35
-          : Math.max(
-              0,
-              Math.min(
-                fac.capacityPerQuarter,
-                Math.round(activeModel.lastQuarterUnitsSold * (inCrisis ? 0.8 : 1.1)) - stock
-              )
-            );
+          : Math.max(0, Math.min(fac.capacityPerQuarter, rampTarget - stock));
       if (Math.abs(target - fac.targetProductionUnits) >= 2) {
         cmds.push({
           type: 'setFactoryProduction',

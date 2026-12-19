@@ -1,4 +1,5 @@
 import type { FactoryTierId, ImageAxis, ManagerRole } from './dataSchemas';
+import type { StaffDepartmentId, StaffTier } from '../../data/skills';
 import type {
   BodyMaterial,
   ChassisSpec,
@@ -43,6 +44,7 @@ export interface StartModelDesignPayload {
   workmanshipQuality?: number;
   tuningFocus?: TuningFocus;
   paintFinish?: PaintFinish;
+  visualVariantIndex?: number;
   extraFeatures?: ExtraFeatureConfig[];
   subsystemTechIds: string[];
   supplierKitIds: string[];
@@ -63,6 +65,7 @@ export interface StartFaceliftPayload {
   workmanshipQuality?: number;
   tuningFocus?: TuningFocus;
   paintFinish?: PaintFinish;
+  visualVariantIndex?: number;
   extraFeatures?: ExtraFeatureConfig[];
   subsystemTechIds?: string[];
   supplierKitIds?: string[];
@@ -82,6 +85,7 @@ export interface CreateModelVariantPayload {
   workmanshipQuality?: number;
   tuningFocus?: TuningFocus;
   paintFinish?: PaintFinish;
+  visualVariantIndex?: number;
   extraFeatures?: ExtraFeatureConfig[];
   subsystemTechIds: string[];
   supplierKitIds: string[];
@@ -113,6 +117,8 @@ export type PlayerCommand =
   | { type: 'startModelCampaign'; payload: StartModelCampaignPayload }
   | { type: 'cancelModelCampaign'; payload: { campaignId: string } }
   | { type: 'startTechResearch'; payload: { techId: string } }
+  | { type: 'unlockSkill'; payload: { skillId: string } }
+  | { type: 'setDepartmentStaffTier'; payload: { departmentId: StaffDepartmentId; tier: StaffTier } }
   | { type: 'setPatentPolicy'; payload: { techId: string; policy: 'exclusive' | 'open_license' | 'regional_exclusive'; royaltyPerUnitUsd: number } }
   | { type: 'licensePatent'; payload: { techId: string } }
   | { type: 'buildFactory'; payload: { regionId: string; name: string; tier: FactoryTierId } }

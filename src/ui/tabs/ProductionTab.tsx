@@ -651,6 +651,33 @@ export const ProductionTab: React.FC = () => {
               }
             >
               <div className="space-y-2.5">
+                {/* Factory Tier Illustration */}
+                <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
+                  <img
+                    src={`${import.meta.env.BASE_URL}factories/${
+                      fac.tier === 'workshop'
+                        ? 'tier_workshop.webp'
+                        : fac.tier === 'batch_line'
+                          ? 'tier_batch_line.webp'
+                          : fac.tier === 'automated_line'
+                            ? 'tier_mega_plant.webp'
+                            : 'tier_assembly_line.webp'
+                    }`}
+                    alt={tierCfg.name}
+                    loading="lazy"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      const fallback = `${import.meta.env.BASE_URL}factories/tier_assembly_line.webp`;
+                      if (img.src !== fallback && fac.tier === 'automated_line') {
+                        img.src = fallback;
+                      } else {
+                        img.style.display = 'none';
+                      }
+                    }}
+                    className="h-28 w-full object-cover sm:h-36"
+                  />
+                </div>
+
                 {/* Pending Notices */}
                 {(entry.queuedUpgradeTier || entry.queuedModelSwitch) && (
                   <div className="flex flex-wrap gap-1.5">

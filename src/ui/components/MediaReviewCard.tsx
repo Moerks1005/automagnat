@@ -1,7 +1,16 @@
 import React from 'react';
-import { Award, CheckCircle2, Newspaper, ThumbsDown, ThumbsUp } from 'lucide-react';
+import {
+  AlertTriangle,
+  Award,
+  CheckCircle2,
+  HelpCircle,
+  Newspaper,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+} from 'lucide-react';
 import type { SalesDiagnosticItem } from '../../engine/modules/mediaReview';
-import type { MediaReview } from '../../engine/types/gameState';
+import type { MediaReview, MediaReviewEstimate } from '../../engine/types/gameState';
 
 export function formatGermanGrade(grade: number): string {
   return Number.isFinite(grade) ? grade.toFixed(1).replace('.', ',') : '—';
@@ -66,7 +75,7 @@ export const MediaReviewBadge: React.FC<MediaReviewBadgeProps> = ({
         color: palette.text,
       }}
       className={`font-mono-num inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold leading-none ${className}`}
-      title={review ? `${review.publicationName}: ${review.verdictLabel}` : 'Medienbewertung'}
+      title={review ? `${review.publicationName}: ${review.verdictLabel}` : 'Auto-Foto-Note'}
     >
       <span>Note {formatGermanGrade(effectiveGrade)}</span>
       {showVerdict && review && (
@@ -76,13 +85,34 @@ export const MediaReviewBadge: React.FC<MediaReviewBadgeProps> = ({
   );
 };
 
-export interface MediaReviewCardProps {
-  review: MediaReview;
-  modelName?: string;
-  isPreview?: boolean;
-  diagnostics?: SalesDiagnosticItem[];
-  compact?: boolean;
+export interface MediaReviewRangeBadgeProps {
+  estimate: MediaReviewEstimate;
+  className?: string;
 }
+
+export const MediaReviewRangeBadge: React.FC<MediaReviewRangeBadgeProps> = ({
+  estimate,
+  className = '',
+}) => {
+  const mid = (estimate.overallRange.min + estimate.overallRange.max) / 2;
+  const palette = getGradeStyle(mid);
+  return (
+    <span
+      style={{
+        backgroundColor: palette.bg,
+        borderColor: palette.border,
+        color: palette.text,
+      }}
+      className={`font-mono-num inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold leading-none ${className}`}
+      title={`Auto-Foto Prognose (Vertrauen: ${estimate.confidenceLabel}, Ausreißer-Risiko ca. ${estimate.outlierChancePct} %)`}
+    >
+      <span>
+        Schätzung {formatGermanGrade(estimate.overallRange.min)}–
+        {formatGermanGrade(estimate.overallRange.max)}
+      </span>
+    </span>
+  );
+};
 
 const SUBGRADE_ROWS: Array<{
   key: keyof MediaReview['subGrades'];
@@ -95,6 +125,119 @@ const SUBGRADE_ROWS: Array<{
   { key: 'valueForMoney', label: 'Preis-Leistungs-Verhältnis' },
 ];
 
+export interface MediaReviewEstimateCardProps {
+  estimate: MediaReviewEstimate;
+  compact?: boolean;
+}
+
+export const MediaReviewEstimateCard: React.FC<MediaReviewEstimateCardProps> = ({
+  estimate,
+  compact = false,
+}) => {
+  const midOverall = (estimate.overallRange.min + estimate.overallRange.max) / 2;
+  const palette = getGradeStyle(midOverall);
+
+  return (
+    <div className="rounded-[var(--radius-card)] border border-[var(--border-primary)] bg-[var(--bg-surface)] p-3 space-y-2.5">
+      <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+        <div className="min-w-0 flex-1">
+          <div className="font-ui flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
+            <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>{estimate.publicationName} · Vorab-Schätzung</span>
+          </div>
+          <div className="font-ui mt-0.5 text-[11px] text-[var(--text-secondary)] leading-snug">
+            Die endgültige Testnote erscheint erst nach Entwicklungsende. Sicherheit:{' '}
+            <strong className="text-[var(--text-primary)]">{estimate.confidenceLabel}</strong>
+          </div>
+        </div>
+
+        <div
+          style={{
+            backgroundColor: palette.bg,
+            borderColor: palette.border,
+            color: palette.text,
+          }}
+          className="flex shrink-0 flex-col items-center justify-center rounded-[var(--radius-control)] border px-2.5 py-1 text-center"
+        >
+          <span className="font-mono-num text-sm font-black leading-tight whitespace-nowrap">
+            {formatGermanGrade(estimate.overallRange.min)}–
+            {formatGermanGrade(estimate.overallRange.max)}
+          </span>
+          <span className="font-ui text-[9px] font-bold uppercase tracking-tight">
+            Prognose
+          </span>
+        </div>
+      </div>
+
+      <div className={`grid gap-1.5 ${compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'}`}>
+        {SUBGRADE_ROWS.map((row) => {
+          const range = estimate.subGradeRanges[row.key];
+          const mid = (range.min + range.max) / 2;
+          const subStyle = getGradeStyle(mid);
+          // Map 6.0 -> 0%, 1.0 -> 100%
+          const rightEnd = Math.max(0, Math.min(100, ((6 - range.min) / 5) * 100));
+          const leftStart = Math.max(0, Math.min(100, ((6 - range.max) / 5) * 100));
+          const widthPct = Math.max(6, rightEnd - leftStart);
+
+          return (
+            <div
+              key={row.key}
+              className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-ui font-medium text-[var(--text-secondary)] truncate">
+                  {row.label}
+                </span>
+                <span
+                  style={{ color: subStyle.text }}
+                  className="font-mono-num shrink-0 font-bold whitespace-nowrap"
+                >
+                  {formatGermanGrade(range.min)} – {formatGermanGrade(range.max)}
+                </span>
+              </div>
+              <div className="relative mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <div
+                  className="absolute top-0 bottom-0 rounded-full opacity-90"
+                  style={{
+                    left: `${leftStart}%`,
+                    width: `${widthPct}%`,
+                    backgroundColor: subStyle.border,
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div
+        style={{
+          backgroundColor: 'var(--status-yellow-bg)',
+          borderColor: 'var(--status-yellow-border)',
+          color: 'var(--status-yellow-text)',
+        }}
+        className="flex items-start gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1.5 text-[10px] font-ui leading-snug"
+      >
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>
+          Hinweis: In Ausnahmefällen (ca. {estimate.outlierChancePct} % pro Kriterium) kann
+          der tatsächliche Testwert im Magazin <strong>Auto Foto</strong> positiv oder negativ
+          außerhalb der geschätzten Range liegen. Teststrecke & Prüf-Ingenieure erhöhen die
+          Vorhersagegenauigkeit.
+        </span>
+      </div>
+    </div>
+  );
+};
+
+export interface MediaReviewCardProps {
+  review: MediaReview;
+  modelName?: string;
+  isPreview?: boolean;
+  diagnostics?: SalesDiagnosticItem[];
+  compact?: boolean;
+}
+
 export const MediaReviewCard: React.FC<MediaReviewCardProps> = ({
   review,
   modelName,
@@ -104,6 +247,7 @@ export const MediaReviewCard: React.FC<MediaReviewCardProps> = ({
 }) => {
   const palette = getGradeStyle(review.overallGrade);
   const impactPositive = review.salesImpactPct >= 0;
+  const isPositiveOutlier = review.outlierHighlight?.startsWith('Positive');
 
   return (
     <div className="rounded-[var(--radius-card)] border border-[var(--border-primary)] bg-[var(--bg-surface)] p-3.5 space-y-3">
@@ -125,6 +269,15 @@ export const MediaReviewCard: React.FC<MediaReviewCardProps> = ({
                 ? 'Vorab-Testprognose'
                 : `Testbericht ${review.reviewedYear} Q${review.reviewedQuarter}`}
             </span>
+            {review.estimatedRange && (
+              <>
+                <span>·</span>
+                <span className="font-mono-num">
+                  Prognose: {formatGermanGrade(review.estimatedRange.min)}–
+                  {formatGermanGrade(review.estimatedRange.max)}
+                </span>
+              </>
+            )}
             <span>·</span>
             <span
               className="font-mono-num font-semibold"
@@ -155,6 +308,29 @@ export const MediaReviewCard: React.FC<MediaReviewCardProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Outlier Callout */}
+      {review.outlierHighlight && (
+        <div
+          style={
+            isPositiveOutlier
+              ? {
+                  backgroundColor: 'var(--status-green-bg)',
+                  borderColor: 'var(--status-green-border)',
+                  color: 'var(--status-green-text)',
+                }
+              : {
+                  backgroundColor: 'var(--status-yellow-bg)',
+                  borderColor: 'var(--status-yellow-border)',
+                  color: 'var(--status-yellow-text)',
+                }
+          }
+          className="flex items-start gap-2 rounded-[var(--radius-control)] border px-2.5 py-2 text-[11px] font-ui font-semibold leading-snug"
+        >
+          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{review.outlierHighlight}</span>
+        </div>
+      )}
 
       {/* Editorial Verdict Summary */}
       <p className="font-ui text-xs leading-relaxed text-[var(--text-primary)]">

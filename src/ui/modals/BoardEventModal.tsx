@@ -21,6 +21,26 @@ const IMAGE_AXIS_LABELS: Record<ImageAxis, string> = {
   innovation: 'Innovation',
 };
 
+function resolveBoardEventImage(eventId: string): string | null {
+  switch (eventId) {
+    case 'evt_ww1_outbreak_1914':
+    case 'evt_steel_rationing_1916':
+    case 'evt_postwar_reconversion_1919':
+      return 'events/ww1_mobilization.webp';
+    case 'evt_consolidation_1926':
+    case 'evt_streamline_boom_1933':
+    case 'evt_assembly_shift_1913':
+      return 'events/roaring_twenties.webp';
+    case 'evt_great_depression_1929':
+    case 'evt_banking_crisis_1931':
+    case 'evt_panic_1907':
+    case 'evt_inflation_1923':
+      return 'events/crash_1929.webp';
+    default:
+      return null;
+  }
+}
+
 export const BoardEventModal: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const resolveBoardEventImmediate = useGameStore((s) => s.resolveBoardEventImmediate);
@@ -32,6 +52,7 @@ export const BoardEventModal: React.FC = () => {
   }
 
   const event = gameState.pendingBoardEvents[0];
+  const eventImagePath = resolveBoardEventImage(event.id);
   const era = getEraForYear(gameState.date.year);
   const cashUsd = gameState.playerCompany.cashUsd;
 
@@ -91,6 +112,20 @@ export const BoardEventModal: React.FC = () => {
       subtitle={`Vorstands-Entscheidung · ${gameState.date.year} Q${gameState.date.quarter} (${era.name}) · ${gameState.pendingBoardEvents.length} ausstehend`}
     >
       <div className="flex flex-col gap-3.5">
+        {eventImagePath && (
+          <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[#F5EFE4]">
+            <img
+              src={`${import.meta.env.BASE_URL}${eventImagePath}`}
+              alt={event.title}
+              loading="lazy"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+              className="h-36 w-full object-cover sm:h-44"
+            />
+          </div>
+        )}
+
         {/* Lagebericht & Makro-Wirkung */}
         <div className="rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--bg-surface)] p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2 text-xs">

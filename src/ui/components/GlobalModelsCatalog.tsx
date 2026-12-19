@@ -374,6 +374,7 @@ export const GlobalModelsCatalog: React.FC = () => {
                   bodyStyleId={item.model.bodyStyleId}
                   eraThemeId={item.eraThemeId}
                   bodyMaterial={item.model.bodyMaterial}
+                  visualVariantIndex={item.model.visualVariantIndex}
                   compact
                 />
               </div>
@@ -483,6 +484,7 @@ export const GlobalModelsCatalog: React.FC = () => {
               bodyStyleId={selectedItem.model.bodyStyleId}
               eraThemeId={selectedItem.eraThemeId}
               bodyMaterial={selectedItem.model.bodyMaterial}
+              visualVariantIndex={selectedItem.model.visualVariantIndex}
             />
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

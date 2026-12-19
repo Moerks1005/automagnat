@@ -1,4 +1,6 @@
 import { randomChance } from '../prng';
+import { computeCompanyCapabilities } from './skillsWorkforce';
+import type { EraDefinition, StaticGameDataset } from '../types/dataSchemas';
 import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
 
 export interface QualityRiskEvaluationResult {
@@ -40,7 +42,7 @@ function applyPrestigeImageHit(company: CompanyState, delta: number, affectedReg
   }
 }
 
-function computeQuarterlyRecallProbability(model: VehicleModel): number {
+function computeQuarterlyRecallProbability(model: VehicleModel, riskMultiplier = 1.0): number {
   if (model.fleetOnRoad < 5) return 0;
 
   let prob = 0;
@@ -72,22 +74,33 @@ function computeQuarterlyRecallProbability(model: VehicleModel): number {
     prob += 0.045;
   }
 
-  return Math.max(0, Math.min(0.32, prob));
+  return Math.max(0, Math.min(0.32, prob * riskMultiplier));
 }
 
-export function evaluateQualityRecallsAndScandals(state: GameState): QualityRiskEvaluationResult {
+export function evaluateQualityRecallsAndScandals(
+  state: GameState,
+  dataset?: StaticGameDataset,
+  era?: EraDefinition
+): QualityRiskEvaluationResult {
   const penaltiesByCompany: Record<string, number> = {};
   const logs: string[] = [];
+  const resolvedEra =
+    era ??
+    dataset?.eras.find((e) => state.date.year >= e.startYear && state.date.year <= e.endYear) ??
+    dataset?.eras[0];
 
   for (const company of getAllCompanies(state)) {
     penaltiesByCompany[company.id] = 0;
     const companyLabel = company.name ?? (company.isPlayer ? state.companyName : company.id);
+    const riskMultiplier = resolvedEra
+      ? computeCompanyCapabilities(company, resolvedEra, state.date.year).recallRiskMultiplier
+      : 1.0;
 
     // 1. Evaluate quality defects & recalls on models with active road fleets
     for (const model of company.models) {
       if (model.fleetOnRoad <= 0 || model.status === 'in_rd') continue;
 
-      const recallProb = computeQuarterlyRecallProbability(model);
+      const recallProb = computeQuarterlyRecallProbability(model, riskMultiplier);
       if (recallProb <= 0) continue;
 
       const roll = randomChance(state.prngState, recallProb);

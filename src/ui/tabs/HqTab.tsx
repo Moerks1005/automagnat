@@ -12,6 +12,7 @@ import {
   Globe2,
   Info,
   ListChecks,
+  Newspaper,
   Scale,
   ShieldCheck,
   Sparkles,
@@ -25,6 +26,9 @@ import {
   MARKETING_CAMPAIGN_TYPES,
   REGION_MAP,
   REGULATION_MAP,
+  SKILL_MAP,
+  STAFF_DEPARTMENT_MAP,
+  STAFF_TIER_CONFIGS,
   SUPPLIER_MAP,
   TECH_MAP,
 } from '../../data/index';
@@ -162,6 +166,21 @@ function describePendingCommand(
         detail: tech ? `${tech.rdPointsCost} F&E-Punkte` : 'Technologieprojekt',
       };
     }
+    case 'unlockSkill': {
+      const sk = SKILL_MAP.get(cmd.payload.skillId);
+      return {
+        title: `Kompetenz freischalten: ${sk?.name ?? cmd.payload.skillId}`,
+        detail: sk ? `${sk.kpCost} KP · ${formatCurrency(sk.cashCostUsd)}` : 'Fähigkeitenbaum',
+      };
+    }
+    case 'setDepartmentStaffTier': {
+      const dept = STAFF_DEPARTMENT_MAP.get(cmd.payload.departmentId);
+      const cfg = STAFF_TIER_CONFIGS[cmd.payload.tier];
+      return {
+        title: `Personal anpassen: ${dept?.shortLabel ?? cmd.payload.departmentId}`,
+        detail: `Stufe ${cmd.payload.tier} (${cfg?.label ?? ''})`,
+      };
+    }
     case 'setPatentPolicy': {
       const tech = TECH_MAP.get(cmd.payload.techId);
       const policyLabel =
@@ -280,6 +299,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
   const setMarketsSubTab = useUiStore((s) => s.setMarketsSubTab);
   const setShowQuarterReportSheet = useUiStore((s) => s.setShowQuarterReportSheet);
   const setShowAnnualTop10Modal = useUiStore((s) => s.setShowAnnualTop10Modal);
+  const setShowAutoFotoModal = useUiStore((s) => s.setShowAutoFotoModal);
 
   const [autoOpenReport, setAutoOpenReport] = useState(true);
 
@@ -473,6 +493,30 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
       {/* Prominent „Nächstes Quartal“-CTA */}
       <EraCard variant="accent">
         <div className="flex flex-col gap-2.5">
+          <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
+            <img
+              src={`${import.meta.env.BASE_URL}hq/${
+                date.year >= 1929
+                  ? 'hq_1930s.webp'
+                  : date.year >= 1914
+                    ? 'hq_1920s.webp'
+                    : 'hq_1900s.webp'
+              }`}
+              alt={`Firmenzentrale ${gameState.companyName}`}
+              loading="lazy"
+              onError={(e) => {
+                const img = e.currentTarget;
+                const fallback = `${import.meta.env.BASE_URL}hq/hq_1900s.webp`;
+                if (img.src !== fallback && !img.src.endsWith('/hq/hq_1900s.webp')) {
+                  img.src = fallback;
+                } else {
+                  img.style.display = 'none';
+                }
+              }}
+              className="h-32 w-full object-cover sm:h-40"
+            />
+          </div>
+
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--accent-text)]">
@@ -499,6 +543,25 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAutoFotoModal(true, 'tests')}
+              className="era-btn era-btn-secondary min-h-[38px] px-2.5 text-xs"
+            >
+              <Newspaper className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              <span>Auto Foto Magazin</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRdSubTab('skills');
+                setActiveTab('rd');
+              }}
+              className="era-btn era-btn-secondary min-h-[38px] px-2.5 text-xs"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              <span>Kompetenzen ({playerCompany.skillPoints ?? 0} KP)</span>
+            </button>
             <button
               type="button"
               onClick={() => {

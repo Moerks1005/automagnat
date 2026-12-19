@@ -40,6 +40,7 @@ export const QuarterReportSheet: React.FC = () => {
   const showAnnualTop10Modal = useUiStore((s) => s.showAnnualTop10Modal);
   const setShowQuarterReportSheet = useUiStore((s) => s.setShowQuarterReportSheet);
   const setShowAnnualTop10Modal = useUiStore((s) => s.setShowAnnualTop10Modal);
+  const setShowAutoFotoModal = useUiStore((s) => s.setShowAutoFotoModal);
   const activePack = useNamePackStore((s) => s.activePack);
 
   if (!gameState || !lastReport) {
@@ -69,6 +70,7 @@ export const QuarterReportSheet: React.FC = () => {
     { label: 'F&E-Ausgaben', amount: -fs.rdExpenseUsd },
     { label: 'Marketingbudget', amount: -fs.marketingExpenseUsd },
     { label: 'Abteilungsleiter-Gehälter', amount: -fs.managerSalariesUsd },
+    { label: 'Fachkräfte-Löhne', amount: -(fs.staffWagesUsd ?? 0) },
     { label: 'Lagerhaltung & Abschreibung', amount: -fs.inventoryHoldingUsd },
     { label: 'Strafen & Rückrufe', amount: -fs.penaltiesAndRecallsUsd },
     { label: 'Patent-Lizenzen (netto)', amount: fs.licenseNetUsd, signed: true },
@@ -126,6 +128,15 @@ export const QuarterReportSheet: React.FC = () => {
           />
         </div>
 
+        {(lastReport.skillPointsEarned ?? 0) > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-3 py-2 text-xs font-ui text-[var(--status-green-text)]">
+            <span className="font-semibold">Kompetenzpunkte erhalten</span>
+            <span className="font-mono-num font-black">
+              +{lastReport.skillPointsEarned} KP (Gesamt: {gameState.playerCompany.skillPoints ?? 0} KP)
+            </span>
+          </div>
+        )}
+
         {/* Jahres-Top 10 Verknüpfung (Q4) */}
         {lastReport.annualTop10 && (
           <div className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-3">
@@ -153,12 +164,64 @@ export const QuarterReportSheet: React.FC = () => {
           </div>
         )}
 
+        {/* Auto Foto Jahrespreise (Q4) */}
+        {lastReport.annualMagazineAwards && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[#D97706] bg-[#FEF3C7] p-3 text-[#451A03]">
+            <div className="min-w-0">
+              <div className="font-display flex items-center gap-1.5 text-sm font-bold">
+                <Award className="h-4 w-4 shrink-0" />
+                <span>Auto Foto Jahrespreise {lastReport.annualMagazineAwards.year}</span>
+              </div>
+              <div className="font-ui mt-0.5 text-xs opacity-90">
+                {lastReport.annualMagazineAwards.winners[0]
+                  ? `Auto des Jahres: ${lastReport.annualMagazineAwards.winners[0].modelName}`
+                  : 'Die Gewinner des Jahres stehen fest.'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuarterReportSheet(false);
+                setShowAutoFotoModal(true, 'awards');
+              }}
+              className="era-btn era-btn-primary shrink-0 px-3 text-xs"
+            >
+              Im Magazin
+            </button>
+          </div>
+        )}
+
+        {/* Auto Foto Vergleichstests */}
+        {lastReport.magazineComparisonTests && lastReport.magazineComparisonTests.length > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--border-primary)] bg-[var(--bg-surface)] p-3">
+            <div className="min-w-0">
+              <div className="font-display flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+                <Newspaper className="h-4 w-4 text-[var(--accent-text)]" />
+                <span>Neue Vergleichstests in Auto Foto ({lastReport.magazineComparisonTests.length})</span>
+              </div>
+              <div className="font-ui mt-0.5 text-xs text-[var(--text-secondary)] truncate">
+                {lastReport.magazineComparisonTests[0].winnerSummary}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuarterReportSheet(false);
+                setShowAutoFotoModal(true, 'comparisons');
+              }}
+              className="era-btn era-btn-secondary shrink-0 px-3 text-xs"
+            >
+              Lesen
+            </button>
+          </div>
+        )}
+
         {/* Fachpresse-Testberichte neu erschienener / überarbeiteter Modelle */}
         {lastReport.mediaReviews && lastReport.mediaReviews.length > 0 && (
           <section className="space-y-2.5">
             <h4 className="font-display flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
               <Newspaper className="h-4 w-4 text-[var(--accent-text)]" />
-              <span>Fachpresse-Testberichte ({lastReport.mediaReviews.length})</span>
+              <span>Auto-Foto-Testberichte ({lastReport.mediaReviews.length})</span>
             </h4>
             <div className="space-y-3">
               {lastReport.mediaReviews.map((entry) => (

@@ -196,6 +196,26 @@ describe('Automagnat Expanded Features', () => {
       }
     );
 
+    const skilledCompany = structuredClone(startState.playerCompany);
+    skilledCompany.unlockedSkillIds = [
+      'skill_handcraft_jigs',
+      'skill_interchangeable_parts',
+      'skill_coachbuilding_craft',
+      'skill_bespoke_luxury',
+      'skill_precision_lacquer',
+      'skill_apprenticeship_program',
+      'skill_test_track_proving',
+      'skill_engineering_bureau',
+      'skill_quality_assurance_lab',
+      'skill_modern_tolerance_control',
+    ];
+    skilledCompany.staffTiers = {
+      powertrain_eng: 3,
+      body_design: 3,
+      production_craft: 3,
+      testing_qa: 3,
+    };
+
     const premPreview = previewVehicleModel(
       {
         name: 'Meisterwagen',
@@ -230,18 +250,36 @@ describe('Automagnat Expanded Features', () => {
         quarter: startState.date.quarter,
         homeRegionId: startState.playerCompany.homeRegionId,
         regionStates: startState.regionStates,
-        company: startState.playerCompany,
+        company: skilledCompany,
       }
     );
 
     expect(premPreview.unitCostUsd).toBeGreaterThan(lowPreview.unitCostUsd);
     expect(premPreview.optionalExtraRevenuePerUnitUsd).toBeGreaterThan(0);
     expect(premPreview.optionalExtraCostPerUnitUsd).toBeGreaterThan(0);
-    expect(premPreview.estimatedMediaReview?.overallGrade).toBeDefined();
-    expect(lowPreview.estimatedMediaReview?.overallGrade).toBeDefined();
-    expect(premPreview.estimatedMediaReview!.overallGrade).toBeLessThan(
-      lowPreview.estimatedMediaReview!.overallGrade
-    );
+    const premEst = premPreview.estimatedMediaReviewRange;
+    const lowEst = lowPreview.estimatedMediaReviewRange;
+    expect(premEst).toBeDefined();
+    expect(lowEst).toBeDefined();
+    expect(premEst!.overallRange.min).toBeLessThanOrEqual(premEst!.overallRange.max);
+    expect(lowEst!.overallRange.min).toBeLessThanOrEqual(lowEst!.overallRange.max);
+    for (const key of [
+      'powertrain',
+      'comfortStyle',
+      'quality',
+      'safetyTech',
+      'valueForMoney',
+    ] as const) {
+      expect(premEst!.subGradeRanges[key].min).toBeLessThanOrEqual(
+        premEst!.subGradeRanges[key].max
+      );
+      expect(lowEst!.subGradeRanges[key].min).toBeLessThanOrEqual(
+        lowEst!.subGradeRanges[key].max
+      );
+    }
+    const premMid = (premEst!.overallRange.min + premEst!.overallRange.max) / 2;
+    const lowMid = (lowEst!.overallRange.min + lowEst!.overallRange.max) / 2;
+    expect(premMid).toBeLessThan(lowMid);
 
     // Verify better mediaReview grade translates to higher sales when specs & prices match
     const runWithGrade = (targetGrade: number): number => {

@@ -1,4 +1,10 @@
 import { EXTRA_FEATURES } from '../../data/extraFeatures';
+import {
+  SKILLS,
+  STAFF_TIER_CONFIGS,
+  type StaffDepartmentId,
+  type StaffTier,
+} from '../../data/skills';
 import { FACTORY_TIERS, createAiCompanyFromManufacturer } from '../initGame';
 import { randomChance } from '../prng';
 import type {
@@ -24,6 +30,12 @@ import {
   createModelVariantFromPayload,
   createVehicleModelFromPayload,
 } from './rd';
+import {
+  canUnlockSkill,
+  getNormalizedStaffTiers,
+  setCompanyStaffTier,
+  unlockCompanySkill,
+} from './skillsWorkforce';
 
 const SEGMENT_PRICE_MULT: Record<BuyerSegment, number> = {
   economy: 0.22,
@@ -435,6 +447,51 @@ export function runAiQuarterDecisions(
     }
 
     const neededRegTags = collectRequiredTagsFromUpcomingRegs(state, dataset, ai);
+
+    // 1b. AI Skill-Tree & Staff Progression (keeps rivals era-competitive)
+    if (!isGlobalCrisis && ai.cashUsd > 55000) {
+      const unlockableSkills = SKILLS.filter((sk) => {
+        if (!canUnlockSkill(ai, sk.id, year).ok) return false;
+        return ai.cashUsd >= sk.cashCostUsd + 42000;
+      });
+      if (unlockableSkills.length > 0) {
+        unlockableSkills.sort((a, b) => {
+          const scoreSkill = (sk: (typeof SKILLS)[number]) => {
+            let s = 0;
+            if (personality.luxuryFocus >= 0.65 && (sk.branch === 'chassis_design' || sk.branch === 'powertrain')) s += 20;
+            if (personality.massMarket >= 0.65 && sk.branch === 'manufacturing') s += 20;
+            if (personality.innovation >= 0.72 && sk.branch === 'organization') s += 18;
+            return s - sk.kpCost * 0.2;
+          };
+          return scoreSkill(b) - scoreSkill(a);
+        });
+        const pick = unlockableSkills[0];
+        unlockCompanySkill(ai, pick.id, year);
+      }
+
+      const staffTiers = getNormalizedStaffTiers(ai);
+      const deptOrder: StaffDepartmentId[] =
+        personality.luxuryFocus >= 0.65
+          ? ['body_design', 'powertrain_eng', 'testing_qa', 'production_craft']
+          : personality.massMarket >= 0.65
+            ? ['production_craft', 'powertrain_eng', 'testing_qa', 'body_design']
+            : ['powertrain_eng', 'production_craft', 'body_design', 'testing_qa'];
+
+      const maxAffordableTier: StaffTier =
+        ai.cashUsd > 420000 ? 4 : ai.cashUsd > 190000 ? 3 : 2;
+      for (const dept of deptOrder) {
+        const cur = staffTiers[dept];
+        if (cur >= maxAffordableTier) continue;
+        const nextTier = (cur + 1) as StaffTier;
+        const cfg = STAFF_TIER_CONFIGS[nextTier];
+        const reqMet =
+          !cfg.requiredSkillId || (ai.unlockedSkillIds ?? []).includes(cfg.requiredSkillId);
+        if (reqMet && ai.cashUsd >= cfg.hiringFeeUsd + 50000) {
+          setCompanyStaffTier(ai, dept, nextTier);
+          break;
+        }
+      }
+    }
 
     // 2. Patent Licensing from Player / other AIs when economically superior
     const aiCapacityTotal = ai.factories.reduce((s, f) => s + f.capacityPerQuarter, 0);

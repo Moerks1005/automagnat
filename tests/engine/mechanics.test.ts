@@ -210,6 +210,10 @@ describe('Automagnat Core Engine Mechanics', () => {
       state,
       [
         {
+          type: 'unlockSkill',
+          payload: { skillId: 'skill_multi_cylinder_casting' },
+        },
+        {
           type: 'setBudgets',
           payload: { rdBudgetUsd: 15000, marketingBudgetUsd: 1500, marketingFocus: 'reliability' },
         },

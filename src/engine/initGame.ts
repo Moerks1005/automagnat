@@ -3,9 +3,14 @@ import {
   getCommodityPricesAtDate,
   getRegionMacroAtDate,
 } from './interpolator';
+import { createInitialMagazineState } from './modules/autoFotoMagazine';
 import { evaluateModelMediaReview } from './modules/mediaReview';
 import { evaluateAllCompaniesCompliance, syncActiveRegulations } from './modules/regulations';
 import { createComponentFromPayload, createVehicleModelFromPayload } from './modules/rd';
+import {
+  buildStartingAiSkillsAndStaff,
+  defaultPlayerStaffTiers,
+} from './modules/skillsWorkforce';
 import { nextRandom } from './prng';
 import type {
   BodyStyleDefinition,
@@ -260,6 +265,8 @@ export function createAiCompanyFromManufacturer(
 
   const enabledRegionIds = [mfr.homeRegionId, ...nearbyRegions.map((r) => r.id)];
 
+  const aiSkillInit = buildStartingAiSkillsAndStaff(mfr, year);
+
   const company: CompanyState = {
     id: mfr.id,
     isPlayer: false,
@@ -272,6 +279,9 @@ export function createAiCompanyFromManufacturer(
     models: [],
     unlockedTechIds: [],
     activeTechProject: null,
+    unlockedSkillIds: aiSkillInit.unlockedSkillIds,
+    skillPoints: aiSkillInit.skillPoints,
+    staffTiers: aiSkillInit.staffTiers,
     managers: {},
     globalImage: { ...mfr.startingImage },
     regionalImages,
@@ -324,6 +334,7 @@ export function createAiCompanyFromManufacturer(
             ? 'utility'
             : 'balanced',
       paintFinish: isLuxury ? 'two_tone_lacquer' : isMass ? 'basic_black' : 'standard_color',
+      visualVariantIndex: 1 + (quarterIndex % 10),
       extraFeatures: [],
       subsystemTechIds: [],
       supplierKitIds: [],
@@ -334,6 +345,7 @@ export function createAiCompanyFromManufacturer(
     era,
     dataset,
     commodityPrices,
+    year,
   );
 
   // Calibrate realistic competitive launch price relative to unitCostUsd and segment reference
@@ -462,6 +474,9 @@ export function createInitialGameState(
     models: [],
     unlockedTechIds: [],
     activeTechProject: null,
+    unlockedSkillIds: [],
+    skillPoints: 25,
+    staffTiers: defaultPlayerStaffTiers(),
     managers: {},
     globalImage: { ...startingImage },
     regionalImages,
@@ -470,8 +485,8 @@ export function createInitialGameState(
     dealerPresence: buildInitialDealerPresence(
       resolvedHomeRegionId,
       dataset.regions,
-      0.55,
-      0.12,
+      0.45,
+      0.07,
     ),
     marketingBudgetUsd: 1500,
     marketingFocus: 'reliability',
@@ -542,6 +557,8 @@ export function createInitialGameState(
       });
     }
   }
+
+  createInitialMagazineState(state, dataset);
 
   return state;
 }

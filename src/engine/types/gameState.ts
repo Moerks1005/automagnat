@@ -1,5 +1,6 @@
 import type {
   AttributeKey,
+  BuyerSegment,
   CommodityId,
   EraThemeId,
   EventDefinition,
@@ -8,6 +9,7 @@ import type {
   ManagerRole,
   RegionMacroAnchor,
 } from './dataSchemas';
+import type { StaffDepartmentId, StaffTier } from '../../data/skills';
 
 export type DifficultyPreset = 'realistic' | 'hardcore' | 'pioneer';
 
@@ -76,6 +78,27 @@ export interface ExtraFeatureConfig {
   mode: 'standard' | 'optional';
 }
 
+export interface GradeRange {
+  min: number; // 1.0 .. 6.0
+  max: number; // 1.0 .. 6.0
+}
+
+export interface MediaReviewSubGradeRanges {
+  powertrain: GradeRange;
+  comfortStyle: GradeRange;
+  quality: GradeRange;
+  safetyTech: GradeRange;
+  valueForMoney: GradeRange;
+}
+
+export interface MediaReviewEstimate {
+  overallRange: GradeRange;
+  subGradeRanges: MediaReviewSubGradeRanges;
+  confidenceLabel: 'Gering' | 'Mittel' | 'Hoch' | 'Sehr hoch';
+  outlierChancePct: number;
+  publicationName: string;
+}
+
 export interface MediaReviewSubGrades {
   powertrain: number;     // 1.0 .. 6.0
   comfortStyle: number;   // 1.0 .. 6.0
@@ -91,10 +114,95 @@ export interface MediaReview {
   reviewedYear: number;
   reviewedQuarter: 1 | 2 | 3 | 4;
   subGrades: MediaReviewSubGrades;
+  estimatedRange?: GradeRange;
+  outlierHighlight?: string;
   summary: string;
   pros: string[];
   cons: string[];
   salesImpactPct: number;
+}
+
+export interface MagazineArticleEntry {
+  id: string;
+  year: number;
+  quarter: 1 | 2 | 3 | 4;
+  modelId: string;
+  modelName: string;
+  companyId: string;
+  companyName: string;
+  isPlayer: boolean;
+  bodyStyleId: string;
+  eraThemeId: EraThemeId;
+  visualVariantIndex?: number;
+  isFacelift: boolean;
+  headline: string;
+  avgPriceUsd: number;
+  review: MediaReview;
+}
+
+export interface MagazineComparisonParticipant {
+  modelId: string;
+  modelName: string;
+  companyId: string;
+  companyName: string;
+  isPlayer: boolean;
+  bodyStyleId: string;
+  eraThemeId: EraThemeId;
+  visualVariantIndex?: number;
+  avgPriceUsd: number;
+  rank: number;
+  overallGrade: number;
+  subGrades: MediaReviewSubGrades;
+  verdictSnippet: string;
+}
+
+export interface MagazineComparisonTest {
+  id: string;
+  year: number;
+  quarter: 1 | 2 | 3 | 4;
+  title: string;
+  segment: BuyerSegment;
+  introText: string;
+  winnerSummary: string;
+  participants: MagazineComparisonParticipant[];
+}
+
+export type MagazineAwardCategoryId =
+  | 'car_of_the_year'
+  | 'best_economy'
+  | 'best_family'
+  | 'best_luxury'
+  | 'best_sport'
+  | 'best_utility'
+  | 'best_value';
+
+export interface AnnualAwardWinner {
+  categoryId: MagazineAwardCategoryId;
+  categoryLabel: string;
+  modelId: string;
+  modelName: string;
+  companyId: string;
+  companyName: string;
+  isPlayer: boolean;
+  bodyStyleId: string;
+  eraThemeId: EraThemeId;
+  visualVariantIndex?: number;
+  overallGrade: number;
+  yearUnitsSold: number;
+  avgPriceUsd: number;
+  laudatio: string;
+}
+
+export interface AnnualMagazineAwards {
+  year: number;
+  editorialSummary: string;
+  winners: AnnualAwardWinner[];
+}
+
+export interface AutoFotoMagazineState {
+  articles: MagazineArticleEntry[];
+  comparisonTests: MagazineComparisonTest[];
+  annualAwards: AnnualMagazineAwards[];
 }
 
 export type MarketingCampaignType =
@@ -169,6 +277,7 @@ export interface VehicleModel {
   workmanshipQuality?: number; // 0 .. 100 (50 = Standard)
   tuningFocus?: TuningFocus;
   paintFinish?: PaintFinish;
+  visualVariantIndex?: number; // 1 .. 10
   extraFeatures?: ExtraFeatureConfig[];
   optionalExtraRevenuePerUnitUsd?: number;
   optionalExtraCostPerUnitUsd?: number;
@@ -281,6 +390,9 @@ export interface CompanyState {
   models: VehicleModel[];
   unlockedTechIds: string[];
   activeTechProject: ActiveTechProject | null;
+  unlockedSkillIds?: string[];
+  skillPoints?: number;
+  staffTiers?: Record<StaffDepartmentId, StaffTier>;
   managers: Partial<Record<ManagerRole, ManagerState>>;
   globalImage: BrandImage;
   regionalImages: Record<string, BrandImage>;
@@ -363,6 +475,7 @@ export interface GameState {
   regionStates: Record<string, RegionRuntimeState>;
   commodityPrices: Record<CommodityId, number>;
   annualTop10History?: AnnualTop10Report[];
+  magazine?: AutoFotoMagazineState;
   gameOver?: GameOverSummary;
   extensions?: {
     motorsport?: unknown;

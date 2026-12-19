@@ -103,3 +103,20 @@ export {
   type MarketingCampaignTypeMeta,
 } from './extraFeatures';
 
+export {
+  SKILL_BRANCHES,
+  SKILLS,
+  SKILL_MAP,
+  STAFF_DEPARTMENTS,
+  STAFF_DEPARTMENT_MAP,
+  STAFF_TIER_CONFIGS,
+  VEHICLE_VISUAL_VARIANTS,
+  type SkillBranchId,
+  type SkillBranchMeta,
+  type SkillDefinition,
+  type StaffDepartmentId,
+  type StaffDepartmentMeta,
+  type StaffTier,
+  type StaffTierConfig,
+  type VehicleVisualVariantMeta,
+} from './skills';

@@ -157,6 +157,20 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
       }
     >
       <div className="flex flex-col gap-4">
+        {isVictory && (
+          <div className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-primary)] bg-[#F5EFE4]">
+            <img
+              src={`${import.meta.env.BASE_URL}endings/victory_1935.webp`}
+              alt="Historische Automobil-Ausstellung 1935"
+              loading="lazy"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+              className="h-36 w-full object-cover sm:h-44"
+            />
+          </div>
+        )}
+
         {/* Status-Banner */}
         <div
           style={{

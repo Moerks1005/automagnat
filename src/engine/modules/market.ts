@@ -248,7 +248,7 @@ function computeModelSegmentUtility(
       model.attributes.style) /
     6;
   const regImg = company.regionalImages[regionId] ?? company.globalImage;
-  const fairMarkup = 1.25 + (avgAttr / 100) * 0.65 + (regImg.prestige / 100) * 0.35;
+  const fairMarkup = 1.21 + (avgAttr / 100) * 0.56 + (regImg.prestige / 100) * 0.33;
   const fairValuePrice = Math.max(400, model.unitCostUsd * fairMarkup);
   if (effectivePrice > fairValuePrice * 1.12) {
     const gouge = effectivePrice / (fairValuePrice * 1.12) - 1.0;
@@ -267,7 +267,7 @@ function computeModelSegmentUtility(
   if (macro.roadQuality < 0.45) {
     attrWeighted += ((model.attributes.reliability - 45) / 100) * (0.45 - macro.roadQuality) * 0.4;
   }
-  const attrScore = attrWeighted * 4.55;
+  const attrScore = attrWeighted * 3.95;
 
   // Brand image utility
   let imageWeighted = 0;
@@ -275,7 +275,7 @@ function computeModelSegmentUtility(
   for (const key of imgKeys) {
     imageWeighted += (regImg[key] / 100) * profile.imageWeights[key];
   }
-  const imageScore = imageWeighted * 1.45;
+  const imageScore = imageWeighted * 1.8;
 
   // Safety star impact
   const stars = compliance?.effectiveSafetyStars ?? model.safetyStars;

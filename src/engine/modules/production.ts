@@ -1,6 +1,17 @@
 import { FACTORY_TIERS } from '../initGame';
-import type { StaticGameDataset } from '../types/dataSchemas';
+import { computeCompanyCapabilities } from './skillsWorkforce';
+import type { EraDefinition, StaticGameDataset } from '../types/dataSchemas';
 import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
+
+function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDefinition {
+  const exact = dataset.eras.find((e) => year >= e.startYear && year <= e.endYear);
+  if (exact) return exact;
+  let fallback = dataset.eras[0];
+  for (const e of dataset.eras) {
+    if (e.startYear <= year) fallback = e;
+  }
+  return fallback;
+}
 
 function getModelSupplierIds(
   model: VehicleModel,
@@ -105,7 +116,9 @@ export function advanceFactoriesAndProduce(
       continue;
     }
 
-    let productionCostMultiplier = 1.0;
+    const companyEra = resolveEraFromDataset(dataset, state.date.year);
+    const companyCaps = computeCompanyCapabilities(company, companyEra, state.date.year);
+    let productionCostMultiplier = companyCaps.productionCostMultiplier;
     const restrictedExportRegions = new Set<string>();
 
     for (const mod of company.activePlayerModifiers) {
@@ -268,11 +281,14 @@ export function advanceFactoriesAndProduce(
         producedByCompanyModel[company.id][targetModel.id] =
           (producedByCompanyModel[company.id][targetModel.id] ?? 0) + modelUnits;
 
-        // Unit production COGS factoring materials, factory labor multiplier, regional wageIndex, and modifiers
+        // Unit production COGS factoring materials, factory labor multiplier, regional wageIndex, skills, and modifiers
+        const tierSkillMult =
+          factory.tier === 'workshop' ? 1.0 : companyCaps.flowAssemblyBonusMultiplier;
         const effectiveUnitCost =
           targetModel.unitCostUsd *
           (0.65 + 0.35 * tierCfg.laborMultiplier * Math.max(0.5, factoryWageIndex)) *
-          productionCostMultiplier;
+          productionCostMultiplier *
+          tierSkillMult;
 
         cogsByCompany[company.id] += Math.round(modelUnits * effectiveUnitCost);
 

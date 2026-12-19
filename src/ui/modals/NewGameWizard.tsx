@@ -18,6 +18,7 @@ import { saveService, type SaveSlotSummary } from '../../storage/saveService';
 import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore } from '../../store/useUiStore';
+import pkg from '../../../package.json';
 import { EraCard, formatCurrency, formatNumber } from '../components/UiPrimitives';
 
 export interface NewGameWizardProps {
@@ -174,7 +175,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="font-mono-num text-[11px] font-semibold uppercase tracking-widest text-[var(--accent-text)]">
-                1900 – 1935 · Wirtschaftssimulation
+                1900 – 1935 · Wirtschaftssimulation · v{pkg.version}
               </div>
               <h1 className="font-display text-2xl font-bold leading-tight text-[var(--text-primary)]">
                 Automagnat

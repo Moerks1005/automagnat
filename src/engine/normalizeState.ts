@@ -1,4 +1,6 @@
 import { evaluateModelMediaReview } from './modules/mediaReview';
+import { createInitialMagazineState, ensureMagazineState } from './modules/autoFotoMagazine';
+import { buildStartingAiSkillsAndStaff, defaultPlayerStaffTiers } from './modules/skillsWorkforce';
 import type { EraDefinition, StaticGameDataset } from './types/dataSchemas';
 import type { CompanyState, GameState } from './types/gameState';
 
@@ -22,6 +24,26 @@ function normalizeCompany(
     company.marketingCampaigns = [];
   }
 
+  if (!Array.isArray(company.unlockedSkillIds)) {
+    if (company.isPlayer) {
+      company.unlockedSkillIds = [];
+    } else {
+      const mfr = dataset.manufacturers.find((m) => m.id === company.id);
+      const aiInit = mfr
+        ? buildStartingAiSkillsAndStaff(mfr, state.date.year)
+        : { unlockedSkillIds: [], skillPoints: 18, staffTiers: defaultPlayerStaffTiers() };
+      company.unlockedSkillIds = aiInit.unlockedSkillIds;
+      if (!company.staffTiers) company.staffTiers = aiInit.staffTiers;
+      if (company.skillPoints === undefined) company.skillPoints = aiInit.skillPoints;
+    }
+  }
+  if (company.skillPoints === undefined) {
+    company.skillPoints = company.isPlayer ? 25 : 18;
+  }
+  if (!company.staffTiers) {
+    company.staffTiers = defaultPlayerStaffTiers();
+  }
+
   for (const fac of company.factories) {
     if (fac.variantProductionSplit === undefined) {
       fac.variantProductionSplit = undefined;
@@ -37,6 +59,7 @@ function normalizeCompany(
     if (model.workmanshipQuality === undefined) model.workmanshipQuality = 50;
     if (model.tuningFocus === undefined) model.tuningFocus = 'balanced';
     if (model.paintFinish === undefined) model.paintFinish = 'standard_color';
+    if (model.visualVariantIndex === undefined) model.visualVariantIndex = 1;
     if (!Array.isArray(model.extraFeatures)) model.extraFeatures = [];
     if (model.optionalExtraRevenuePerUnitUsd === undefined) model.optionalExtraRevenuePerUnitUsd = 0;
     if (model.optionalExtraCostPerUnitUsd === undefined) model.optionalExtraCostPerUnitUsd = 0;
@@ -67,6 +90,12 @@ export function normalizeGameState(state: GameState, dataset: StaticGameDataset)
   normalizeCompany(state.playerCompany, state, era, dataset);
   for (const ai of state.aiCompanies) {
     normalizeCompany(ai, state, era, dataset);
+  }
+
+  if (!state.magazine) {
+    createInitialMagazineState(state, dataset);
+  } else {
+    ensureMagazineState(state);
   }
 
   return state;

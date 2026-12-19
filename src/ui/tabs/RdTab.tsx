@@ -26,12 +26,18 @@ import {
   MANUFACTURER_MAP,
   PAINT_FINISH_META,
   REGION_MAP,
+  SKILLS,
   STATIC_DATASET,
   TECH_MAP,
   TUNING_FOCUS_META,
+  VEHICLE_VISUAL_VARIANTS,
   getEraForYear,
 } from '../../data/index';
 import { computeRacHorsepower } from '../../engine/modules/rd';
+import {
+  canUnlockSkill,
+  computeCompanyCapabilities,
+} from '../../engine/modules/skillsWorkforce';
 import type {
   PlayerCommand,
   StartComponentRdPayload,
@@ -66,9 +72,14 @@ import { useUiStore, type RdSubTab } from '../../store/useUiStore';
 import { simWorkerClient } from '../../worker/client';
 import type { ComponentPreviewResult, VehiclePreviewResult } from '../../worker/protocol';
 import { BottomSheet } from '../components/BottomSheet';
-import { MediaReviewBadge } from '../components/MediaReviewCard';
+import {
+  MediaReviewBadge,
+  MediaReviewEstimateCard,
+  MediaReviewRangeBadge,
+} from '../components/MediaReviewCard';
 import { ModelSalesMarketingSheet } from '../components/ModelSalesMarketingSheet';
 import { RadarChart } from '../components/RadarChart';
+import { SkillTreePanel } from '../components/SkillTreePanel';
 import {
   EraCard,
   SegmentedTabs,
@@ -246,6 +257,7 @@ export const RdTab: React.FC = () => {
   const [workmanshipQuality, setWorkmanshipQuality] = useState(50);
   const [tuningFocus, setTuningFocus] = useState<TuningFocus>('balanced');
   const [paintFinish, setPaintFinish] = useState<PaintFinish>('standard_color');
+  const [visualVariantIndex, setVisualVariantIndex] = useState<number>(1);
   const [extraFeatures, setExtraFeatures] = useState<ExtraFeatureConfig[]>([]);
   const [subsystemTechIds, setSubsystemTechIds] = useState<string[]>([]);
   const [supplierKitIds, setSupplierKitIds] = useState<string[]>([]);
@@ -283,6 +295,20 @@ export const RdTab: React.FC = () => {
   const currentYear = gameState?.date.year ?? 1900;
   const currentEra = getEraForYear(currentYear);
   const eraThemeId = resolveThemeId(currentYear);
+
+  const companyCaps = useMemo(
+    () =>
+      gameState
+        ? computeCompanyCapabilities(gameState.playerCompany, currentEra, currentYear)
+        : null,
+    [gameState, currentEra, currentYear]
+  );
+
+  const unlockableSkillCount = useMemo(() => {
+    if (!gameState) return 0;
+    return SKILLS.filter((sk) => canUnlockSkill(gameState.playerCompany, sk.id, currentYear).ok)
+      .length;
+  }, [gameState, currentYear]);
 
   const engines = useMemo(
     () =>
@@ -357,6 +383,7 @@ export const RdTab: React.FC = () => {
       workmanshipQuality,
       tuningFocus,
       paintFinish,
+      visualVariantIndex,
       extraFeatures,
       subsystemTechIds,
       supplierKitIds,
@@ -392,6 +419,7 @@ export const RdTab: React.FC = () => {
     workmanshipQuality,
     tuningFocus,
     paintFinish,
+    visualVariantIndex,
     extraFeatures,
     subsystemTechIds,
     supplierKitIds,
@@ -468,10 +496,11 @@ export const RdTab: React.FC = () => {
     setBodyMaterial('wood_steel');
     setQaLevel(1.0);
     setCutCornersActive(false);
-    setMaterialQuality(50);
-    setWorkmanshipQuality(50);
+    setMaterialQuality(Math.min(50, companyCaps?.maxMaterialQuality ?? 50));
+    setWorkmanshipQuality(Math.min(48, companyCaps?.maxWorkmanshipQuality ?? 48));
     setTuningFocus('balanced');
     setPaintFinish('standard_color');
+    setVisualVariantIndex(1);
     setExtraFeatures([]);
     setSubsystemTechIds([]);
     setSupplierKitIds([]);
@@ -491,12 +520,13 @@ export const RdTab: React.FC = () => {
     setSelectedChassisId(model.chassisId);
     setInteriorLevel(model.interiorLevel);
     setBodyMaterial(model.bodyMaterial);
-    setQaLevel(model.qaLevel);
+    setQaLevel(Math.min(model.qaLevel, companyCaps?.maxQaLevel ?? 1.5));
     setCutCornersActive(model.cutCornersActive);
-    setMaterialQuality(model.materialQuality ?? 50);
-    setWorkmanshipQuality(model.workmanshipQuality ?? 50);
+    setMaterialQuality(Math.min(model.materialQuality ?? 50, companyCaps?.maxMaterialQuality ?? 100));
+    setWorkmanshipQuality(Math.min(model.workmanshipQuality ?? 50, companyCaps?.maxWorkmanshipQuality ?? 100));
     setTuningFocus(model.tuningFocus ?? 'balanced');
     setPaintFinish(model.paintFinish ?? 'standard_color');
+    setVisualVariantIndex(model.visualVariantIndex ?? 1);
     setExtraFeatures(model.extraFeatures ? [...model.extraFeatures] : []);
     setSubsystemTechIds([...model.subsystemTechIds]);
     setSupplierKitIds([...model.supplierKitIds]);
@@ -527,12 +557,13 @@ export const RdTab: React.FC = () => {
     setSelectedChassisId(parent.chassisId);
     setInteriorLevel(parent.interiorLevel);
     setBodyMaterial(parent.bodyMaterial);
-    setQaLevel(parent.qaLevel);
+    setQaLevel(Math.min(parent.qaLevel, companyCaps?.maxQaLevel ?? 1.5));
     setCutCornersActive(false);
-    setMaterialQuality(parent.materialQuality ?? 50);
-    setWorkmanshipQuality(parent.workmanshipQuality ?? 50);
+    setMaterialQuality(Math.min(parent.materialQuality ?? 50, companyCaps?.maxMaterialQuality ?? 100));
+    setWorkmanshipQuality(Math.min(parent.workmanshipQuality ?? 50, companyCaps?.maxWorkmanshipQuality ?? 100));
     setTuningFocus(defaultLabel === 'Sport' ? 'sport' : defaultLabel === 'Luxus' ? 'comfort' : parent.tuningFocus ?? 'balanced');
     setPaintFinish(parent.paintFinish ?? 'standard_color');
+    setVisualVariantIndex(parent.visualVariantIndex ?? 1);
     setExtraFeatures(parent.extraFeatures ? [...parent.extraFeatures] : []);
     setSubsystemTechIds([...parent.subsystemTechIds]);
     setSupplierKitIds([...parent.supplierKitIds]);
@@ -564,6 +595,7 @@ export const RdTab: React.FC = () => {
           workmanshipQuality,
           tuningFocus,
           paintFinish,
+          visualVariantIndex,
           extraFeatures: [...extraFeatures],
           subsystemTechIds: [...subsystemTechIds],
           supplierKitIds: [...supplierKitIds],
@@ -598,6 +630,7 @@ export const RdTab: React.FC = () => {
           workmanshipQuality,
           tuningFocus,
           paintFinish,
+          visualVariantIndex,
           extraFeatures: [...extraFeatures],
           subsystemTechIds: [...subsystemTechIds],
           supplierKitIds: [...supplierKitIds],
@@ -625,6 +658,7 @@ export const RdTab: React.FC = () => {
           workmanshipQuality,
           tuningFocus,
           paintFinish,
+          visualVariantIndex,
           extraFeatures: [...extraFeatures],
           subsystemTechIds: [...subsystemTechIds],
           supplierKitIds: [...supplierKitIds],
@@ -776,6 +810,11 @@ export const RdTab: React.FC = () => {
             badge: playerCompany.components.length,
           },
           {
+            value: 'skills',
+            label: 'Kompetenz',
+            badge: unlockableSkillCount > 0 ? unlockableSkillCount : undefined,
+          },
+          {
             value: 'suppliers',
             label: 'Einkauf',
             badge: STATIC_DATASET.suppliers.filter((s) => s.foundedYear <= currentYear)
@@ -788,6 +827,9 @@ export const RdTab: React.FC = () => {
           },
         ]}
       />
+
+      {/* ==================== SUB-TAB: KOMPETENZEN & PERSONAL ==================== */}
+      {rdSubTab === 'skills' && <SkillTreePanel />}
 
       {/* ==================== SUB-TAB 1: MODELLE ==================== */}
       {rdSubTab === 'models' && (
@@ -983,6 +1025,7 @@ export const RdTab: React.FC = () => {
                               cylinders={eng?.engineSpec?.cylinders ?? 2}
                               eraThemeId={eraThemeId}
                               bodyMaterial={model.bodyMaterial}
+                              visualVariantIndex={model.visualVariantIndex}
                               svgGeometry={body?.svgGeometry}
                               compact
                             />
@@ -2084,26 +2127,39 @@ export const RdTab: React.FC = () => {
           {compType === 'engine' && (
             <div className="flex flex-col gap-3">
               <div>
-                <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                  Zylinderzahl
+                <div className="font-ui mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
+                  <span>Zylinderzahl</span>
+                  {companyCaps && companyCaps.unlockedCylinders.length < 5 && (
+                    <span className="font-ui text-[10px] text-[var(--accent-text)]">
+                      Mehr Zylinder unter „Kompetenz“
+                    </span>
+                  )}
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
-                  {([1, 2, 4, 6, 8] as const).map((cyl) => (
-                    <button
-                      key={cyl}
-                      type="button"
-                      onClick={() =>
-                        setEngineSpec((s) => ({ ...s, cylinders: cyl }))
-                      }
-                      className={`min-h-[44px] rounded-[var(--radius-control)] border font-mono-num text-xs font-bold cursor-pointer ${
-                        engineSpec.cylinders === cyl
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {cyl} Zyl.
-                    </button>
-                  ))}
+                  {([1, 2, 4, 6, 8] as const).map((cyl) => {
+                    const unlocked = companyCaps
+                      ? companyCaps.unlockedCylinders.includes(cyl)
+                      : true;
+                    return (
+                      <button
+                        key={cyl}
+                        type="button"
+                        disabled={!unlocked}
+                        title={!unlocked ? 'Im Tab „Kompetenz“ (Motorenbau & Antrieb) freischalten' : undefined}
+                        onClick={() =>
+                          setEngineSpec((s) => ({ ...s, cylinders: cyl }))
+                        }
+                        className={`flex min-h-[44px] items-center justify-center gap-0.5 rounded-[var(--radius-control)] border font-mono-num text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                          engineSpec.cylinders === cyl && unlocked
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span>{cyl} Zyl.</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2118,22 +2174,30 @@ export const RdTab: React.FC = () => {
                       { id: 'v', label: 'V-Motor' },
                       { id: 'boxer', label: 'Boxer' },
                     ] as const
-                  ).map((lay) => (
-                    <button
-                      key={lay.id}
-                      type="button"
-                      onClick={() =>
-                        setEngineSpec((s) => ({ ...s, layout: lay.id }))
-                      }
-                      className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                        engineSpec.layout === lay.id
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {lay.label}
-                    </button>
-                  ))}
+                  ).map((lay) => {
+                    const unlocked = companyCaps
+                      ? companyCaps.unlockedLayouts.includes(lay.id)
+                      : true;
+                    return (
+                      <button
+                        key={lay.id}
+                        type="button"
+                        disabled={!unlocked}
+                        title={!unlocked ? 'Benötigt: Sechszylinder-Massenausgleich' : undefined}
+                        onClick={() =>
+                          setEngineSpec((s) => ({ ...s, layout: lay.id }))
+                        }
+                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                          engineSpec.layout === lay.id && unlocked
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span>{lay.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2179,22 +2243,30 @@ export const RdTab: React.FC = () => {
                       { id: 'ohv', label: 'OHV' },
                       { id: 'ohc', label: 'OHC' },
                     ] as const
-                  ).map((vt) => (
-                    <button
-                      key={vt.id}
-                      type="button"
-                      onClick={() =>
-                        setEngineSpec((s) => ({ ...s, valvetrain: vt.id }))
-                      }
-                      className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                        engineSpec.valvetrain === vt.id
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {vt.label}
-                    </button>
-                  ))}
+                  ).map((vt) => {
+                    const unlocked = companyCaps
+                      ? companyCaps.unlockedValvetrains.includes(vt.id)
+                      : true;
+                    return (
+                      <button
+                        key={vt.id}
+                        type="button"
+                        disabled={!unlocked}
+                        title={!unlocked ? 'Im Tab „Kompetenz“ oder per Technologie freischalten' : undefined}
+                        onClick={() =>
+                          setEngineSpec((s) => ({ ...s, valvetrain: vt.id }))
+                        }
+                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                          engineSpec.valvetrain === vt.id && unlocked
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span>{vt.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2309,20 +2381,28 @@ export const RdTab: React.FC = () => {
                   Anzahl Gänge
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {([2, 3, 4] as const).map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => setTransSpec((s) => ({ ...s, gears: g }))}
-                      className={`min-h-[44px] rounded-[var(--radius-control)] border font-mono-num text-xs font-bold cursor-pointer ${
-                        transSpec.gears === g
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {g}-Gang
-                    </button>
-                  ))}
+                  {([2, 3, 4] as const).map((g) => {
+                    const unlocked = companyCaps
+                      ? companyCaps.unlockedGears.includes(g)
+                      : true;
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        disabled={!unlocked}
+                        title={!unlocked ? 'Benötigt: Hochleistungs-Metallurgie oder Overdrive' : undefined}
+                        onClick={() => setTransSpec((s) => ({ ...s, gears: g }))}
+                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-mono-num text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                          transSpec.gears === g && unlocked
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span>{g}-Gang</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2337,20 +2417,28 @@ export const RdTab: React.FC = () => {
                       { id: 'planetary', label: 'Planeten' },
                       { id: 'synchromesh', label: 'Synchron' },
                     ] as const
-                  ).map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setTransSpec((s) => ({ ...s, shiftType: st.id }))}
-                      className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                        transSpec.shiftType === st.id
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
+                  ).map((st) => {
+                    const unlocked = companyCaps
+                      ? companyCaps.unlockedShiftTypes.includes(st.id)
+                      : true;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        disabled={!unlocked}
+                        title={!unlocked ? 'Benötigt: Feinverzahnung & Synchron-Antrieb' : undefined}
+                        onClick={() => setTransSpec((s) => ({ ...s, shiftType: st.id }))}
+                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                          transSpec.shiftType === st.id && unlocked
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span>{st.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2381,22 +2469,30 @@ export const RdTab: React.FC = () => {
                       { id: 'backbone', label: 'Zentralrohrrahmen' },
                       { id: 'unibody', label: 'Selbsttragend' },
                     ] as const
-                  ).map((ft) => (
-                    <button
-                      key={ft.id}
-                      type="button"
-                      onClick={() =>
-                        setChassisSpec((s) => ({ ...s, frameType: ft.id }))
-                      }
-                      className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                        chassisSpec.frameType === ft.id
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {ft.label}
-                    </button>
-                  ))}
+                  ).map((ft) => {
+                    const unlocked = companyCaps
+                      ? companyCaps.unlockedFrameTypes.includes(ft.id)
+                      : true;
+                    return (
+                      <button
+                        key={ft.id}
+                        type="button"
+                        disabled={!unlocked}
+                        title={!unlocked ? 'Im Tab „Kompetenz“ (Fahrwerk & Design) freischalten' : undefined}
+                        onClick={() =>
+                          setChassisSpec((s) => ({ ...s, frameType: ft.id }))
+                        }
+                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                          chassisSpec.frameType === ft.id && unlocked
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span>{ft.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2424,22 +2520,30 @@ export const RdTab: React.FC = () => {
                       { id: 'leaf_solid', label: 'Blattfeder-Starrachse' },
                       { id: 'coil_independent', label: 'Einzelradaufhängung' },
                     ] as const
-                  ).map((sp) => (
-                    <button
-                      key={sp.id}
-                      type="button"
-                      onClick={() =>
-                        setChassisSpec((s) => ({ ...s, suspensionType: sp.id }))
-                      }
-                      className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                        chassisSpec.suspensionType === sp.id
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {sp.label}
-                    </button>
-                  ))}
+                  ).map((sp) => {
+                    const unlocked = companyCaps
+                      ? companyCaps.unlockedSuspensionTypes.includes(sp.id)
+                      : true;
+                    return (
+                      <button
+                        key={sp.id}
+                        type="button"
+                        disabled={!unlocked}
+                        title={!unlocked ? 'Benötigt: Windkanal & Leichtbau-Struktur' : undefined}
+                        onClick={() =>
+                          setChassisSpec((s) => ({ ...s, suspensionType: sp.id }))
+                        }
+                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                          chassisSpec.suspensionType === sp.id && unlocked
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span>{sp.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2454,22 +2558,30 @@ export const RdTab: React.FC = () => {
                       { id: 'four_wheel_mechanical', label: 'Vierrad mech.' },
                       { id: 'four_wheel_hydraulic', label: 'Vierrad hydraulisch' },
                     ] as const
-                  ).map((br) => (
-                    <button
-                      key={br.id}
-                      type="button"
-                      onClick={() =>
-                        setChassisSpec((s) => ({ ...s, brakeType: br.id }))
-                      }
-                      className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                        chassisSpec.brakeType === br.id
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {br.label}
-                    </button>
-                  ))}
+                  ).map((br) => {
+                    const unlocked = companyCaps
+                      ? companyCaps.unlockedBrakeTypes.includes(br.id)
+                      : true;
+                    return (
+                      <button
+                        key={br.id}
+                        type="button"
+                        disabled={!unlocked}
+                        title={!unlocked ? 'Benötigt: Mehrkreis-Brems- & Fahrwerksdynamik' : undefined}
+                        onClick={() =>
+                          setChassisSpec((s) => ({ ...s, brakeType: br.id }))
+                        }
+                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                          chassisSpec.brakeType === br.id && unlocked
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span>{br.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2542,6 +2654,7 @@ export const RdTab: React.FC = () => {
                   cylinders={selectedEngineComp?.engineSpec?.cylinders ?? 2}
                   eraThemeId={eraThemeId}
                   bodyMaterial={bodyMaterial}
+                  visualVariantIndex={visualVariantIndex}
                   svgGeometry={
                     STATIC_DATASET.bodyStyles.find((b) => b.id === bodyStyleId)
                       ?.svgGeometry
@@ -2593,10 +2706,9 @@ export const RdTab: React.FC = () => {
                   F&E: {modelPreview?.rdRequiredPoints ?? 0} Pkt. ·{' '}
                   {(modelPreview?.racHorsepower ?? 0).toFixed(1)} RAC-PS
                 </div>
-                {modelPreview?.estimatedMediaReview && (
-                  <MediaReviewBadge
-                    review={modelPreview.estimatedMediaReview}
-                    showVerdict
+                {modelPreview?.estimatedMediaReviewRange && (
+                  <MediaReviewRangeBadge
+                    estimate={modelPreview.estimatedMediaReviewRange}
                   />
                 )}
                 {(modelPreview?.optionalExtraRevenuePerUnitUsd ?? 0) > 0 && (
@@ -2642,6 +2754,104 @@ export const RdTab: React.FC = () => {
               </ul>
             </div>
           )}
+
+          {/* Auto-Foto Prognose-Spannen für jedes Kriterium */}
+          {modelPreview?.estimatedMediaReviewRange && (
+            <MediaReviewEstimateCard
+              estimate={modelPreview.estimatedMediaReviewRange}
+              compact
+            />
+          )}
+
+          {/* Personal- & Kompetenz-Einfluss */}
+          {modelPreview?.capabilitySummary && (
+            <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
+                  Personal- & Kompetenz-Einfluss ({currentEra.themeId})
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModelSheetOpen(false);
+                    setRdSubTab('skills');
+                  }}
+                  className="font-ui inline-flex min-h-[32px] items-center gap-1 rounded-[var(--radius-control)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-2 text-[11px] font-semibold text-[var(--accent-text)] cursor-pointer"
+                >
+                  <GitBranch className="h-3 w-3 shrink-0" />
+                  <span>Kompetenzen & Fachkräfte</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 text-[10px]">
+                {(
+                  [
+                    ['powertrain_eng', 'Antrieb'],
+                    ['body_design', 'Design'],
+                    ['production_craft', 'Fertigung'],
+                    ['testing_qa', 'Versuch & QS'],
+                  ] as const
+                ).map(([deptId, label]) => {
+                  const pct = Math.round(
+                    (modelPreview.capabilitySummary?.deptExecution[deptId] ?? 1) * 100
+                  );
+                  const tone =
+                    pct >= 100
+                      ? 'text-[var(--status-green-text)]'
+                      : pct >= 82
+                        ? 'text-[var(--text-primary)]'
+                        : 'text-[var(--status-red-text)]';
+                  return (
+                    <div
+                      key={deptId}
+                      className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1"
+                    >
+                      <div className="font-ui text-[var(--text-muted)]">{label}</div>
+                      <div className={`font-mono-num font-bold ${tone}`}>{pct} %</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Karosserie-Designvariante (1–10) */}
+          <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-ui text-xs font-semibold text-[var(--text-primary)]">
+                Karosserie-Designvariante (1–10)
+              </span>
+              <span className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
+                Variante #{visualVariantIndex} ·{' '}
+                {VEHICLE_VISUAL_VARIANTS.find((v) => v.index === visualVariantIndex)
+                  ?.label ?? 'Klassik'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+              {VEHICLE_VISUAL_VARIANTS.map((variant) => {
+                const active = visualVariantIndex === variant.index;
+                return (
+                  <button
+                    key={variant.index}
+                    type="button"
+                    onClick={() => setVisualVariantIndex(variant.index)}
+                    title={variant.shortDesc}
+                    className={`flex min-h-[44px] flex-col items-start justify-center rounded-[var(--radius-control)] border px-2 py-1 text-left cursor-pointer ${
+                      active
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-bold'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span className="font-mono-num text-[10px] opacity-85">
+                      #{variant.index}
+                    </span>
+                    <span className="font-ui w-full truncate text-[10px] leading-tight">
+                      {variant.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Modellname & Karosserieform */}
           {!editingModel && (
@@ -2836,27 +3046,57 @@ export const RdTab: React.FC = () => {
 
           {/* Innenraum */}
           <div>
-            <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-              Innenausstattung
+            <div className="font-ui mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
+              <span>Innenausstattung</span>
+              {companyCaps && companyCaps.unlockedInteriors.length < INTERIOR_OPTIONS.length && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModelSheetOpen(false);
+                    setRdSubTab('skills');
+                  }}
+                  className="font-ui text-[10px] font-semibold text-[var(--accent-text)] underline cursor-pointer"
+                >
+                  Weitere Stufen freischalten
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-              {INTERIOR_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setInteriorLevel(opt.id)}
-                  className={`flex min-h-[44px] flex-col items-center justify-center rounded-[var(--radius-control)] border px-2 py-1 text-xs cursor-pointer ${
-                    interiorLevel === opt.id
-                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-bold'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                  <span className="font-mono-num text-[10px] opacity-80">
-                    {opt.costHint}
-                  </span>
-                </button>
-              ))}
+              {INTERIOR_OPTIONS.map((opt) => {
+                const unlocked = companyCaps
+                  ? companyCaps.unlockedInteriors.includes(opt.id)
+                  : true;
+                const reqLabel =
+                  opt.id === 'comfort'
+                    ? 'Benötigt: Stellmacher- & Sattlerkunst'
+                    : opt.id === 'luxury'
+                      ? 'Benötigt: Edelkarosserie & Maßausstattung'
+                      : undefined;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={!unlocked}
+                    title={unlocked ? undefined : reqLabel}
+                    onClick={() => unlocked && setInteriorLevel(opt.id)}
+                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-[var(--radius-control)] border px-2 py-1 text-xs ${
+                      !unlocked
+                        ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] opacity-60'
+                        : interiorLevel === opt.id
+                          ? 'cursor-pointer border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-bold'
+                          : 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                      <span>{opt.label}</span>
+                    </span>
+                    <span className="font-mono-num text-[10px] opacity-80">
+                      {unlocked ? opt.costHint : opt.id === 'comfort' ? 'Skill: Sattlerei' : 'Skill: Edelkarosserie'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -2877,48 +3117,98 @@ export const RdTab: React.FC = () => {
               >
                 Holz-Stahl-Mischbau
               </button>
-              <button
-                type="button"
-                onClick={() => setBodyMaterial('all_steel')}
-                className={`min-h-[44px] rounded-[var(--radius-control)] border px-2 text-xs font-ui font-semibold cursor-pointer ${
-                  bodyMaterial === 'all_steel'
-                    ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                }`}
-              >
-                Ganzstahl-Karosserie (+$45)
-              </button>
+              {(() => {
+                const steelUnlocked = companyCaps
+                  ? companyCaps.unlockedBodyMaterials.includes('all_steel')
+                  : true;
+                return (
+                  <button
+                    type="button"
+                    disabled={!steelUnlocked}
+                    title={
+                      steelUnlocked
+                        ? undefined
+                        : 'Benötigt: Blechpresswerk & Umformtechnik (oder Ganzstahl-Tech)'
+                    }
+                    onClick={() => steelUnlocked && setBodyMaterial('all_steel')}
+                    className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border px-2 text-xs font-ui font-semibold ${
+                      !steelUnlocked
+                        ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] opacity-60'
+                        : bodyMaterial === 'all_steel'
+                          ? 'cursor-pointer border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                          : 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {!steelUnlocked && <Lock className="h-3.5 w-3.5 shrink-0" />}
+                    <span>
+                      {steelUnlocked
+                        ? 'Ganzstahl-Karosserie (+$45)'
+                        : 'Ganzstahl (Skill: Blechpresswerk)'}
+                    </span>
+                  </button>
+                );
+              })()}
             </div>
           </div>
 
           {/* Material- & Verarbeitungsqualität */}
-          <div className="grid grid-cols-1 gap-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
-              Materialgüte & Verarbeitungsqualität
-            </div>
-            <SliderField
-              label="Materialqualität (Rahmen, Bleche, Interieur)"
-              value={materialQuality}
-              min={0}
-              max={100}
-              step={5}
-              unit="/100"
-              onChange={setMaterialQuality}
-              leftLabel="Einfach (−Kosten)"
-              rightLabel="Edel (+Komfort/Stil)"
-            />
-            <SliderField
-              label="Verarbeitungsqualität & Spaltmaße"
-              value={workmanshipQuality}
-              min={0}
-              max={100}
-              step={5}
-              unit="/100"
-              onChange={setWorkmanshipQuality}
-              leftLabel="Schnellmontage"
-              rightLabel="Meisterfertigung (+F&E)"
-            />
-          </div>
+          {(() => {
+            const maxMat = companyCaps?.maxMaterialQuality ?? 100;
+            const maxWork = companyCaps?.maxWorkmanshipQuality ?? 100;
+            return (
+              <div className="grid grid-cols-1 gap-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-ui text-xs font-bold text-[var(--text-primary)]">
+                    Materialgüte & Verarbeitungsqualität
+                  </span>
+                  {(maxMat < 100 || maxWork < 100) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModelSheetOpen(false);
+                        setRdSubTab('skills');
+                      }}
+                      className="font-ui text-[10px] font-semibold text-[var(--accent-text)] underline cursor-pointer"
+                    >
+                      Limits erhöhen
+                    </button>
+                  )}
+                </div>
+                <SliderField
+                  label="Materialqualität (Rahmen, Bleche, Interieur)"
+                  value={Math.min(materialQuality, maxMat)}
+                  min={0}
+                  max={maxMat}
+                  step={1}
+                  unit="/100"
+                  onChange={(v) => setMaterialQuality(Math.min(v, maxMat))}
+                  leftLabel="Einfach (−Kosten)"
+                  rightLabel={`Limit ${maxMat}/100`}
+                  hint={
+                    maxMat < 100
+                      ? `Aktuelles Limit durch Fähigkeiten & Design-Personal: ${maxMat}/100`
+                      : undefined
+                  }
+                />
+                <SliderField
+                  label="Verarbeitungsqualität & Spaltmaße"
+                  value={Math.min(workmanshipQuality, maxWork)}
+                  min={0}
+                  max={maxWork}
+                  step={1}
+                  unit="/100"
+                  onChange={(v) => setWorkmanshipQuality(Math.min(v, maxWork))}
+                  leftLabel="Schnellmontage"
+                  rightLabel={`Limit ${maxWork}/100`}
+                  hint={
+                    maxWork < 100
+                      ? `Aktuelles Limit durch Fähigkeiten & Fertigungspersonal: ${maxWork}/100`
+                      : undefined
+                  }
+                />
+              </div>
+            );
+          })()}
 
           {/* Abstimmung / Tuning-Fokus */}
           <div>
@@ -2960,23 +3250,41 @@ export const RdTab: React.FC = () => {
             <div className="grid grid-cols-2 gap-1.5">
               {(Object.keys(PAINT_FINISH_META) as PaintFinish[]).map((key) => {
                 const meta = PAINT_FINISH_META[key];
+                const unlocked = companyCaps
+                  ? companyCaps.unlockedPaintFinishes.includes(key)
+                  : true;
                 const active = paintFinish === key;
+                const reqLabel =
+                  key === 'two_tone_lacquer'
+                    ? 'Benötigt: Rahmen- & Federungsbau oder Spritzlackierung'
+                    : key === 'coachbuilt_gloss'
+                      ? 'Benötigt: Edelkarosserie oder Spritzlackierung'
+                      : undefined;
                 return (
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setPaintFinish(key)}
-                    className={`flex min-h-[48px] flex-col items-start justify-center rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left cursor-pointer ${
-                      active
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                    disabled={!unlocked}
+                    title={unlocked ? undefined : reqLabel}
+                    onClick={() => unlocked && setPaintFinish(key)}
+                    className={`flex min-h-[48px] flex-col items-start justify-center rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left ${
+                      !unlocked
+                        ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-elevated)] opacity-60'
+                        : active
+                          ? 'cursor-pointer border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                          : 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-surface)]'
                     }`}
                   >
-                    <span className="font-ui text-xs font-bold text-[var(--text-primary)]">
-                      {meta.label}
+                    <span className="font-ui inline-flex items-center gap-1 text-xs font-bold text-[var(--text-primary)]">
+                      {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                      <span>{meta.label}</span>
                     </span>
                     <span className="font-ui text-[10px] leading-snug text-[var(--text-muted)]">
-                      {meta.hint}
+                      {unlocked
+                        ? meta.hint
+                        : key === 'two_tone_lacquer'
+                          ? 'Skill: Spritzlack / Rahmenbau'
+                          : 'Skill: Edelkarosserie / Lack'}
                     </span>
                   </button>
                 );
@@ -3054,17 +3362,27 @@ export const RdTab: React.FC = () => {
           </div>
 
           {/* QS-Level Slider */}
-          <SliderField
-            label="Qualitätssicherung (QS-Level)"
-            value={Math.round(qaLevel * 100)}
-            min={50}
-            max={150}
-            step={5}
-            unit=" %"
-            onChange={(pct) => setQaLevel(pct / 100)}
-            leftLabel="50 % (Billig, Rückrufe!)"
-            rightLabel="150 % (Meisterprüfung)"
-          />
+          {(() => {
+            const maxQaPct = Math.round((companyCaps?.maxQaLevel ?? 1.5) * 100);
+            return (
+              <SliderField
+                label="Qualitätssicherung (QS-Level)"
+                value={Math.min(Math.round(qaLevel * 100), maxQaPct)}
+                min={50}
+                max={maxQaPct}
+                step={5}
+                unit=" %"
+                onChange={(pct) => setQaLevel(Math.min(pct, maxQaPct) / 100)}
+                leftLabel="50 % (Billig, Rückrufe!)"
+                rightLabel={`Limit ${maxQaPct} %`}
+                hint={
+                  maxQaPct < 150
+                    ? `Aktuelles QS-Limit durch Fähigkeiten & Prüfingenieure: ${maxQaPct} %`
+                    : undefined
+                }
+              />
+            );
+          })()}
 
           {/* Riskante Spar-Option */}
           <button

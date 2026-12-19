@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 
 export type MainTab = 'hq' | 'rd' | 'production' | 'markets' | 'corp';
-export type RdSubTab = 'models' | 'components' | 'suppliers' | 'patents';
+export type RdSubTab = 'models' | 'components' | 'skills' | 'suppliers' | 'patents';
 export type CorpSubTab = 'finance' | 'loans' | 'managers' | 'settings';
 export type MarketsSubTab = 'regions' | 'models';
+export type AutoFotoSection = 'tests' | 'comparisons' | 'awards' | 'rankings';
 
 export interface UiStoreState {
   activeTab: MainTab;
@@ -14,13 +15,18 @@ export interface UiStoreState {
   showQuarterReportSheet: boolean;
   showAnnualTop10Modal: boolean;
   annualTop10Year: number | null;
+  showAutoFotoModal: boolean;
+  autoFotoInitialSection: AutoFotoSection;
+  lastReadMagazineQuarter: number;
   setActiveTab: (tab: MainTab) => void;
   setRdSubTab: (subTab: RdSubTab) => void;
   setCorpSubTab: (subTab: CorpSubTab) => void;
-  setMarketsSubTab: (subTab: MarketsSubTab) => void;
+  setMarketsSubTab: (marketsSubTab: MarketsSubTab) => void;
   setSelectedRegionId: (regionId: string | null) => void;
   setShowQuarterReportSheet: (open: boolean) => void;
   setShowAnnualTop10Modal: (open: boolean, year?: number | null) => void;
+  setShowAutoFotoModal: (open: boolean, section?: AutoFotoSection) => void;
+  markMagazineRead: (quarterIndex: number) => void;
 }
 
 export const useUiStore = create<UiStoreState>((set) => ({
@@ -32,6 +38,9 @@ export const useUiStore = create<UiStoreState>((set) => ({
   showQuarterReportSheet: false,
   showAnnualTop10Modal: false,
   annualTop10Year: null,
+  showAutoFotoModal: false,
+  autoFotoInitialSection: 'tests',
+  lastReadMagazineQuarter: -1,
 
   setActiveTab: (activeTab) => set({ activeTab }),
   setRdSubTab: (rdSubTab) => set({ rdSubTab }),
@@ -43,5 +52,14 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set((prev) => ({
       showAnnualTop10Modal,
       annualTop10Year: year !== undefined ? year : showAnnualTop10Modal ? prev.annualTop10Year : null,
+    })),
+  setShowAutoFotoModal: (showAutoFotoModal, section) =>
+    set((prev) => ({
+      showAutoFotoModal,
+      autoFotoInitialSection: section ?? prev.autoFotoInitialSection,
+    })),
+  markMagazineRead: (quarterIndex) =>
+    set((prev) => ({
+      lastReadMagazineQuarter: Math.max(prev.lastReadMagazineQuarter, quarterIndex),
     })),
 }));

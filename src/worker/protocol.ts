@@ -1,6 +1,20 @@
 import type { NewGameConfig, PlayerCommand, StartComponentRdPayload, StartModelDesignPayload } from '../engine/types/commands';
-import type { GameState, MediaReview, VehicleAttributes } from '../engine/types/gameState';
+import type {
+  GameState,
+  MediaReviewEstimate,
+  VehicleAttributes,
+} from '../engine/types/gameState';
 import type { QuarterReport } from '../engine/types/report';
+import type { StaffDepartmentId } from '../data/skills';
+
+export interface CompanyCapabilitySummary {
+  maxMaterialQuality: number;
+  maxWorkmanshipQuality: number;
+  maxQaLevel: number;
+  deptExecution: Record<StaffDepartmentId, number>;
+  reviewRangeHalfWidth: number;
+  outlierChancePct: number;
+}
 
 export interface ComponentPreviewResult {
   unitCostUsd: number;
@@ -21,7 +35,8 @@ export interface VehiclePreviewResult {
   platformSharingDiscountPct: number;
   optionalExtraRevenuePerUnitUsd: number;
   optionalExtraCostPerUnitUsd: number;
-  estimatedMediaReview?: MediaReview;
+  estimatedMediaReviewRange?: MediaReviewEstimate;
+  capabilitySummary?: CompanyCapabilitySummary;
 }
 
 export type WorkerRequest =

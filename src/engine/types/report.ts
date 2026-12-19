@@ -1,5 +1,11 @@
 import type { ManagerRole } from './dataSchemas';
-import type { AnnualTop10Report, BrandImage, MediaReview } from './gameState';
+import type {
+  AnnualMagazineAwards,
+  AnnualTop10Report,
+  BrandImage,
+  MagazineComparisonTest,
+  MediaReview,
+} from './gameState';
 
 export interface IncomeStatement {
   revenueUsd: number;
@@ -9,6 +15,7 @@ export interface IncomeStatement {
   rdExpenseUsd: number;
   marketingExpenseUsd: number;
   managerSalariesUsd: number;
+  staffWagesUsd?: number;
   inventoryHoldingUsd: number;
   penaltiesAndRecallsUsd: number;
   licenseNetUsd: number;
@@ -82,7 +89,10 @@ export interface QuarterReport {
   patentNews: string[];
   supplierNews: string[];
   aiHighlights: string[];
+  skillPointsEarned?: number;
   mediaReviews?: ModelMediaReviewEntry[];
+  magazineComparisonTests?: MagazineComparisonTest[];
+  annualMagazineAwards?: AnnualMagazineAwards;
   annualTop10?: AnnualTop10Report;
   brandImageAfter: BrandImage;
   historySnapshot: HistorySnapshot;

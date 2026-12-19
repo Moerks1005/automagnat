@@ -38,7 +38,9 @@ export function executeWorkerRequestSync(request: WorkerRequest): WorkerResponse
         const result = previewComponentDesign(
           draft,
           era,
-          state.playerCompany.unlockedTechIds
+          state.playerCompany.unlockedTechIds,
+          state.playerCompany,
+          state.date.year
         );
         return {
           id: request.id,

@@ -3,6 +3,7 @@ import { ShieldAlert } from 'lucide-react';
 import { useGameStore } from './store/useGameStore';
 import { AppShell } from './ui/layout/AppShell';
 import { AnnualTop10Modal } from './ui/modals/AnnualTop10Modal';
+import { AutoFotoMagazineModal } from './ui/modals/AutoFotoMagazineModal';
 import { BoardEventModal } from './ui/modals/BoardEventModal';
 import { GameOverModal } from './ui/modals/GameOverModal';
 import { NewGameWizard } from './ui/modals/NewGameWizard';
@@ -115,6 +116,7 @@ export const App: React.FC = () => {
 
       <BoardEventModal />
       <AnnualTop10Modal />
+      <AutoFotoMagazineModal />
       <QuarterReportSheet />
       <GameOverModal
         open={Boolean(gameState.gameOver) && gameOverOpen}

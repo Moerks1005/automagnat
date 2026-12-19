@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { VEHICLE_VISUAL_VARIANTS } from '../../data/skills';
 import type { BodyStyleSvgGeometry, EraThemeId } from '../../engine/types/dataSchemas';
 import type { BodyMaterial } from '../../engine/types/gameState';
 
@@ -8,6 +9,7 @@ export interface VehicleSilhouetteProps {
   cylinders?: number;
   eraThemeId?: EraThemeId;
   bodyMaterial?: BodyMaterial;
+  visualVariantIndex?: number;
   compact?: boolean;
   svgGeometry?: BodyStyleSvgGeometry;
   className?: string;
@@ -42,18 +44,50 @@ export function resolveVehicleIllustrationFilename(
   }
 }
 
+export function resolveVehicleVariantFilename(
+  bodyStyleId: string,
+  eraThemeId: EraThemeId = '1900s',
+  visualVariantIndex?: number
+): string | null {
+  if (!visualVariantIndex || visualVariantIndex < 1 || visualVariantIndex > 10) {
+    return null;
+  }
+  const normalizedEra =
+    eraThemeId === '1900s' || eraThemeId === '1920s' || eraThemeId === '1930s'
+      ? eraThemeId
+      : '1930s';
+  const padded = String(Math.round(visualVariantIndex)).padStart(2, '0');
+  return `${bodyStyleId}_${normalizedEra}_v${padded}.webp`;
+}
+
 export const VehicleSilhouette: React.FC<VehicleSilhouetteProps> = ({
   bodyStyleId,
   wheelbaseMm = 2650,
   cylinders = 4,
   eraThemeId = '1900s',
   bodyMaterial = 'wood_steel',
+  visualVariantIndex,
   compact = false,
   className = '',
 }) => {
-  const filename = resolveVehicleIllustrationFilename(bodyStyleId, eraThemeId);
-  const src = `${import.meta.env.BASE_URL}vehicles/${filename}`;
+  const baseFilename = resolveVehicleIllustrationFilename(bodyStyleId, eraThemeId);
+  const variantFilename = resolveVehicleVariantFilename(
+    bodyStyleId,
+    eraThemeId,
+    visualVariantIndex
+  );
+  const [useFallback, setUseFallback] = useState(false);
+
+  useEffect(() => {
+    setUseFallback(false);
+  }, [bodyStyleId, eraThemeId, visualVariantIndex]);
+
+  const activeFilename = !useFallback && variantFilename ? variantFilename : baseFilename;
+  const src = `${import.meta.env.BASE_URL}vehicles/${activeFilename}`;
   const materialLabel = bodyMaterial === 'all_steel' ? 'Ganzstahl' : 'Holz/Stahl';
+  const variantMeta = visualVariantIndex
+    ? VEHICLE_VISUAL_VARIANTS.find((v) => v.index === visualVariantIndex)
+    : undefined;
 
   return (
     <div
@@ -66,11 +100,28 @@ export const VehicleSilhouette: React.FC<VehicleSilhouetteProps> = ({
       >
         <img
           src={src}
-          alt={`Katalogabbildung ${bodyStyleId} (${eraThemeId})`}
+          alt={`Katalogabbildung ${bodyStyleId} (${eraThemeId})${variantMeta ? ` · ${variantMeta.label}` : ''}`}
           loading="lazy"
           draggable={false}
+          onError={() => {
+            if (!useFallback && variantFilename) {
+              setUseFallback(true);
+            }
+          }}
           className="h-full w-full object-contain object-center"
         />
+        {variantMeta && !compact && (
+          <span
+            style={{
+              backgroundColor: 'rgba(239, 230, 213, 0.92)',
+              color: '#2F4663',
+              borderColor: 'rgba(22, 42, 69, 0.16)',
+            }}
+            className="font-mono-num absolute right-1.5 top-1.5 rounded border px-1.5 py-0.5 text-[9px] font-bold"
+          >
+            Design #{variantMeta.index} · {variantMeta.label}
+          </span>
+        )}
       </div>
       {!compact && (
         <div

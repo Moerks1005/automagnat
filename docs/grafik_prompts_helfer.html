@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Automagnat – Grafik-Prompt-Helfer (271 Assets)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #F5EFE4;
+      --card: #FFFDF8;
+      --card-border: #DDD2C0;
+      --border: #CBBBA2;
+      --foreground: #2A231C;
+      --muted-foreground: #665A4B;
+      --placeholder: #8B7D6B;
+      --code-foreground: #5C3D1E;
+      --primary: #7A4B24;
+      --primary-foreground: #FFFDF8;
+      --secondary: #EAE1D1;
+      --secondary-foreground: #3B3025;
+      --success: #2F6F44;
+      --error: #A6362F;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #1B1815;
+        --card: #24201C;
+        --card-border: #3B342D;
+        --border: #4D443B;
+        --foreground: #F2EBE1;
+        --muted-foreground: #B5A998;
+        --placeholder: #85796B;
+        --code-foreground: #E3B882;
+        --primary: #C88A4B;
+        --primary-foreground: #1B1815;
+        --secondary: #312B25;
+        --secondary-foreground: #EDE4D8;
+        --success: #5AA872;
+        --error: #DF6B63;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="mx-auto max-w-5xl px-3 py-4 sm:px-6 sm:py-6 space-y-4">
+    <!-- Kopfzeile -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div class="min-w-0">
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">
+            Automagnat – Grafik-Prompt-Helfer
+          </h1>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+            Alle 271 Prompts (51 UI-/Immersions-Grafiken + 220 Fahrzeugvarianten) zum schnellen Kopieren für Google Flow / Gemini App (Nano Banana).
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            id="btn-copy-next"
+            type="button"
+            class="min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
+          >
+            Nächsten offenen kopieren
+          </button>
+          <button
+            id="btn-copy-batch"
+            type="button"
+            class="min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
+          >
+            Sichtbare als Block kopieren
+          </button>
+        </div>
+      </div>
+
+      <!-- Fortschritt -->
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span id="progress-text" class="font-medium tabular-nums">Erledigt: 0 / 271 (0 %)</span>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer select-none">
+              <input id="opt-autocheck" type="checkbox" checked class="accent-[var(--primary)] h-4 w-4" />
+              <span>Beim Kopieren abhaken</span>
+            </label>
+            <button
+              id="btn-reset-progress"
+              type="button"
+              class="text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] underline cursor-pointer"
+            >
+              Zurücksetzen
+            </button>
+          </div>
+        </div>
+        <div class="h-2 w-full rounded-full bg-[var(--secondary)] overflow-hidden">
+          <div
+            id="progress-bar"
+            class="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
+            style="width: 0%"
+          ></div>
+        </div>
+      </div>
+
+      <!-- Kompakte Workflow-Tipps -->
+      <details class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] px-3 py-2 text-xs">
+        <summary class="cursor-pointer font-semibold select-none">
+          Kurzanleitung für Google Flow / Gemini App (ohne Umbenennen)
+        </summary>
+        <ul class="mt-2 space-y-1 text-[var(--muted-foreground)] list-disc pl-4">
+          <li><strong>Stil-Referenz:</strong> Einmalig <code>public/vehicles/phaeton_1900s.webp</code> und/oder <code>sedan_1930s.webp</code> hochladen, damit Pergamentton (<code>#F5EFE4</code>), Sepia-Linien und Aquarell-Stil einheitlich bleiben.</li>
+          <li><strong>Seitenverhältnis beachten:</strong> Steht auf jeder Karte (z. B. <code>16:9</code> für Fahrzeuge/Banner, <code>3:2</code> für Titelbilder/Poster, <code>1:1</code> für Porträts/Pokal).</li>
+          <li><strong>Nicht umbenennen:</strong> Einfach pro Paket (z. B. <em>Startpaket</em> oder <em>10 Varianten eines Fahrzeugtyps</em>) herunterladen, in eine <code>.zip</code> packen und hochladen — ich ordne jedes Bild visuell zu, konvertiere nach <code>.webp</code> und baue es ein.</li>
+          <li><strong>Tipp:</strong> Mit <em>Sichtbare als Block kopieren</em> kannst du z. B. genau eine Karosserieform (10 Prompts) auf einmal übergeben.</li>
+        </ul>
+      </details>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="flex gap-1.5 overflow-x-auto pb-1 whitespace-nowrap" aria-label="Kategorien">
+      <button data-tab="high_ui" class="tab-btn min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer shrink-0">Startpaket (Hoch · 21)</button>
+      <button data-tab="all_ui" class="tab-btn min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer shrink-0">Alle UI-Assets (51)</button>
+      <button data-tab="1900s" class="tab-btn min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer shrink-0">Fahrzeuge 1900s (70)</button>
+      <button data-tab="1920s" class="tab-btn min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer shrink-0">Fahrzeuge 1920s (80)</button>
+      <button data-tab="1930s" class="tab-btn min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer shrink-0">Fahrzeuge 1930s (70)</button>
+      <button data-tab="all" class="tab-btn min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer shrink-0">Alle (271)</button>
+    </nav>
+
+    <!-- Filterleiste -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:flex-wrap">
+      <input
+        id="search-input"
+        type="search"
+        placeholder="Suchen (z. B. phaeton, auto foto, fabrik, v05 …)"
+        class="min-h-[40px] flex-1 min-w-[180px] rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+      />
+      <select
+        id="group-select"
+        aria-label="Untergruppe filtern"
+        class="min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+      >
+        <option value="">Alle Gruppen</option>
+      </select>
+      <label class="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] px-1 cursor-pointer select-none min-h-[36px]">
+        <input id="opt-only-open" type="checkbox" class="accent-[var(--primary)] h-4 w-4" />
+        <span>Nur offene</span>
+      </label>
+      <span id="visible-count" class="text-xs text-[var(--muted-foreground)] tabular-nums sm:ml-auto"></span>
+    </section>
+
+    <!-- Toast -->
+    <div
+      id="toast"
+      role="status"
+      aria-live="polite"
+      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden rounded-lg border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] px-4 py-2 text-xs font-semibold shadow-lg max-w-[92vw] text-center"
+    ></div>
+
+    <!-- Kartenliste -->
+    <main id="cards-container" class="space-y-3"></main>
+
+    <!-- Leerzustand -->
+    <div id="empty-state" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl p-8 text-center text-xs text-[var(--muted-foreground)]">
+      Keine passenden Prompts für den aktuellen Filter.
+    </div>
+  </div>
+
+  <script>
+    const PACKED = {
+      "styles": {
+        "v": "Clean right-facing side profile illustration in vintage early-20th-century automotive technical watercolor style on a solid warm parchment background (#F5EFE4), fine sepia and dark ink outline linework, delicate hand-tinted watercolor and gouache shading, subtle soft ground shadow beneath the tires, centered composition with generous parchment margin, museum-grade historical catalog plate aesthetic, zero text, no labels, no logos, no frame, no watermark.",
+        "s": "Vintage early-20th-century editorial illustration in fine sepia-ink linework and hand-tinted watercolor and gouache shading, warm parchment and muted archival color palette anchored in #F5EFE4, subtle paper grain texture, authentic historical atmosphere, zero text, no modern typography, no watermarks, no UI overlays.",
+        "p": "Classic early-20th-century bust portrait illustration in fine dark-sepia ink linework and hand-tinted watercolor and gouache shading on a clean warm parchment background (#F5EFE4), naturalistic dignified expression, subtle archival vignette fading into parchment, zero text, no frame, no watermark."
+      },
+      "ui": [
+        { "t": "Produktions-Tab / Werkskarte Stufe 1", "p": "public/factories/tier_workshop.webp", "r": "16:9", "pr": "Hoch", "sec": "Fabriken & Fertigungsstufen", "sk": "s", "b": "Interior and cutaway-style exterior view of a 1900s brick-and-timber automotive craft workshop with skylight windows, wooden workbenches, hand-built horseless carriages on stands, tool racks, and craftsmen assembling spoked wheels and brass lamps." },
+        { "t": "Produktions-Tab / Werkskarte Stufe 2", "p": "public/factories/tier_batch_line.webp", "r": "16:9", "pr": "Hoch", "sec": "Fabriken & Fertigungsstufen", "sk": "s", "b": "Spacious 1910s industrial brick factory hall for batch automotive production, overhead belt-driven line shafts, steel chassis lined up in neat parallel bays, stamping presses, and rolling gantries hoisting engines." },
+        { "t": "Produktions-Tab / Werkskarte Stufe 3", "p": "public/factories/tier_assembly_line.webp", "r": "16:9", "pr": "Hoch", "sec": "Fabriken & Fertigungsstufen", "sk": "s", "b": "Sweeping 1920s moving automotive assembly line inside a sawtooth-roof glass-and-steel factory, long continuous rail conveyor carrying standardized sedan bodies past orderly stations, overhead crane rails, stacked pressed steel fenders." },
+        { "t": "Produktions-Tab / Werkskarte Stufe 4", "p": "public/factories/tier_mega_plant.webp", "r": "16:9", "pr": "Mittel", "sec": "Fabriken & Fertigungsstufen", "sk": "s", "b": "Monumental early-1930s integrated automotive manufacturing complex seen from a slight elevated angle, twin brick smokestacks, foundry wing, railroad siding loaded with flatbed cars carrying finished automobiles, and vast glass-walled assembly halls." },
+        { "t": "Baustelle & Umrüstung (Retooling)", "p": "public/factories/state_construction.webp", "r": "16:9", "pr": "Mittel", "sec": "Fabriken & Fertigungsstufen", "sk": "s", "b": "Early-20th-century industrial factory hall under construction and retooling, timber scaffolding, steel roof trusses being raised, crates of machine tools on wooden skids, blueprints pinned on a drafting board in the foreground." },
+        { "t": "Komponenten-Designer: Reihenmotor (SV)", "p": "public/components/engine_inline_sv.webp", "r": "1:1", "pr": "Mittel", "sec": "Fahrzeugkomponenten (F&E-Designer)", "sk": "", "b": "Isolated technical watercolor cutaway illustration of a 1900s inline two-cylinder cast-iron side-valve automobile engine with exposed brass carburetor, copper water pipes, flywheel, and magneto ignition, centered on solid warm parchment (#F5EFE4), fine sepia ink linework, zero text, no labels, no watermark." },
+        { "t": "Komponenten-Designer: Mehrzylinder (OHV/OHC)", "p": "public/components/engine_multi_ohv.webp", "r": "1:1", "pr": "Mittel", "sec": "Fahrzeugkomponenten (F&E-Designer)", "sk": "", "b": "Isolated technical watercolor illustration of a sleek 1920s inline six-cylinder overhead-valve automotive engine with finned aluminum valve cover, twin brass carburetors, polished exhaust manifold, and cooling fan, centered on solid warm parchment (#F5EFE4), fine sepia ink linework, zero text, no labels, no watermark." },
+        { "t": "Komponenten-Designer: V- & Boxer-Motor", "p": "public/components/engine_v8_luxury.webp", "r": "1:1", "pr": "Niedrig", "sec": "Fahrzeugkomponenten (F&E-Designer)", "sk": "", "b": "Isolated technical watercolor illustration of a refined early-1930s V8 cast-aluminum and enameled steel luxury automobile engine with symmetrical manifolds, chrome air cleaners, and precision wiring loom, centered on solid warm parchment (#F5EFE4), fine sepia ink linework, zero text, no labels, no watermark." },
+        { "t": "Komponenten-Designer: Getriebe", "p": "public/components/transmission_gearbox.webp", "r": "1:1", "pr": "Mittel", "sec": "Fahrzeugkomponenten (F&E-Designer)", "sk": "", "b": "Isolated technical watercolor illustration of a vintage cast-iron automotive sliding-mesh and synchromesh gearbox partially cut away to reveal brass synchronizer rings, helical steel gears, and long curved floor shifter lever, centered on solid warm parchment (#F5EFE4), fine sepia ink linework, zero text, no labels, no watermark." },
+        { "t": "Komponenten-Designer: Leiterrahmen & Fahrwerk", "p": "public/components/chassis_ladder.webp", "r": "16:9", "pr": "Mittel", "sec": "Fahrzeugkomponenten (F&E-Designer)", "sk": "", "b": "Three-quarter elevated technical watercolor illustration of a bare early-20th-century riveted steel ladder-frame automobile chassis with leaf springs, solid axles, mechanical drum brakes, steering column, and wire-spoke wheels, centered on solid warm parchment (#F5EFE4), fine sepia ink linework, zero text, no labels, no watermark." },
+        { "t": "Komponenten-Designer: Selbsttragend / Stromlinie", "p": "public/components/chassis_unibody.webp", "r": "16:9", "pr": "Niedrig", "sec": "Fahrzeugkomponenten (F&E-Designer)", "sk": "", "b": "Three-quarter technical watercolor illustration of a 1930s lightweight streamlined steel unibody automotive shell with independent front coil-spring suspension and hydraulic brake lines clearly visible, centered on solid warm parchment (#F5EFE4), fine sepia ink linework, zero text, no labels, no watermark." },
+        { "t": "Skill-Tree / Fachkräfte: Antrieb", "p": "public/staff/dept_powertrain_eng.webp", "r": "16:9", "pr": "Hoch", "sec": "Fachabteilungen (Personal & Löhne)", "sk": "s", "b": "Early-1920s engine engineering bay inside an automobile factory, two engineers in dark wool vests and shirtsleeves examining a multi-cylinder block on a wooden test stand alongside brass calipers and dynamometer gauges." },
+        { "t": "Skill-Tree / Fachkräfte: Design & Karosserie", "p": "public/staff/dept_body_design.webp", "r": "16:9", "pr": "Hoch", "sec": "Fachabteilungen (Personal & Löhne)", "sk": "s", "b": "Classic 1920s automotive coachbuilding and styling atelier, tall arched windows, draftsmen sketching sleek car profiles on angled wooden drawing tables, a carved wooden fender buck and leather upholstery swatches nearby." },
+        { "t": "Skill-Tree / Fachkräfte: Fertigung", "p": "public/staff/dept_production_craft.webp", "r": "16:9", "pr": "Hoch", "sec": "Fachabteilungen (Personal & Löhne)", "sk": "s", "b": "Master automotive machinists in canvas aprons working carefully at a belt-driven lathe and precision surface plate checking steel tolerances with vernier gauges and steel jigs in a warm sunlit workshop." },
+        { "t": "Skill-Tree / Fachkräfte: Versuch & QS", "p": "public/staff/dept_testing_qa.webp", "r": "16:9", "pr": "Hoch", "sec": "Fachabteilungen (Personal & Löhne)", "sk": "s", "b": "Early-20th-century automotive quality inspection and proving station, inspectors with white coats, clipboards, and brass stopwatches examining panel gaps, braking levers, and tire alignment on a finished touring car over a tiled pit." },
+        { "t": "Konzern-Tab: Vertriebsleiter", "p": "public/managers/role_sales.webp", "r": "1:1", "pr": "Mittel", "sec": "Manager-Porträts (Konzernführung)", "sk": "p", "b": "Dignified European automotive sales director circa 1920 in a tailored charcoal three-piece suit, silk tie, neatly trimmed mustache, holding leather-bound gloves and confident warm smile." },
+        { "t": "Konzern-Tab: Werksleiter / COO", "p": "public/managers/role_production.webp", "r": "1:1", "pr": "Mittel", "sec": "Manager-Porträts (Konzernführung)", "sk": "p", "b": "Experienced early-20th-century automotive plant director in a dark tweed jacket over a waistcoat with a pocket-watch chain, weathered pragmatic face, short side-parted hair." },
+        { "t": "Konzern-Tab: Chef-Ingenieur / CTO", "p": "public/managers/role_rd.webp", "r": "1:1", "pr": "Mittel", "sec": "Manager-Porträts (Konzernführung)", "sk": "p", "b": "Thoughtful German-style chief automotive engineer circa 1925 wearing thin round wire-rimmed spectacles, high stiff collar, dark wool vest, holding a brass slide rule slightly visible at chest level." },
+        { "t": "Konzern-Tab: Finanzdirektor / CFO", "p": "public/managers/role_finance.webp", "r": "1:1", "pr": "Mittel", "sec": "Manager-Porträts (Konzernführung)", "sk": "p", "b": "Composed early-20th-century industrial finance director in a navy double-breasted suit, neat cravat, pince-nez glasses on a thin cord, calm analytical gaze." },
+        { "t": "Skill-Tree Ast 1: Fertigungsverfahren", "p": "public/skills/branch_manufacturing.webp", "r": "16:9", "pr": "Hoch", "sec": "Fähigkeitenbaum (Skill-Tree Banner)", "sk": "s", "b": "Artistic horizontal vignette of precision early-20th-century automotive manufacturing: steel stamping press die, micrometer calipers, riveted steel body panel, and warm glowing forge light fading softly into parchment edges." },
+        { "t": "Skill-Tree Ast 2: Motorenbau & Antrieb", "p": "public/skills/branch_powertrain.webp", "r": "16:9", "pr": "Hoch", "sec": "Fähigkeitenbaum (Skill-Tree Banner)", "sk": "s", "b": "Artistic horizontal vignette of classic automotive mechanical engineering: gleaming brass-and-iron crankshaft, overhead cam gear train, bronze synchromesh rings, and engine blueprints fading softly into parchment edges." },
+        { "t": "Skill-Tree Ast 3: Fahrwerk, Karosserie & Design", "p": "public/skills/branch_chassis_design.webp", "r": "16:9", "pr": "Hoch", "sec": "Fähigkeitenbaum (Skill-Tree Banner)", "sk": "s", "b": "Artistic horizontal vignette of coachbuilding mastery: curved wooden body bucks, stitched cognac leather seat swatch, spoked and wire wheels, hydraulic brake drum, and ink profile curves fading softly into parchment edges." },
+        { "t": "Skill-Tree Ast 4: Personal, Forschung & Versuch", "p": "public/skills/branch_organization.webp", "r": "16:9", "pr": "Hoch", "sec": "Fähigkeitenbaum (Skill-Tree Banner)", "sk": "s", "b": "Artistic horizontal vignette of industrial education and research: wooden technical school drafting desk, brass dynamometer dial, stopwatch, magnifying glass over metallurgy samples, and stacked engineering notebooks fading softly into parchment edges." },
+        { "t": "Skill-Tree Meilenstein: Stromlinie & Windkanal", "p": "public/skills/milestone_wind_tunnel.webp", "r": "16:9", "pr": "Niedrig", "sec": "Fähigkeitenbaum (Skill-Tree Banner)", "sk": "s", "b": "Dramatic 1930s automotive aerodynamics wind tunnel test scene, a sleek clay streamline coupe model mounted on a raised balance inside a riveted wooden-and-steel tunnel with delicate ink-drawn airflow streamlines passing smoothly over the curved roof." },
+        { "t": "Auto Foto Titelbild 1900er", "p": "public/magazine/cover_1900s.webp", "r": "3:2", "pr": "Hoch", "sec": "Automagazin „Auto Foto“", "sk": "s", "b": "Romantic Belle-Époque editorial illustration of an open brass-trimmed touring automobile cruising down a cobblestone European boulevard flanked by chestnut trees and pedestrians tipping their hats, warm golden morning light, leaving clean parchment margin at top for overlaid masthead." },
+        { "t": "Auto Foto Titelbild 1920er", "p": "public/magazine/cover_1920s.webp", "r": "3:2", "pr": "Hoch", "sec": "Automagazin „Auto Foto“", "sk": "s", "b": "Art-Deco-tinged editorial illustration of a sleek two-tone 1920s sedan and convertible coupe parked along a sunlit lakeside promenade outside a grand hotel, stylish onlookers admiring the gleaming chrome radiator, clean parchment margin at top." },
+        { "t": "Auto Foto Titelbild 1930er", "p": "public/magazine/cover_1930s.webp", "r": "3:2", "pr": "Hoch", "sec": "Automagazin „Auto Foto“", "sk": "s", "b": "Dynamic early-1930s editorial illustration of an aerodynamic streamlined coupe sweeping gracefully along an alpine stone-arched highway pass at golden hour with crisp cloud shadows across the valley, clean parchment margin at top." },
+        { "t": "Auto Foto: Vergleichstests", "p": "public/magazine/banner_comparison.webp", "r": "16:9", "pr": "Hoch", "sec": "Automagazin „Auto Foto“", "sk": "s", "b": "Editorial illustration of three distinct vintage 1920s automobiles lined up side-by-side at a country cobblestone crossroads while two journalists in trench coats and fedoras inspect hoods and jot notes on clipboards." },
+        { "t": "Auto Foto Jahrespreis: „Goldenes Objektiv“", "p": "public/magazine/trophy_golden_lens.webp", "r": "1:1", "pr": "Hoch", "sec": "Automagazin „Auto Foto“", "sk": "", "b": "Isolated prestigious early-20th-century automotive award trophy shaped as a sculptural Art-Deco polished brass and gold camera lens resting atop a fluted dark walnut plinth with laurel wreath detail, centered on warm parchment (#F5EFE4), fine sepia ink linework and delicate gouache highlights, zero text, no engraving, no watermark." },
+        { "t": "Auto Foto: Teststrecke & Prüfgelände", "p": "public/magazine/proving_ground.webp", "r": "16:9", "pr": "Mittel", "sec": "Automagazin „Auto Foto“", "sk": "s", "b": "Sweeping elevated editorial illustration of a classic 1920s banked concrete automotive proving ground oval surrounded by pine woods, a small wooden timing tower, checkered marker flags, and two vintage test cars rounding the curve with light dust plumes." },
+        { "t": "Ereignis: Erster Weltkrieg (1914–1918)", "p": "public/events/ww1_mobilization.webp", "r": "16:9", "pr": "Hoch", "sec": "Historische & Unternehmens-Ereignisse", "sk": "s", "b": "Somber respectful historical illustration of 1915 industrial conversion: rows of olive-drab canvas-covered light utility trucks parked outside a brick factory courtyard under overcast misty skies, stacks of wooden supply crates, restrained muted sepia-grey watercolor palette." },
+        { "t": "Ereignis: Goldene Zwanziger", "p": "public/events/roaring_twenties.webp", "r": "16:9", "pr": "Hoch", "sec": "Historische & Unternehmens-Ereignisse", "sk": "s", "b": "Lively celebratory mid-1920s evening street scene outside an illuminated European grand theater with warm amber streetlamps, elegant Art-Deco awning, vintage luxury sedans dropping off well-dressed couples, optimistic warm gold-and-sepia watercolor mood." },
+        { "t": "Ereignis: Weltwirtschaftskrise / Börsencrash 1929", "p": "public/events/crash_1929.webp", "r": "16:9", "pr": "Hoch", "sec": "Historische & Unternehmens-Ereignisse", "sk": "s", "b": "Atmospheric muted-tone historical illustration of an autumn 1929 financial district square under heavy slate clouds, worried suited businessmen reading folded newspapers on stone steps beside a neoclassical bank facade, falling ticker paper hints, quiet somber mood." },
+        { "t": "Ereignis: Rückrufaktion & Qualitätsskandal", "p": "public/events/recall_scandal.webp", "r": "16:9", "pr": "Mittel", "sec": "Historische & Unternehmens-Ereignisse", "sk": "s", "b": "Dramatic editorial illustration of a 1920s roadside breakdown outside a town repair garage, an open car hood with gentle steam curling upward, a disappointed owner gesturing toward mechanics inspecting the wheel hub while a curious journalist watches with notebook." },
+        { "t": "Ereignis: Patenturkunde & Lizenzgeschäft", "p": "public/events/patent_certificate.webp", "r": "3:2", "pr": "Mittel", "sec": "Historische & Unternehmens-Ereignisse", "sk": "s", "b": "Overhead still-life illustration of an ornate archival engineering desk with blank linen patent blueprint parchment, brass dividers, fountain pen, crimson wax seal stamp, and a miniature machined gear resting neatly beside it." },
+        { "t": "Ereignis: Rohstoffkrise (Stahl / Kautschuk)", "p": "public/events/material_crisis.webp", "r": "16:9", "pr": "Mittel", "sec": "Historische & Unternehmens-Ereignisse", "sk": "s", "b": "Moody industrial dockyard and foundry yard illustration showing sparse stacks of steel ingots, bundled rubber bales by a wooden pier, a halted steam crane, and an overcast misty horizon conveying supply scarcity." },
+        { "t": "Ereignis: Streik & Lohnkonflikt", "p": "public/events/factory_strike.webp", "r": "16:9", "pr": "Mittel", "sec": "Historische & Unternehmens-Ereignisse", "sk": "s", "b": "Respectful historical watercolor illustration of idle brick factory gates closed with wrought iron, a group of workers in flat caps gathered peacefully outside in earnest discussion with a factory representative under autumn trees." },
+        { "t": "Ereignis: Bankkredit & Finanzierung", "p": "public/events/bank_loan.webp", "r": "16:9", "pr": "Niedrig", "sec": "Historische & Unternehmens-Ereignisse", "sk": "s", "b": "Classic early-20th-century mahogany bank boardroom interior, brass banker's lamp glowing over a ledger book, fountain pen, silver pocket watch, and architectural factory plans laid across green baize felt." },
+        { "t": "HQ-Tab: Firmenzentrale 1900er", "p": "public/hq/hq_1900s.webp", "r": "16:9", "pr": "Hoch", "sec": "Firmenzentrale, Export & Spielende", "sk": "s", "b": "Charming Turn-of-the-Century European stone-and-brick automotive headquarters townhouse attached to a modest coachwork yard, wrought-iron archway, vintage brass gas lamps, and a gleaming early phaeton parked on cobblestones outside." },
+        { "t": "HQ-Tab: Firmenzentrale 1920er", "p": "public/hq/hq_1920s.webp", "r": "16:9", "pr": "Mittel", "sec": "Firmenzentrale, Export & Spielende", "sk": "s", "b": "Refined interwar neoclassical corporate headquarters building with arched glass showroom windows displaying two touring automobiles on polished stone floors, sculpted stone cornice, neat boulevard trees, and parked executive sedans." },
+        { "t": "HQ-Tab: Firmenzentrale 1930er", "p": "public/hq/hq_1930s.webp", "r": "16:9", "pr": "Mittel", "sec": "Firmenzentrale, Export & Spielende", "sk": "s", "b": "Impressive early-1930s Art-Deco industrial headquarters facade in pale limestone and dark bronze trim, tall vertical window bays, curved glass corner showroom displaying a streamlined coupe, poised modern elegance." },
+        { "t": "Märkte-Tab: Exporthafen & Übersee-Versand", "p": "public/markets/export_harbor.webp", "r": "16:9", "pr": "Mittel", "sec": "Firmenzentrale, Export & Spielende", "sk": "s", "b": "Bustling 1920s maritime export pier with steam cargo freighter moored alongside timber docks, harbor crane gently lifting a crated vintage automobile chassis above waiting touring cars lined up near customs warehouses." },
+        { "t": "Spielende: Sieg 1935", "p": "public/endings/victory_1935.webp", "r": "16:9", "pr": "Hoch", "sec": "Firmenzentrale, Export & Spielende", "sk": "s", "b": "Triumphant celebratory 1935 automotive exhibition grand hall bathed in warm skylight beams, a sweeping line of gleaming era-spanning automobiles from an early 1900 runabout to a streamlined 1935 coupe arranged on red carpet beneath festive silk banners." },
+        { "t": "Spielende: Konkurs / Liquidation", "p": "public/endings/bankruptcy.webp", "r": "16:9", "pr": "Mittel", "sec": "Firmenzentrale, Export & Spielende", "sk": "s", "b": "Quiet melancholic archival watercolor of a closed early-20th-century automotive showroom at dusk, dust sheets draped over two parked cars, chained iron entrance gates, fallen autumn leaves across the forecourt." },
+        { "t": "Marketing-Fokus: Zuverlässigkeit", "p": "public/marketing/poster_reliability.webp", "r": "3:2", "pr": "Mittel", "sec": "Marketing-Kampagnenposter & Händler-Showrooms", "sk": "s", "b": "Vintage European lithograph-style automotive poster illustration depicting a sturdy touring car cresting a rugged cobblestone mountain pass with calm confidence under bright morning sun, clean border space, muted ochre and slate-blue palette." },
+        { "t": "Marketing-Fokus: Prestige & Luxus", "p": "public/marketing/poster_prestige.webp", "r": "3:2", "pr": "Mittel", "sec": "Marketing-Kampagnenposter & Händler-Showrooms", "sk": "s", "b": "Elegant Belle-Époque-to-Art-Deco lithograph poster illustration showing a chauffeur opening the door of a gleaming dark-burgundy limousine outside a grand marble opera house with warm golden lanterns." },
+        { "t": "Marketing-Fokus: Preis-Leistung / Familie", "p": "public/marketing/poster_value.webp", "r": "3:2", "pr": "Mittel", "sec": "Marketing-Kampagnenposter & Händler-Showrooms", "sk": "s", "b": "Warm nostalgic 1920s lithograph illustration of a smiling family with wicker picnic basket beside their practical compact sedan parked along a sunlit country meadow road with distant village steeple." },
+        { "t": "Marketing-Fokus: Innovation & Sport", "p": "public/marketing/poster_innovation.webp", "r": "3:2", "pr": "Mittel", "sec": "Marketing-Kampagnenposter & Händler-Showrooms", "sk": "s", "b": "Dynamic early-1930s speed-inspired lithograph poster illustration of a sleek silver-and-navy streamlined roadster sweeping diagonally across clean geometric sunbeams and subtle drafting arcs." },
+        { "t": "Händlernetz: Showroom 1900er", "p": "public/markets/showroom_1900s.webp", "r": "16:9", "pr": "Niedrig", "sec": "Marketing-Kampagnenposter & Händler-Showrooms", "sk": "s", "b": "Intimate 1905 wooden-paneled automobile dealership parlor with checkered stone tiles, potted palms, brass chandelier, velvet rope around a polished open runabout, and framed ink sketches on the wall." },
+        { "t": "Händlernetz: Showroom 1920er", "p": "public/markets/showroom_1920s.webp", "r": "16:9", "pr": "Niedrig", "sec": "Marketing-Kampagnenposter & Händler-Showrooms", "sk": "s", "b": "Bright 1920s corner automobile dealership salon with tall curved plate-glass display windows, polished terrazzo floor reflecting a touring car and closed sedan, neat potted ferns, and crisp walnut consultation desk." },
+        { "t": "Händlernetz: Showroom 1930er", "p": "public/markets/showroom_1930s.webp", "r": "16:9", "pr": "Niedrig", "sec": "Marketing-Kampagnenposter & Händler-Showrooms", "sk": "s", "b": "Sophisticated 1933 Art-Deco automobile showroom with stepped geometric lighting fixtures, high curved glass facade, gleaming chrome-trimmed streamlined coupe resting on a low circular turntable dais." }
+      ],
+      "eras": {
+        "1900s": {
+          "prefix": "A ",
+          "desc": "1900s early horseless-carriage era, brass radiator shell and tall kerosene or carbide headlamps, exposed timber/steel chassis rails, delicate suspension leaf springs, wooden artillery or wire-spoke wheels, upright steering column",
+          "bodies": [
+            { "id": "runabout", "label": "Runabout / Zweisitzer", "desc": "tiny lightweight two-seat open runabout, exposed engine hood, minimal curved mudguards, single bench seat with tufted leather, brass bulb horn, petite proportions" },
+            { "id": "phaeton", "label": "Offener Phaeton / Tourenwagen", "desc": "classic open four-seat phaeton touring carriage, low folded canvas rear top, twin bench seats, brass side lanterns, straight wooden running boards, tall radiator" },
+            { "id": "touring", "label": "Großer Tourenwagen (Touring)", "desc": "generous five-seat long-wheelbase touring car, high side doors, brass windshield frame, folded canvas roof neatly strapped behind rear seat, running-board tool box, spare tire strapped at side" },
+            { "id": "roadster", "label": "Sport-Roadster", "desc": "nimble early two-seat sporting roadster, longer swept bonnet, low-slung raked steering column, rear circular fuel tank and strapped trunk, agile sporty stance" },
+            { "id": "limousine", "label": "Repräsentations-Limousine (Chauffeur)", "desc": "stately tall enclosed rear passenger cabin with upright glass windows, open or semi-open chauffeur compartment in front, brass coach lamps beside doors, lavish long wheelbase" },
+            { "id": "light_truck", "label": "Leichter Liefer- & Pritschenwagen", "desc": "practical early motorized delivery truck, simple open-sided canopy cab over wooden bench seat, stout timber flatbed cargo deck with low slatted wooden rails, heavy-duty solid rubber tires" },
+            { "id": "sedan", "label": "Geschlossene Limousine (Sedan, ab 1912)", "desc": "early tall upright enclosed box-body sedan, vertical flat glass side windows with thin wooden pillars, brass radiator grille, running boards, stately upright silhouette" }
+          ]
+        },
+        "1920s": {
+          "prefix": "A ",
+          "desc": "1920s interwar automotive era, nickel-plated radiator shell, rounded drum electric headlamps, full curved steel fenders joined by straight running boards, balloon tires on artillery or steel-disc wheels, crisp upright proportions",
+          "bodies": [
+            { "id": "runabout", "label": "Runabout / Zweisitzer (veraltet ab 1920)", "desc": "compact late-era open two-seat runabout, rounded steel cowl and radiator, short sloped rear deck, slim spare tire mounted at the tail, simple weather hood folded flat" },
+            { "id": "phaeton", "label": "Offener Phaeton / Tourenwagen", "desc": "classic 1920s open four-door phaeton touring car, crisp steel body sides, folded black canvas hood, upright split windshield, nickel radiator trim, clean family proportions" },
+            { "id": "touring", "label": "Großer Tourenwagen (Touring)", "desc": "grand long-wheelbase seven-seat touring car, stately tall hood with vertical louvers, neatly folded heavy canvas roof, dual side-mounted spare wheels or running-board luggage rack, generous rear cabin" },
+            { "id": "roadster", "label": "Sport-Roadster", "desc": "rakish 1920s open two-seat sports roadster, long tapered bonnet with louvered vents, subtle boattail or rumble-seat rear deck, low folding windshield, wire-spoke wheels" },
+            { "id": "sedan", "label": "Geschlossene Limousine (Sedan)", "desc": "classic upright four-door enclosed steel sedan, three-window side profile with neat beltline molding, flat visor above windshield, rear-mounted spare tire and trunk rack, clean mass-production geometry" },
+            { "id": "coupe", "label": "Geschlossenes Coupé", "desc": "smart two-door enclosed 1920s business coupe, shorter upright cabin, generous curved rear luggage deck, subtle sun visor, poised balanced proportions" },
+            { "id": "limousine", "label": "Repräsentations-Limousine (Chauffeur)", "desc": "aristocratic extra-long-wheelbase formal chauffeur limousine, tall stately roofline, leather-trimmed rear quarter panel option, twin fender-mounted spare wheels, regal coachbuilt presence" },
+            { "id": "light_truck", "label": "Leichter Liefer- & Pritschenwagen", "desc": "sturdy 1920s light commercial pickup and flatbed truck, enclosed upright cab with flat windshield, reinforced steel cowl, practical wooden stake-bed cargo box, heavy leaf springs" }
+          ]
+        },
+        "1930s": {
+          "prefix": "An ",
+          "desc": "early-1930s Art-Deco and early streamline automotive era, chrome-plated vertical or raked radiator grille, teardrop chrome bullet headlamps, deeply skirted flowing fenders, steel-disc or chrome wire wheels with whitewall tires, lower wider poised stance",
+          "bodies": [
+            { "id": "phaeton", "label": "Offener Phaeton / Tourenwagen", "desc": "refined early-1930s dual-cowl open phaeton, long sweeping beltline, chrome-trimmed raked windshield, deeply curved fenders, low folded canvas top, glamorous sunlit proportions" },
+            { "id": "touring", "label": "Großer Tourenwagen (Touring)", "desc": "imposing early-1930s grand touring car, tall chrome waterfall grille, hood side doors with horizontal louvers, sweeping running boards connecting sculpted fenders, classic luxury wheelbase" },
+            { "id": "roadster", "label": "Sport-Roadster", "desc": "sculptural early-1930s open luxury sports roadster, dramatically long louvered hood, flowing pontoon-like front fenders, sleek sloping rear tail with flush rumble seat, sporty low windshield" },
+            { "id": "sedan", "label": "Geschlossene Limousine (Sedan)", "desc": "sleek early-1930s four-door aerodynamic sedan, gently raked split windshield, rounded roof crown, integrated rear luggage bustle trunk, skirted flowing fenders, chrome beltline spear" },
+            { "id": "coupe", "label": "Geschlossenes Coupé", "desc": "elegant early-1930s Art-Deco two-door coupe, swept fast-sloping greenhouse, elongated rounded rear tail, graceful sweeping fenders, harmonious dynamic silhouette" },
+            { "id": "limousine", "label": "Repräsentations-Limousine (Chauffeur)", "desc": "monumental early-1930s stately formal limousine, commanding long louvered hood, dual chrome side-mounted spares in sculpted fender wells, sweeping Art-Deco curves, dignified deep roofline" },
+            { "id": "light_truck", "label": "Leichter Liefer- & Pritschenwagen", "desc": "handsome early-1930s commercial light truck, rounded steel cab with gently raked windshield, chrome grille slats, curving steel front fenders, clean timber-floored pickup cargo bed with side stakes" }
+          ]
+        }
+      },
+      "variants": [
+        { "n": 1, "label": "Klassik", "desc": "balanced timeless proportions, conservative deep forest-green painted body with muted black fenders, classic brass or bright metal trim matching the era, understated authentic factory finish" },
+        { "n": 2, "label": "Touren-Linie", "desc": "long-distance touring styling with practical strapped tan leather rear luggage trunk, auxiliary cowl side lamps, subtle warm slate-blue body finish with cream pinstripe, touring-ready silhouette" },
+        { "n": 3, "label": "Sport-Kontur", "desc": "dynamic athletic stance with slightly lower profile, louvered hood side vents, crisp crimson-red body paint with dark fenders, fine wire-spoke wheels for lighter sporting character" },
+        { "n": 4, "label": "Elegance", "desc": "refined coachbuilt elegance featuring crisp horizontal beltline coach molding, rich dark-burgundy paintwork, delicate silver-gold hairline pinstriping, poised aristocratic silhouette" },
+        { "n": 5, "label": "Zweifarb-Chic", "desc": "distinctive period two-tone paint scheme pairing warm ivory-cream upper body panels with deep midnight-blue lower body and fenders, contrasting fine pinstripe along the beltline" },
+        { "n": 6, "label": "Kompakt-Profil", "desc": "nimble compact urban styling with slightly tidier overhangs, clean muted ochre-and-olive utilitarian paintwork, crisp unadorned fenders, practical understated city trim" },
+        { "n": 7, "label": "Robust-Expedition", "desc": "rugged heavy-duty styling with beefier multi-leaf springs, reinforced steel front bumper bar, spare tire visibly strapped at side, sturdy desert-khaki and dark-iron finish" },
+        { "n": 8, "label": "Chrom-Spezial", "desc": "deluxe brightwork package with gleaming extra brass, nickel, or chrome trim accents around radiator, headlamps, window surrounds, hubcaps, and running-board strips on deep emerald-teal paint" },
+        { "n": 9, "label": "Aerodynamik", "desc": "forward-looking streamlined interpretation with gently smoothed hood nose, softly rounded fender skirts, raked windscreen contour, subtle brushed steel-grey metallic-effect gouache wash" },
+        { "n": 10, "label": "Meister-Sondermodell", "desc": "flagship limited-edition coachbuilt masterpiece in deep royal-plum or midnight-black lacquer with delicate gold coachline detailing, twin side-mounted spares with covers, gleaming mascot ornament, ultimate prestige presence" }
+      ]
+    };
+
+    // Alle 271 Einträge aufbauen
+    const ALL_ITEMS = [];
+    for (const u of PACKED.ui) {
+      const prompt = u.sk ? `${u.b} ${PACKED.styles[u.sk]}` : u.b;
+      ALL_ITEMS.push({
+        id: u.p,
+        title: u.t,
+        path: u.p,
+        ratio: u.r,
+        prio: u.pr,
+        cat: 'ui',
+        era: '',
+        group: u.sec,
+        prompt
+      });
+    }
+    for (const [eraKey, eraObj] of Object.entries(PACKED.eras)) {
+      for (const body of eraObj.bodies) {
+        for (const v of PACKED.variants) {
+          const pad = String(v.n).padStart(2, '0');
+          const path = `public/vehicles/${body.id}_${eraKey}_v${pad}.webp`;
+          const prompt = `${eraObj.prefix}${eraObj.desc}; ${body.desc}; design variant #${v.n} (${v.label}): ${v.desc}. ${PACKED.styles.v}`;
+          ALL_ITEMS.push({
+            id: path,
+            title: `${body.label} · v${pad} ${v.label}`,
+            path,
+            ratio: '16:9',
+            prio: v.n === 1 || v.n === 3 || v.n === 5 ? 'Hoch' : 'Mittel',
+            cat: 'vehicle',
+            era: eraKey,
+            group: `${body.label} (${body.id}_${eraKey})`,
+            prompt
+          });
+        }
+      }
+    }
+
+    const STORAGE_KEY = 'automagnat_prompt_done_v1';
+    let doneSet = new Set();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) doneSet = new Set(JSON.parse(raw));
+    } catch {}
+
+    function saveDone() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify([...doneSet]));
+      } catch {}
+    }
+
+    let activeTab = 'high_ui';
+    let searchQuery = '';
+    let selectedGroup = '';
+    let onlyOpen = false;
+    let lastCopiedId = null;
+    let toastTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    async function copyText(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {}
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    function getTabItems() {
+      if (activeTab === 'high_ui') return ALL_ITEMS.filter((x) => x.cat === 'ui' && x.prio === 'Hoch');
+      if (activeTab === 'all_ui') return ALL_ITEMS.filter((x) => x.cat === 'ui');
+      if (activeTab === '1900s' || activeTab === '1920s' || activeTab === '1930s') {
+        return ALL_ITEMS.filter((x) => x.era === activeTab);
+      }
+      return ALL_ITEMS;
+    }
+
+    function getFilteredItems() {
+      const q = searchQuery.trim().toLowerCase();
+      return getTabItems().filter((x) => {
+        if (selectedGroup && x.group !== selectedGroup) return false;
+        if (onlyOpen && doneSet.has(x.id)) return false;
+        if (!q) return true;
+        return (
+          x.title.toLowerCase().includes(q) ||
+          x.path.toLowerCase().includes(q) ||
+          x.group.toLowerCase().includes(q) ||
+          x.prompt.toLowerCase().includes(q)
+        );
+      });
+    }
+
+    function escapeHtml(s) {
+      return s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function updateGroupDropdown() {
+      const sel = $('group-select');
+      const groups = [...new Set(getTabItems().map((x) => x.group))];
+      if (selectedGroup && !groups.includes(selectedGroup)) selectedGroup = '';
+      sel.innerHTML =
+        `<option value="">Alle Gruppen (${groups.length})</option>` +
+        groups
+          .map(
+            (g) =>
+              `<option value="${escapeHtml(g)}" ${g === selectedGroup ? 'selected' : ''}>${escapeHtml(g)}</option>`
+          )
+          .join('');
+    }
+
+    function updateProgress() {
+      const done = doneSet.size;
+      const total = ALL_ITEMS.length;
+      const pct = Math.round((done / total) * 100);
+      $('progress-text').textContent = `Erledigt: ${done} / ${total} (${pct} %)`;
+      $('progress-bar').style.width = `${pct}%`;
+    }
+
+    function prioBadge(pr) {
+      if (pr === 'Hoch') {
+        return `<span class="rounded-full px-2 py-0.5 text-xs font-semibold border border-[var(--primary)] text-[var(--primary)]">Hoch</span>`;
+      }
+      if (pr === 'Mittel') {
+        return `<span class="rounded-full px-2 py-0.5 text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)]">Mittel</span>`;
+      }
+      return `<span class="rounded-full px-2 py-0.5 text-xs font-medium border border-[var(--card-border)] text-[var(--muted-foreground)]">Niedrig</span>`;
+    }
+
+    function renderTabs() {
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const active = btn.dataset.tab === activeTab;
+        btn.className = active
+          ? 'tab-btn min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer shrink-0'
+          : 'tab-btn min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition cursor-pointer shrink-0';
+      });
+    }
+
+    function render() {
+      renderTabs();
+      updateGroupDropdown();
+      updateProgress();
+
+      const items = getFilteredItems();
+      $('visible-count').textContent = `${items.length} angezeigt`;
+
+      const container = $('cards-container');
+      const empty = $('empty-state');
+      if (items.length === 0) {
+        container.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      container.innerHTML = items
+        .map((item) => {
+          const isDone = doneSet.has(item.id);
+          const isCopied = lastCopiedId === item.id;
+          return `
+            <article class="bg-[var(--card)] border ${
+              isDone ? 'border-[var(--success)] opacity-75' : 'border-[var(--border)]'
+            } rounded-xl p-3.5 sm:p-4 space-y-2.5 transition">
+              <div class="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  data-check="${escapeHtml(item.id)}"
+                  ${isDone ? 'checked' : ''}
+                  aria-label="Als erledigt markieren"
+                  class="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)] cursor-pointer"
+                />
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <h2 class="text-sm font-bold leading-snug ${isDone ? 'line-through text-[var(--muted-foreground)]' : ''}">
+                      ${escapeHtml(item.title)}
+                    </h2>
+                    ${prioBadge(item.prio)}
+                    <span class="rounded px-2 py-0.5 text-xs font-mono bg-[var(--secondary)] text-[var(--secondary-foreground)]">${escapeHtml(item.ratio)}</span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--muted-foreground)]">
+                    <span>${escapeHtml(item.group)}</span>
+                    <span>·</span>
+                    <code class="text-xs text-[var(--code-foreground)] break-all">${escapeHtml(item.path)}</code>
+                  </div>
+                </div>
+              </div>
+
+              <pre class="whitespace-pre-wrap break-words rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-2.5 text-xs leading-relaxed text-[var(--foreground)] font-mono">${escapeHtml(item.prompt)}</pre>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-copy-prompt="${escapeHtml(item.id)}"
+                  class="min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    isCopied
+                      ? 'bg-[var(--success)] text-[var(--primary-foreground)]'
+                      : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90'
+                  }"
+                >
+                  ${isCopied ? 'Kopiert ✓' : 'Prompt kopieren'}
+                </button>
+                <button
+                  type="button"
+                  data-copy-path="${escapeHtml(item.id)}"
+                  class="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 transition cursor-pointer"
+                >
+                  Dateipfad kopieren
+                </button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    // Events
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.tab;
+        selectedGroup = '';
+        render();
+      });
+    });
+
+    $('search-input').addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      render();
+    });
+
+    $('group-select').addEventListener('change', (e) => {
+      selectedGroup = e.target.value;
+      render();
+    });
+
+    $('opt-only-open').addEventListener('change', (e) => {
+      onlyOpen = e.target.checked;
+      render();
+    });
+
+    $('btn-reset-progress').addEventListener('click', () => {
+      if (doneSet.size === 0) return;
+      doneSet.clear();
+      saveDone();
+      render();
+      showToast('Fortschritt zurückgesetzt.');
+    });
+
+    $('btn-copy-next').addEventListener('click', async () => {
+      const next = getFilteredItems().find((x) => !doneSet.has(x.id));
+      if (!next) {
+        showToast('Alle sichtbaren Prompts sind bereits erledigt!');
+        return;
+      }
+      const ok = await copyText(next.prompt);
+      if (ok) {
+        lastCopiedId = next.id;
+        if ($('opt-autocheck').checked) {
+          doneSet.add(next.id);
+          saveDone();
+        }
+        render();
+        showToast(`Kopiert (${next.ratio}): ${next.title}`);
+      } else {
+        showToast('Kopieren fehlgeschlagen — bitte manuell markieren.');
+      }
+    });
+
+    $('btn-copy-batch').addEventListener('click', async () => {
+      const items = getFilteredItems();
+      if (items.length === 0) return;
+      const block = items
+        .map(
+          (item, idx) =>
+            `${idx + 1}. [${item.ratio}] ${item.title} (${item.path})\n${item.prompt}`
+        )
+        .join('\n\n');
+      const ok = await copyText(block);
+      if (ok) {
+        showToast(`${items.length} Prompts als Block kopiert!`);
+      } else {
+        showToast('Block-Kopie fehlgeschlagen.');
+      }
+    });
+
+    $('cards-container').addEventListener('click', async (e) => {
+      const promptBtn = e.target.closest('[data-copy-prompt]');
+      if (promptBtn) {
+        const id = promptBtn.dataset.copyPrompt;
+        const item = ALL_ITEMS.find((x) => x.id === id);
+        if (!item) return;
+        const ok = await copyText(item.prompt);
+        if (ok) {
+          lastCopiedId = id;
+          if ($('opt-autocheck').checked) {
+            doneSet.add(id);
+            saveDone();
+          }
+          render();
+          showToast(`Kopiert (${item.ratio}): ${item.title}`);
+        } else {
+          showToast('Kopieren fehlgeschlagen — bitte manuell markieren.');
+        }
+        return;
+      }
+
+      const pathBtn = e.target.closest('[data-copy-path]');
+      if (pathBtn) {
+        const id = pathBtn.dataset.copyPath;
+        const item = ALL_ITEMS.find((x) => x.id === id);
+        if (!item) return;
+        const ok = await copyText(item.path);
+        showToast(ok ? `Pfad kopiert: ${item.path}` : 'Kopieren fehlgeschlagen.');
+      }
+    });
+
+    $('cards-container').addEventListener('change', (e) => {
+      const cb = e.target.closest('[data-check]');
+      if (!cb) return;
+      const id = cb.dataset.check;
+      if (cb.checked) doneSet.add(id);
+      else doneSet.delete(id);
+      saveDone();
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
