@@ -14,6 +14,8 @@ export interface QuarterFinanceParams {
   taxRatePct: number;
   managerSalariesUsd?: number;
   staffWagesUsd?: number;
+  dealerNetworkCostsUsd?: number;
+  warrantyCostsUsd?: number;
   inventoryHoldingUsd?: number;
   extraMarketingExpenseUsd?: number;
   quarterIndex?: number;
@@ -170,6 +172,8 @@ export function finalizeQuarterFinances(
     params.managerSalariesUsd ?? computeManagerSalariesUsd(company)
   );
   const staffWagesUsd = Math.round(Math.max(0, params.staffWagesUsd ?? 0));
+  const dealerNetworkCostsUsd = Math.round(Math.max(0, params.dealerNetworkCostsUsd ?? 0));
+  const warrantyCostsUsd = Math.round(Math.max(0, params.warrantyCostsUsd ?? 0));
   const inventoryHoldingUsd = Math.round(
     params.inventoryHoldingUsd ?? computeInventoryHoldingUsd(company)
   );
@@ -222,6 +226,8 @@ export function finalizeQuarterFinances(
     marketingExpenseUsd -
     managerSalariesUsd -
     staffWagesUsd -
+    dealerNetworkCostsUsd -
+    warrantyCostsUsd -
     inventoryHoldingUsd -
     params.penaltiesAndRecallsUsd +
     params.licenseNetUsd -
@@ -274,6 +280,8 @@ export function finalizeQuarterFinances(
     marketingExpenseUsd,
     managerSalariesUsd,
     staffWagesUsd,
+    dealerNetworkCostsUsd,
+    warrantyCostsUsd,
     inventoryHoldingUsd,
     penaltiesAndRecallsUsd: Math.round(params.penaltiesAndRecallsUsd),
     licenseNetUsd: Math.round(params.licenseNetUsd),

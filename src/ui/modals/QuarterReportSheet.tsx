@@ -71,6 +71,8 @@ export const QuarterReportSheet: React.FC = () => {
     { label: 'Marketingbudget', amount: -fs.marketingExpenseUsd },
     { label: 'Abteilungsleiter-Gehälter', amount: -fs.managerSalariesUsd },
     { label: 'Fachkräfte-Löhne', amount: -(fs.staffWagesUsd ?? 0) },
+    { label: 'Händlernetz-Betriebskosten', amount: -(fs.dealerNetworkCostsUsd ?? 0) },
+    { label: 'Garantie & Gewährleistung', amount: -(fs.warrantyCostsUsd ?? 0) },
     { label: 'Lagerhaltung & Abschreibung', amount: -fs.inventoryHoldingUsd },
     { label: 'Strafen & Rückrufe', amount: -fs.penaltiesAndRecallsUsd },
     { label: 'Patent-Lizenzen (netto)', amount: fs.licenseNetUsd, signed: true },

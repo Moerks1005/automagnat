@@ -30,7 +30,12 @@ import {
 import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { type MarketsSubTab, useUiStore } from '../../store/useUiStore';
+import {
+  DEALER_TIER_CONFIG,
+  getCompanyRegionDealership,
+} from '../../engine/modules/distribution';
 import { BottomSheet } from '../components/BottomSheet';
+import { DealerNetworkPanel } from '../components/DealerNetworkPanel';
 import { GlobalModelsCatalog } from '../components/GlobalModelsCatalog';
 import {
   EraCard,
@@ -208,6 +213,15 @@ export const MarketsTab: React.FC = () => {
       const dealerPct = Math.round(
         (gameState.playerCompany.dealerPresence[region.id] ?? 0) * 100
       );
+      const dealerNet = getCompanyRegionDealership(
+        gameState.playerCompany,
+        region.id,
+        STATIC_DATASET
+      );
+      const dealerTierLabel = DEALER_TIER_CONFIG[dealerNet.tier].shortLabel;
+      const awarenessPct = Math.round(
+        gameState.playerCompany.regionalBrandAwareness?.[region.id] ?? 0
+      );
       const hasFactory = gameState.playerCompany.factories.some(
         (f) => f.regionId === region.id
       );
@@ -273,6 +287,9 @@ export const MarketsTab: React.FC = () => {
         name,
         sharePct,
         dealerPct,
+        dealerNet,
+        dealerTierLabel,
+        awarenessPct,
         hasFactory,
         complianceStatus,
         complianceLabel,
@@ -290,6 +307,8 @@ export const MarketsTab: React.FC = () => {
         name: e.name,
         complianceStatus: e.complianceStatus,
         marketSharePct: e.sharePct,
+        dealerPct: e.dealerPct,
+        awarenessPct: e.awarenessPct,
         demandScore: e.demandScore,
         hasFactory: e.hasFactory,
       })),
@@ -352,8 +371,9 @@ export const MarketsTab: React.FC = () => {
             value={marketsSubTab}
             onChange={setMarketsSubTab}
             options={[
-              { value: 'regions', label: 'Regionen & Weltkarte' },
-              { value: 'models', label: 'Alle Modelle & Konkurrenz' },
+              { value: 'regions', label: 'Weltkarte' },
+              { value: 'dealerships', label: 'Händlernetz & Garantie' },
+              { value: 'models', label: 'Konkurrenz' },
             ]}
           />
         </div>
@@ -371,15 +391,20 @@ export const MarketsTab: React.FC = () => {
 
       {marketsSubTab === 'models' ? (
         <GlobalModelsCatalog />
+      ) : marketsSubTab === 'dealerships' ? (
+        <DealerNetworkPanel initialRegionId={selectedRegionId} />
       ) : (
         <>
           {/* Map Mode Switcher */}
           <SegmentedTabs<WorldMapMode>
             value={mapMode}
             onChange={setMapMode}
+            size="sm"
             options={[
-              { value: 'compliance', label: 'Regulierung' },
-              { value: 'share', label: 'Marktanteil' },
+              { value: 'dealers', label: 'Händlernetz' },
+              { value: 'awareness', label: 'Bekanntheit' },
+              { value: 'compliance', label: 'Gesetze' },
+              { value: 'share', label: 'Anteil' },
               { value: 'demand', label: 'Nachfrage' },
             ]}
           />
@@ -472,16 +497,16 @@ export const MarketsTab: React.FC = () => {
                     <div className="font-ui text-[10px] uppercase text-[var(--text-muted)]">
                       Händlernetz
                     </div>
-                    <div className="font-mono-num font-bold text-[var(--text-primary)]">
-                      {entry.dealerPct} %
+                    <div className="font-mono-num font-bold text-[var(--text-primary)] truncate">
+                      {entry.dealerTierLabel} ({entry.dealerPct}%)
                     </div>
                   </div>
                   <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5">
                     <div className="font-ui text-[10px] uppercase text-[var(--text-muted)]">
-                      Marktanteil
+                      Bekanntheit / Anteil
                     </div>
                     <div className="font-mono-num font-bold text-[var(--accent-text)]">
-                      {entry.sharePct.toFixed(1).replace('.', ',')} %
+                      {entry.awarenessPct} % · {entry.sharePct.toFixed(1).replace('.', ',')} %
                     </div>
                   </div>
                 </div>
@@ -606,10 +631,16 @@ export const MarketsTab: React.FC = () => {
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-ui">
                 <span>
                   Händlernetz:{' '}
-                  <strong className="font-mono-num">{selectedEntry.dealerPct} %</strong>
+                  <strong className="font-mono-num">
+                    {selectedEntry.dealerTierLabel} ({selectedEntry.dealerPct} %)
+                  </strong>
                 </span>
                 <span>
-                  Ihr Marktanteil:{' '}
+                  Bekanntheit:{' '}
+                  <strong className="font-mono-num">{selectedEntry.awarenessPct} %</strong>
+                </span>
+                <span>
+                  Marktanteil:{' '}
                   <strong className="font-mono-num text-[var(--accent-text)]">
                     {selectedEntry.sharePct.toFixed(1).replace('.', ',')} %
                   </strong>
@@ -620,6 +651,17 @@ export const MarketsTab: React.FC = () => {
                   </span>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMarketsSubTab('dealerships');
+                }}
+                className="era-btn era-btn-secondary mt-2.5 w-full min-h-[42px] text-xs"
+              >
+                <Store className="h-4 w-4 text-[var(--accent-text)]" />
+                <span>Händlernetz, Service & Regional-Kampagne verwalten</span>
+              </button>
 
               {selectedEntry.rState &&
                 Math.abs(selectedEntry.rState.effectiveDemandMultiplier - 1) > 0.01 && (

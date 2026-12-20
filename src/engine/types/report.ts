@@ -16,6 +16,8 @@ export interface IncomeStatement {
   marketingExpenseUsd: number;
   managerSalariesUsd: number;
   staffWagesUsd?: number;
+  dealerNetworkCostsUsd?: number;
+  warrantyCostsUsd?: number;
   inventoryHoldingUsd: number;
   penaltiesAndRecallsUsd: number;
   licenseNetUsd: number;

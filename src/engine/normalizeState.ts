@@ -1,8 +1,14 @@
 import { evaluateModelMediaReview } from './modules/mediaReview';
 import { createInitialMagazineState, ensureMagazineState } from './modules/autoFotoMagazine';
+import {
+  buildInitialBrandAwareness,
+  buildInitialRegionalDealerships,
+  computeRegionBranchCount,
+  syncCompanyDealerPresence,
+} from './modules/distribution';
 import { buildStartingAiSkillsAndStaff, defaultPlayerStaffTiers } from './modules/skillsWorkforce';
 import type { EraDefinition, StaticGameDataset } from './types/dataSchemas';
-import type { CompanyState, GameState } from './types/gameState';
+import type { CompanyState, DealerNetworkTier, GameState } from './types/gameState';
 
 function resolveEra(dataset: StaticGameDataset, year: number): EraDefinition {
   const exact = dataset.eras.find((e) => year >= e.startYear && year <= e.endYear);
@@ -22,6 +28,63 @@ function normalizeCompany(
 ): CompanyState {
   if (!Array.isArray(company.marketingCampaigns)) {
     company.marketingCampaigns = [];
+  }
+  if (!Array.isArray(company.regionalBrandCampaigns)) {
+    company.regionalBrandCampaigns = [];
+  }
+  if (!company.warrantyPolicy) {
+    company.warrantyPolicy = 'statutory';
+  }
+  if (company.lastQuarterWarrantyCostUsd === undefined) {
+    company.lastQuarterWarrantyCostUsd = 0;
+  }
+  if (company.lastQuarterDealerNetworkCostUsd === undefined) {
+    company.lastQuarterDealerNetworkCostUsd = 0;
+  }
+  if (!company.regionalDealerships) {
+    const base = buildInitialRegionalDealerships(
+      company.homeRegionId,
+      dataset,
+      company.isPlayer,
+      !company.isPlayer
+    );
+    // Migrate legacy dealerPresence values if savegame already had established presence
+    for (const region of dataset.regions) {
+      const legacyPres = company.dealerPresence?.[region.id] ?? 0;
+      if (legacyPres >= 0.78) {
+        const tier: DealerNetworkTier = 'small_towns';
+        base[region.id] = {
+          tier,
+          branchCount: computeRegionBranchCount(region.id, tier, dataset),
+          serviceLevel: 0,
+        };
+      } else if (legacyPres >= 0.48) {
+        const tier: DealerNetworkTier = 'major_cities';
+        base[region.id] = {
+          tier,
+          branchCount: computeRegionBranchCount(region.id, tier, dataset),
+          serviceLevel: 0,
+        };
+      } else if (legacyPres >= 0.22) {
+        const tier: DealerNetworkTier = 'capitals';
+        base[region.id] = {
+          tier,
+          branchCount: computeRegionBranchCount(region.id, tier, dataset),
+          serviceLevel: 0,
+        };
+      }
+    }
+    company.regionalDealerships = base;
+  }
+  syncCompanyDealerPresence(company, state.date.year, dataset);
+
+  if (!company.regionalBrandAwareness) {
+    company.regionalBrandAwareness = buildInitialBrandAwareness(
+      company.homeRegionId,
+      dataset,
+      company.isPlayer,
+      !company.isPlayer
+    );
   }
 
   if (!Array.isArray(company.unlockedSkillIds)) {

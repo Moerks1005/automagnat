@@ -12,6 +12,17 @@ import {
   recordMagazineArticle,
 } from './modules/autoFotoMagazine';
 import {
+  REGIONAL_CAMPAIGN_FOCUS_META,
+  computeActiveRegionalBrandCampaignSpendUsd,
+  computeCompanyDealerNetworkQuarterlyCost,
+  computeCompanyWarrantyCosts,
+  computeDealerTierChangeCost,
+  computeServiceLevelChangeCost,
+  getCompanyRegionDealership,
+  syncCompanyDealerPresence,
+  updateRegionalBrandAwareness,
+} from './modules/distribution';
+import {
   applyActiveEventsToMacro,
   getActiveMacroInterestDeltaPct,
   processMacroEventsAndTriggers,
@@ -52,6 +63,7 @@ import type {
   GlobalModelRankingEntry,
   LoanRecord,
   ModelMarketingCampaign,
+  RegionalBrandCampaign,
 } from './types/gameState';
 import type {
   HistorySnapshot,
@@ -385,6 +397,113 @@ function applyPlayerCommandsInternal(
 
       case 'cancelModelCampaign': {
         player.marketingCampaigns = (player.marketingCampaigns ?? []).filter(
+          (c) => c.id !== cmd.payload.campaignId
+        );
+        break;
+      }
+
+      case 'setRegionalDealerTier': {
+        const { regionId, tier } = cmd.payload;
+        const regionExists = dataset.regions.some((r) => r.id === regionId);
+        if (regionExists) {
+          const hasActiveFactory = player.factories.some(
+            (f) => f.regionId === regionId && f.status === 'active'
+          );
+          if (tier === 'factory_direct' && !hasActiveFactory) {
+            break;
+          }
+          if (!player.regionalDealerships) {
+            player.regionalDealerships = {};
+          }
+          const current = getCompanyRegionDealership(player, regionId, dataset);
+          if (current.tier !== tier) {
+            const wageIndex = state.regionStates[regionId]?.macro.wageIndex ?? 1.0;
+            const { setupCostUsd, newBranchCount } = computeDealerTierChangeCost(
+              current,
+              tier,
+              regionId,
+              dataset,
+              wageIndex
+            );
+            if (setupCostUsd > 0) {
+              player.cashUsd -= setupCostUsd;
+              cashDeltaUsd -= setupCostUsd;
+            }
+            player.regionalDealerships[regionId] = {
+              tier,
+              branchCount: newBranchCount,
+              serviceLevel: tier === 'none' || tier === 'factory_direct' ? 0 : current.serviceLevel,
+            };
+            syncCompanyDealerPresence(player, state.date.year, dataset);
+            manualOverrideKeys.add(`dealer:${regionId}`);
+          }
+        }
+        break;
+      }
+
+      case 'setRegionalServiceLevel': {
+        const { regionId, serviceLevel } = cmd.payload;
+        if (!player.regionalDealerships) {
+          player.regionalDealerships = {};
+        }
+        const current = getCompanyRegionDealership(player, regionId, dataset);
+        if (
+          current.tier !== 'none' &&
+          current.tier !== 'factory_direct' &&
+          current.serviceLevel !== serviceLevel
+        ) {
+          const wageIndex = state.regionStates[regionId]?.macro.wageIndex ?? 1.0;
+          const upgradeCost = computeServiceLevelChangeCost(current, serviceLevel, wageIndex);
+          if (upgradeCost > 0) {
+            player.cashUsd -= upgradeCost;
+            cashDeltaUsd -= upgradeCost;
+          }
+          player.regionalDealerships[regionId] = {
+            ...current,
+            serviceLevel,
+          };
+          syncCompanyDealerPresence(player, state.date.year, dataset);
+          manualOverrideKeys.add(`dealer_service:${regionId}`);
+        }
+        break;
+      }
+
+      case 'setWarrantyPolicy': {
+        player.warrantyPolicy = cmd.payload.policy;
+        manualOverrideKeys.add('warranty_policy');
+        break;
+      }
+
+      case 'startRegionalBrandCampaign': {
+        const { regionId, focus, quarterlyBudgetUsd, durationQuarters } = cmd.payload;
+        const meta = REGIONAL_CAMPAIGN_FOCUS_META[focus];
+        const regionExists = dataset.regions.some((r) => r.id === regionId);
+        if (meta && regionExists) {
+          const budget = clamp(
+            Math.round(quarterlyBudgetUsd),
+            meta.minBudgetUsd,
+            meta.maxBudgetUsd
+          );
+          const duration = clamp(Math.round(durationQuarters), 1, 4);
+          const existing = (player.regionalBrandCampaigns ?? []).filter(
+            (c) => !(c.regionId === regionId && c.focus === focus)
+          );
+          const newCamp: RegionalBrandCampaign = {
+            id: `regcamp_p_${uidSuffix}`,
+            regionId,
+            focus,
+            quarterlyBudgetUsd: budget,
+            quartersTotal: duration,
+            quartersRemaining: duration,
+            startedQuarter: currentQ,
+          };
+          player.regionalBrandCampaigns = [...existing, newCamp];
+        }
+        break;
+      }
+
+      case 'cancelRegionalBrandCampaign': {
+        player.regionalBrandCampaigns = (player.regionalBrandCampaigns ?? []).filter(
           (c) => c.id !== cmd.payload.campaignId
         );
         break;
@@ -1078,6 +1197,19 @@ export function stepQuarter(
     nextState.playerCompany,
     playerHomeMacro?.wageIndex ?? 1.0
   );
+  const playerDealerCostUsd = computeCompanyDealerNetworkQuarterlyCost(
+    nextState.playerCompany,
+    nextState,
+    dataset
+  );
+  const playerWarrantySummary = computeCompanyWarrantyCosts(
+    nextState.playerCompany,
+    simYear,
+    dataset
+  );
+  nextState.playerCompany.lastQuarterDealerNetworkCostUsd = playerDealerCostUsd;
+  nextState.playerCompany.lastQuarterWarrantyCostUsd = playerWarrantySummary.totalCostUsd;
+
   const playerFinancialSummary = finalizeQuarterFinances(nextState.playerCompany, {
     revenueUsd: marketRes.revenueByCompany[playerId] ?? 0,
     cogsUsd:
@@ -1093,8 +1225,12 @@ export function stepQuarter(
     baseRatePct: effectiveBaseRatePct,
     taxRatePct,
     staffWagesUsd: playerStaffWagesUsd,
+    dealerNetworkCostsUsd: playerDealerCostUsd,
+    warrantyCostsUsd: playerWarrantySummary.totalCostUsd,
     inventoryHoldingUsd: marketRes.inventoryHoldingByCompany[playerId] ?? 0,
-    extraMarketingExpenseUsd: computeActiveCampaignSpendUsd(nextState.playerCompany),
+    extraMarketingExpenseUsd:
+      computeActiveCampaignSpendUsd(nextState.playerCompany) +
+      computeActiveRegionalBrandCampaignSpendUsd(nextState.playerCompany),
     quarterIndex: simQuarterNumber,
   });
 
@@ -1104,6 +1240,11 @@ export function stepQuarter(
     }
     const aiHomeMacro = nextState.regionStates[ai.homeRegionId]?.macro;
     const aiStaffWagesUsd = computeStaffQuarterlyWagesUsd(ai, aiHomeMacro?.wageIndex ?? 1.0);
+    const aiDealerCostUsd = computeCompanyDealerNetworkQuarterlyCost(ai, nextState, dataset);
+    const aiWarrantySummary = computeCompanyWarrantyCosts(ai, simYear, dataset);
+    ai.lastQuarterDealerNetworkCostUsd = aiDealerCostUsd;
+    ai.lastQuarterWarrantyCostUsd = aiWarrantySummary.totalCostUsd;
+
     finalizeQuarterFinances(ai, {
       revenueUsd: marketRes.revenueByCompany[ai.id] ?? 0,
       cogsUsd:
@@ -1119,8 +1260,11 @@ export function stepQuarter(
       baseRatePct: effectiveBaseRatePct,
       taxRatePct,
       staffWagesUsd: aiStaffWagesUsd,
+      dealerNetworkCostsUsd: aiDealerCostUsd,
+      warrantyCostsUsd: aiWarrantySummary.totalCostUsd,
       inventoryHoldingUsd: marketRes.inventoryHoldingByCompany[ai.id] ?? 0,
-      extraMarketingExpenseUsd: computeActiveCampaignSpendUsd(ai),
+      extraMarketingExpenseUsd:
+        computeActiveCampaignSpendUsd(ai) + computeActiveRegionalBrandCampaignSpendUsd(ai),
       quarterIndex: simQuarterNumber,
     });
   }
@@ -1146,11 +1290,17 @@ export function stepQuarter(
     };
   }
 
-  // Stage 11: 4-Axis Brand Image Drift & Campaign Countdown
-  updateCompanyBrandImages(nextState, dataset);
+  // Stage 11: Regional Brand Awareness, 4-Axis Brand Image Drift & Campaign Countdown
+  updateRegionalBrandAwareness(nextState, dataset, marketRes.salesByCompanyRegion);
+  updateCompanyBrandImages(nextState, dataset, marketRes.salesByCompanyRegion);
   for (const company of [nextState.playerCompany, ...nextState.aiCompanies]) {
     if (company.marketingCampaigns && company.marketingCampaigns.length > 0) {
       company.marketingCampaigns = company.marketingCampaigns
+        .map((c) => ({ ...c, quartersRemaining: c.quartersRemaining - 1 }))
+        .filter((c) => c.quartersRemaining > 0);
+    }
+    if (company.regionalBrandCampaigns && company.regionalBrandCampaigns.length > 0) {
+      company.regionalBrandCampaigns = company.regionalBrandCampaigns
         .map((c) => ({ ...c, quartersRemaining: c.quartersRemaining - 1 }))
         .filter((c) => c.quartersRemaining > 0);
     }

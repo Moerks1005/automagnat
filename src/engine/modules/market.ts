@@ -1,4 +1,12 @@
 import { MARKETING_CAMPAIGN_TYPES } from '../../data/extraFeatures';
+import {
+  WARRANTY_POLICY_CONFIG,
+  computeAwarenessDemandFactor,
+  computeEffectiveDealerReach,
+  computeRegionalDealerThroughputCap,
+  getCompanyRegionDealership,
+  syncCompanyDealerPresence,
+} from './distribution';
 import type {
   AttributeKey,
   BodyStyleDefinition,
@@ -124,6 +132,7 @@ export interface GlobalMarketSimulationResult {
   revenueByCompany: Record<string, number>;
   salesUnitsByCompany: Record<string, number>;
   modelSalesByCompany: Record<string, Record<string, ModelSaleStat>>;
+  salesByCompanyRegion: Map<string, Record<string, number>>;
   inventoryHoldingByCompany: Record<string, number>;
   regulatoryPenaltiesByCompany: Record<string, number>;
   extraOptionCogsByCompany: Record<string, number>;
@@ -327,6 +336,12 @@ function computeModelSegmentUtility(
   const discontinuedPenalty = model.status === 'discontinued' ? -0.85 : 0;
   const mediaScore = model.mediaReview ? (3.0 - model.mediaReview.overallGrade) * 0.28 : 0;
   const campaignEffects = getModelCampaignEffects(company, model.id, regionId);
+  const warrantyCfg =
+    WARRANTY_POLICY_CONFIG[company.warrantyPolicy ?? 'statutory'] ??
+    WARRANTY_POLICY_CONFIG.statutory;
+  const warrantySegScale =
+    segment === 'economy' || segment === 'family' || segment === 'utility' ? 1.15 : 0.85;
+  const warrantyScore = warrantyCfg.buyerUtilityBonus * warrantySegScale;
 
   return (
     priceScore +
@@ -339,60 +354,9 @@ function computeModelSegmentUtility(
     stalePenalty +
     discontinuedPenalty +
     mediaScore +
-    campaignEffects.utilityBoost
+    campaignEffects.utilityBoost +
+    warrantyScore
   );
-}
-
-function updateDealerPresence(
-  company: CompanyState,
-  regionIds: string[],
-  shippedOrStockedRegions: Set<string>
-): void {
-  const activeModels = company.models.filter(
-    (m) => m.status === 'active' || m.status === 'facelift'
-  );
-  const enabledRegions = new Set<string>();
-  for (const model of activeModels) {
-    for (const [rId, enabled] of Object.entries(model.regionalSalesEnabled)) {
-      if (enabled) enabledRegions.add(rId);
-    }
-  }
-  const activeCount = Math.max(1, enabledRegions.size);
-  const mktBoostPerEnabled = Math.min(
-    0.045,
-    (Math.max(0, company.marketingBudgetUsd) / (activeCount * 5000)) * 0.032
-  );
-
-  for (const regionId of regionIds) {
-    const prev = company.dealerPresence[regionId] ?? (regionId === company.homeRegionId ? 0.55 : 0);
-    const hasFactory = company.factories.some(
-      (f) => f.regionId === regionId && f.status === 'active'
-    );
-    const hasStockOrSales = shippedOrStockedRegions.has(regionId);
-    const isEnabled = enabledRegions.has(regionId);
-
-    let delta = 0;
-    if (hasFactory) delta += 0.045;
-    if (hasStockOrSales) delta += 0.032;
-    if (isEnabled && company.marketingBudgetUsd > 0) delta += mktBoostPerEnabled;
-
-    // Model marketing campaign dealer boost in this region
-    let campaignDealerBoost = 0;
-    for (const model of activeModels) {
-      campaignDealerBoost += getModelCampaignEffects(company, model.id, regionId).dealerBoost;
-    }
-    delta += Math.min(0.085, campaignDealerBoost);
-
-    if (!hasFactory && !hasStockOrSales && !isEnabled && campaignDealerBoost <= 0) {
-      delta -= 0.015;
-    }
-
-    const floor = regionId === company.homeRegionId ? 0.2 : 0;
-    company.dealerPresence[regionId] = Math.max(
-      floor,
-      Math.min(1.0, Number((prev + delta).toFixed(3)))
-    );
-  }
 }
 
 export function runGlobalMarketSimulation(
@@ -408,23 +372,25 @@ export function runGlobalMarketSimulation(
   const revenueByCompany: Record<string, number> = {};
   const salesUnitsByCompany: Record<string, number> = {};
   const modelSalesByCompany: Record<string, Record<string, ModelSaleStat>> = {};
+  const salesByCompanyRegion = new Map<string, Record<string, number>>();
   const inventoryHoldingByCompany: Record<string, number> = {};
   const regulatoryPenaltiesByCompany: Record<string, number> = {};
   const extraOptionCogsByCompany: Record<string, number> = {};
 
-  // Track which regions each company has stock in before sales (for dealer presence growth)
-  const stockedRegionsByCompany = new Map<string, Set<string>>();
   // Track per-model per-region sales for topRegionId & model summaries
   const modelRegionSales = new Map<string, Map<string, { units: number; revenue: number }>>();
 
   for (const company of companies) {
+    // Keep dealerPresence strictly synced with explicit dealership network
+    syncCompanyDealerPresence(company, state.date.year, dataset);
+
     revenueByCompany[company.id] = 0;
     salesUnitsByCompany[company.id] = 0;
     modelSalesByCompany[company.id] = {};
+    salesByCompanyRegion.set(company.id, {});
     inventoryHoldingByCompany[company.id] = 0;
     regulatoryPenaltiesByCompany[company.id] = 0;
     extraOptionCogsByCompany[company.id] = 0;
-    stockedRegionsByCompany.set(company.id, new Set<string>());
 
     for (const model of company.models) {
       model.lastQuarterUnitsSold = 0;
@@ -439,12 +405,6 @@ export function runGlobalMarketSimulation(
         topRegionId: null,
       };
       modelRegionSales.set(`${company.id}:${model.id}`, new Map());
-    }
-
-    for (const [rId, inv] of Object.entries(company.regionalInventory)) {
-      if (Object.values(inv).some((u) => u > 0)) {
-        stockedRegionsByCompany.get(company.id)?.add(rId);
-      }
     }
   }
 
@@ -482,17 +442,37 @@ export function runGlobalMarketSimulation(
       model: VehicleModel;
       priceUsd: number;
       penaltyPerUnit: number;
-      presence: number;
+      effectiveReach: number;
       velocityMult: number;
     }
 
     const candidates: Candidate[] = [];
+    const remainingDealerCapByCompany = new Map<string, number>();
+
     for (const company of companies) {
       const restricted = getRestrictedRegionSet(company, state.date.totalQuartersElapsed);
       if (restricted.has(regionId)) continue;
 
-      const presence = company.dealerPresence[regionId] ?? 0;
-      if (presence <= 0.005) continue;
+      const dealerNet = getCompanyRegionDealership(company, regionId, dataset);
+      const hasFactory = company.factories.some(
+        (f) => f.regionId === regionId && f.status === 'active'
+      );
+      const dealerReach = computeEffectiveDealerReach(dealerNet, state.date.year, hasFactory);
+      if (dealerReach <= 0.005) continue;
+
+      const throughputCap = computeRegionalDealerThroughputCap(
+        dealerNet,
+        state.date.year,
+        hasFactory
+      );
+      if (throughputCap <= 0) continue;
+      remainingDealerCapByCompany.set(company.id, throughputCap);
+
+      const awareness =
+        company.regionalBrandAwareness?.[regionId] ??
+        (regionId === company.homeRegionId ? 15 : 2);
+      const awarenessFactor = computeAwarenessDemandFactor(awareness);
+      const effectiveReach = dealerReach * awarenessFactor;
 
       const velocityMult =
         (1 + getSalesVelocityBonus(company, dataset)) *
@@ -515,7 +495,7 @@ export function runGlobalMarketSimulation(
           model,
           priceUsd,
           penaltyPerUnit,
-          presence,
+          effectiveReach,
           velocityMult,
         });
       }
@@ -557,7 +537,7 @@ export function runGlobalMarketSimulation(
         );
         const clampedU = Math.max(-12, Math.min(12, u));
         const rawWeight =
-          Math.max(0.03, cand.presence) * cand.velocityMult * Math.exp(clampedU);
+          Math.max(0.015, cand.effectiveReach) * cand.velocityMult * Math.exp(clampedU);
         return { cand, rawWeight };
       });
 
@@ -566,7 +546,9 @@ export function runGlobalMarketSimulation(
       for (let pass = 0; pass < 2; pass++) {
         if (remainingSegDemand < 0.5) break;
         const activeScored = scored.filter(
-          (s) => (remainingStock.get(`${s.cand.company.id}:${s.cand.model.id}`) ?? 0) > 0
+          (s) =>
+            (remainingStock.get(`${s.cand.company.id}:${s.cand.model.id}`) ?? 0) > 0 &&
+            (remainingDealerCapByCompany.get(s.cand.company.id) ?? 0) > 0
         );
         if (activeScored.length === 0) break;
 
@@ -577,13 +559,16 @@ export function runGlobalMarketSimulation(
 
         for (const { cand, rawWeight } of activeScored) {
           const key = `${cand.company.id}:${cand.model.id}`;
-          const avail = remainingStock.get(key) ?? 0;
+          const stockAvail = remainingStock.get(key) ?? 0;
+          const capAvail = remainingDealerCapByCompany.get(cand.company.id) ?? 0;
+          const avail = Math.min(stockAvail, capAvail);
           if (avail <= 0) continue;
 
           const desired = remainingSegDemand * (rawWeight / denom);
           const sold = Math.min(avail, Math.floor(desired + (desired >= 0.65 && pass === 0 ? 0.35 : 0)));
           if (sold > 0) {
-            remainingStock.set(key, avail - sold);
+            remainingStock.set(key, stockAvail - sold);
+            remainingDealerCapByCompany.set(cand.company.id, capAvail - sold);
             soldInPass += sold;
             totalRegionSold += sold;
             companySoldInRegion[cand.company.id] =
@@ -641,7 +626,7 @@ export function runGlobalMarketSimulation(
       cand.company.regionalInventory[regionId][cand.model.id] = left;
     }
 
-    // Store company shares (fraction of total regional market size, or of sold if totalMarketSizeUnits > 0)
+    // Store company shares & regional unit totals
     const shareDenominator = Math.max(1, totalMarketSizeUnits, totalRegionSold);
     for (const company of companies) {
       const sold = companySoldInRegion[company.id] ?? 0;
@@ -649,12 +634,16 @@ export function runGlobalMarketSimulation(
         regionState.companyMarketShares[company.id] = Number(
           (sold / shareDenominator).toFixed(4)
         );
+        const compRegMap = salesByCompanyRegion.get(company.id);
+        if (compRegMap) {
+          compRegMap[regionId] = (compRegMap[regionId] ?? 0) + sold;
+        }
       }
     }
   }
 
   // Post-sales: inventory holding costs (4.5%/Q), value decay (>4Q), scrapping (>8Q),
-  // fleet attrition, topRegionId resolution, dealer presence growth
+  // fleet attrition, topRegionId resolution
   for (const company of companies) {
     company.totalUnitsSold += salesUnitsByCompany[company.id];
     company.totalRevenueUsd += revenueByCompany[company.id];
@@ -722,18 +711,13 @@ export function runGlobalMarketSimulation(
         }
       }
     }
-
-    updateDealerPresence(
-      company,
-      regionIds,
-      stockedRegionsByCompany.get(company.id) ?? new Set<string>()
-    );
   }
 
   return {
     revenueByCompany,
     salesUnitsByCompany,
     modelSalesByCompany,
+    salesByCompanyRegion,
     inventoryHoldingByCompany,
     regulatoryPenaltiesByCompany,
     extraOptionCogsByCompany,

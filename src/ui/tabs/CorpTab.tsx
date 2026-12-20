@@ -627,6 +627,8 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                   { label: 'Marketing-Budget', value: -fs.marketingExpenseUsd },
                   { label: 'Manager-Gehälter', value: -fs.managerSalariesUsd },
                   { label: 'Fachkräfte-Löhne', value: -(fs.staffWagesUsd ?? 0) },
+                  { label: 'Händlernetz-Betriebskosten', value: -(fs.dealerNetworkCostsUsd ?? 0) },
+                  { label: 'Garantie & Gewährleistung', value: -(fs.warrantyCostsUsd ?? 0) },
                   { label: 'Lager- & Abschreibungskosten', value: -fs.inventoryHoldingUsd },
                   { label: 'Strafen & Rückrufe', value: -fs.penaltiesAndRecallsUsd },
                   { label: 'Patent-Lizenzen (Netto)', value: fs.licenseNetUsd, signed: true },

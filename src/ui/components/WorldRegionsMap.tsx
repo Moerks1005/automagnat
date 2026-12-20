@@ -1,12 +1,14 @@
 import React from 'react';
 
-export type WorldMapMode = 'compliance' | 'share' | 'demand';
+export type WorldMapMode = 'compliance' | 'dealers' | 'awareness' | 'share' | 'demand';
 
 export interface WorldRegionMapEntry {
   id: string;
   name: string;
   complianceStatus?: 'green' | 'yellow' | 'red' | 'neutral';
   marketSharePct?: number;
+  dealerPct?: number;
+  awarenessPct?: number;
   demandScore?: number; // 0..1 or 0..100
   hasFactory?: boolean;
 }
@@ -148,6 +150,23 @@ function getRegionFill(entry: WorldRegionMapEntry | undefined, mode: WorldMapMod
       default:
         return 'var(--map-land-default)';
     }
+  }
+
+  if (mode === 'dealers') {
+    const pct = entry.dealerPct ?? 0;
+    if (pct <= 0) return 'var(--map-land-default)';
+    if (pct < 25) return 'rgba(180, 120, 40, 0.42)';
+    if (pct < 55) return 'rgba(43, 110, 68, 0.45)';
+    if (pct < 85) return 'rgba(43, 110, 68, 0.72)';
+    return 'var(--status-green-border)';
+  }
+
+  if (mode === 'awareness') {
+    const aw = entry.awarenessPct ?? 0;
+    if (aw <= 3) return 'var(--map-land-default)';
+    if (aw < 25) return 'rgba(37, 99, 235, 0.30)';
+    if (aw < 60) return 'rgba(37, 99, 235, 0.62)';
+    return 'rgba(37, 99, 235, 0.90)';
   }
 
   if (mode === 'share') {
@@ -342,6 +361,22 @@ export const WorldRegionsMap: React.FC<WorldRegionsMapProps> = ({
                 <span className="h-2.5 w-2.5 rounded-full bg-[var(--status-red-border)]" />
                 Verbot
               </span>
+            </div>
+          )}
+
+          {mode === 'dealers' && (
+            <div className="flex items-center gap-2 text-[11px] font-ui text-[var(--text-secondary)]">
+              <span>Kein Netz</span>
+              <span className="h-2.5 w-14 rounded-full bg-gradient-to-r from-[var(--map-land-default)] via-[rgba(180,120,40,0.45)] to-[var(--status-green-border)] border border-[var(--border-subtle)]" />
+              <span>Flächendeckend</span>
+            </div>
+          )}
+
+          {mode === 'awareness' && (
+            <div className="flex items-center gap-2 text-[11px] font-ui text-[var(--text-secondary)]">
+              <span>Unbekannt</span>
+              <span className="h-2.5 w-14 rounded-full bg-gradient-to-r from-[var(--map-land-default)] to-[rgba(37,99,235,0.9)] border border-[var(--border-subtle)]" />
+              <span>100%</span>
             </div>
           )}
 

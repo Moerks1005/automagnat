@@ -4,14 +4,18 @@ import type {
   BodyMaterial,
   ChassisSpec,
   ComponentType,
+  DealerNetworkTier,
+  DealerServiceLevel,
   DifficultyPreset,
   EngineSpec,
   ExtraFeatureConfig,
   InteriorLevel,
   MarketingCampaignType,
   PaintFinish,
+  RegionalBrandCampaignFocus,
   TransmissionSpec,
   TuningFocus,
+  WarrantyPolicyTier,
 } from './gameState';
 
 export interface NewGameConfig {
@@ -116,6 +120,19 @@ export type PlayerCommand =
   | { type: 'toggleGrayAreaBypass'; payload: { modelId: string; regionId: string; regulationId: string; enabled: boolean } }
   | { type: 'startModelCampaign'; payload: StartModelCampaignPayload }
   | { type: 'cancelModelCampaign'; payload: { campaignId: string } }
+  | { type: 'setRegionalDealerTier'; payload: { regionId: string; tier: DealerNetworkTier } }
+  | { type: 'setRegionalServiceLevel'; payload: { regionId: string; serviceLevel: DealerServiceLevel } }
+  | { type: 'setWarrantyPolicy'; payload: { policy: WarrantyPolicyTier } }
+  | {
+      type: 'startRegionalBrandCampaign';
+      payload: {
+        regionId: string;
+        focus: RegionalBrandCampaignFocus;
+        quarterlyBudgetUsd: number;
+        durationQuarters: number;
+      };
+    }
+  | { type: 'cancelRegionalBrandCampaign'; payload: { campaignId: string } }
   | { type: 'startTechResearch'; payload: { techId: string } }
   | { type: 'unlockSkill'; payload: { skillId: string } }
   | { type: 'setDepartmentStaffTier'; payload: { departmentId: StaffDepartmentId; tier: StaffTier } }

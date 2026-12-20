@@ -3,7 +3,7 @@ import { create } from 'zustand';
 export type MainTab = 'hq' | 'rd' | 'production' | 'markets' | 'corp';
 export type RdSubTab = 'models' | 'components' | 'skills' | 'suppliers' | 'patents';
 export type CorpSubTab = 'finance' | 'loans' | 'managers' | 'settings';
-export type MarketsSubTab = 'regions' | 'models';
+export type MarketsSubTab = 'regions' | 'dealerships' | 'models';
 export type AutoFotoSection = 'tests' | 'comparisons' | 'awards' | 'rankings';
 
 export interface UiStoreState {

@@ -275,6 +275,43 @@ function describePendingCommand(
         title: `Vorstandsbeschluss`,
         detail: cmd.payload.eventId,
       };
+    case 'setRegionalDealerTier':
+      return {
+        title: `Händlernetz: ${regionNameFn(cmd.payload.regionId)}`,
+        detail: `Stufe → ${cmd.payload.tier === 'none' ? 'Kein Vertrieb' : cmd.payload.tier === 'factory_direct' ? 'Werksverkauf' : cmd.payload.tier === 'capitals' ? 'Hauptstädte' : cmd.payload.tier === 'major_cities' ? 'Großstädte' : 'Kleinstädte'}`,
+      };
+    case 'setRegionalServiceLevel':
+      return {
+        title: `Werkstattnetz: ${regionNameFn(cmd.payload.regionId)}`,
+        detail:
+          cmd.payload.serviceLevel === 2
+            ? 'Meister-Servicezentren'
+            : cmd.payload.serviceLevel === 1
+              ? 'Vertragswerkstätten'
+              : 'Nur Verkauf (Basis)',
+      };
+    case 'setWarrantyPolicy':
+      return {
+        title: 'Garantie-Richtlinie anpassen',
+        detail:
+          cmd.payload.policy === 'statutory'
+            ? 'Nur gesetzliche Gewährleistung'
+            : cmd.payload.policy === 'extended_1y'
+              ? '+1 Jahr Herstellergarantie'
+              : cmd.payload.policy === 'extended_2y'
+                ? '+2 Jahre Vollgarantie'
+                : '+3 Jahre Premium-Garantie',
+      };
+    case 'startRegionalBrandCampaign':
+      return {
+        title: `Regional-Kampagne: ${regionNameFn(cmd.payload.regionId)}`,
+        detail: `Fokus ${cmd.payload.focus} · ${formatCurrency(cmd.payload.quarterlyBudgetUsd)}/Q (${cmd.payload.durationQuarters} Q)`,
+      };
+    case 'cancelRegionalBrandCampaign':
+      return {
+        title: 'Regional-Kampagne stoppen',
+        detail: cmd.payload.campaignId,
+      };
   }
 }
 

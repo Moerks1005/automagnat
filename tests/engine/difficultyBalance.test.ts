@@ -500,12 +500,16 @@ function runRegulationIgnorerBot(homeRegionId: string, seed = 1003): BotRunSumma
 
     if (q === 0) {
       cmds.push({
+        type: 'takeLoan',
+        payload: { loanType: 'bank_loan', principalUsd: 20000, termQuarters: 20 },
+      });
+      cmds.push({
         type: 'unlockSkill',
         payload: { skillId: 'skill_multi_cylinder_casting' },
       });
       cmds.push({
         type: 'setBudgets',
-        payload: { rdBudgetUsd: 3500, marketingBudgetUsd: 1500, marketingFocus: 'sportiness' },
+        payload: { rdBudgetUsd: 3500, marketingBudgetUsd: 500, marketingFocus: 'sportiness' },
       });
       cmds.push({
         type: 'startComponentRd',
@@ -591,6 +595,18 @@ function runRegulationIgnorerBot(homeRegionId: string, seed = 1003): BotRunSumma
     }
 
     if (activeModel) {
+      if (state.playerCompany.regionalDealerships?.[homeRegionId]?.tier === 'factory_direct') {
+        cmds.push({
+          type: 'setRegionalDealerTier',
+          payload: { regionId: homeRegionId, tier: 'capitals' },
+        });
+      }
+      if (state.playerCompany.regionalDealerships?.uk_ireland?.tier === 'none' && (state.playerCompany.cashUsd > 26000 || year >= 1909)) {
+        cmds.push({
+          type: 'setRegionalDealerTier',
+          payload: { regionId: 'uk_ireland', tier: 'capitals' },
+        });
+      }
       const fac = state.playerCompany.factories[0];
       if (fac.status === 'active' && fac.assignedModelId !== activeModel.id) {
         cmds.push({
@@ -608,24 +624,22 @@ function runRegulationIgnorerBot(homeRegionId: string, seed = 1003): BotRunSumma
           type: 'setFactoryProduction',
           payload: { factoryId: fac.id, targetUnits: target },
         });
+        const hasUkDealer = state.playerCompany.regionalDealerships?.uk_ireland?.tier !== 'none';
         cmds.push({
           type: 'setExportAllocations',
           payload: {
             factoryId: fac.id,
-            allocations: {
-              [homeRegionId]: 45,
-              uk_ireland: 25,
-              us_northeast: 15,
-              france_benelux: 15,
-            },
+            allocations: hasUkDealer
+              ? { [homeRegionId]: 65, uk_ireland: 35 }
+              : { [homeRegionId]: 100 },
           },
         });
       }
-      if (year >= 1910 && state.playerCompany.rdBudgetUsd > 0) {
-        // Ignorer trims R&D instead of researching compliance tech
+      if (state.playerCompany.rdBudgetUsd > 500) {
+        // Ignorer trims R&D once car is launched instead of researching compliance tech
         cmds.push({
           type: 'setBudgets',
-          payload: { rdBudgetUsd: 500, marketingBudgetUsd: 1500, marketingFocus: 'sportiness' },
+          payload: { rdBudgetUsd: 500, marketingBudgetUsd: 500, marketingFocus: 'sportiness' },
         });
       }
     }
@@ -765,6 +779,140 @@ function queueStrategicSkillAndStaffCommands(
   }
 }
 
+function queueStrategicDealerCommands(
+  player: GameState['playerCompany'],
+  homeRegionId: string,
+  year: number,
+  cmds: PlayerCommand[],
+  inCrisis: boolean,
+  strategy: 'mass' | 'luxury'
+): void {
+  const homeNet = player.regionalDealerships?.[homeRegionId];
+  const hasAssembly = player.factories.some((f) => f.tier === 'assembly_line' && f.status === 'active');
+  const hasBatch = player.factories.some((f) => f.tier === 'batch_line' && f.status === 'active');
+
+  if (!inCrisis) {
+    const hasActiveModel = player.models.some((m) => m.status === 'active');
+    if (hasActiveModel && (!homeNet || homeNet.tier === 'factory_direct' || homeNet.tier === 'none') && player.cashUsd > 15000) {
+      cmds.push({
+        type: 'setRegionalDealerTier',
+        payload: { regionId: homeRegionId, tier: 'capitals' },
+      });
+    } else if (
+      homeNet?.tier === 'capitals' &&
+      (hasBatch || hasAssembly) &&
+      player.cashUsd > 110000
+    ) {
+      cmds.push({
+        type: 'setRegionalDealerTier',
+        payload: { regionId: homeRegionId, tier: 'major_cities' },
+      });
+    } else if (
+      strategy === 'mass' &&
+      homeNet?.tier === 'major_cities' &&
+      hasAssembly &&
+      year >= 1916 &&
+      player.cashUsd > 360000
+    ) {
+      cmds.push({
+        type: 'setRegionalDealerTier',
+        payload: { regionId: homeRegionId, tier: 'small_towns' },
+      });
+    }
+
+    // Build awareness in home region once model is active
+    const homeAwareness = player.regionalBrandAwareness?.[homeRegionId] ?? 0;
+    const hasHomeCamp = (player.regionalBrandCampaigns ?? []).some(
+      (c) => c.regionId === homeRegionId && c.quartersRemaining > 0
+    );
+    if (hasActiveModel && homeAwareness < 55 && !hasHomeCamp && player.cashUsd > 45000) {
+      cmds.push({
+        type: 'startRegionalBrandCampaign',
+        payload: {
+          regionId: homeRegionId,
+          focus: 'awareness',
+          quarterlyBudgetUsd: 1400,
+          durationQuarters: 2,
+        },
+      });
+    }
+
+    // Upgrade home service workshops to reduce warranty repair costs and boost reliability image
+    const maxServiceLevel = strategy === 'luxury' ? 2 : 1;
+    if (
+      homeNet &&
+      homeNet.tier !== 'none' &&
+      homeNet.tier !== 'factory_direct' &&
+      homeNet.serviceLevel < maxServiceLevel &&
+      player.cashUsd > (homeNet.serviceLevel === 0 ? 150000 : 280000)
+    ) {
+      cmds.push({
+        type: 'setRegionalServiceLevel',
+        payload: {
+          regionId: homeRegionId,
+          serviceLevel: (homeNet.serviceLevel + 1) as 1 | 2,
+        },
+      });
+    }
+
+    // Expand into key export markets once profitable
+    const exportTargets =
+      strategy === 'luxury'
+        ? ['us_northeast', 'uk_ireland', 'central_europe', 'france_benelux']
+        : ['france_benelux', 'uk_ireland', 'us_northeast'];
+    for (const rId of exportTargets) {
+      if (rId === homeRegionId) continue;
+      const net = player.regionalDealerships?.[rId];
+      if ((!net || net.tier === 'none') && player.cashUsd > 180000) {
+        cmds.push({
+          type: 'setRegionalDealerTier',
+          payload: { regionId: rId, tier: 'capitals' },
+        });
+        break;
+      } else if (
+        strategy === 'mass' &&
+        net?.tier === 'capitals' &&
+        hasAssembly &&
+        player.cashUsd > 450000
+      ) {
+        cmds.push({
+          type: 'setRegionalDealerTier',
+          payload: { regionId: rId, tier: 'major_cities' },
+        });
+        break;
+      }
+    }
+  } else if (player.cashUsd < 140000) {
+    // During severe macro crises, trim oversized dealerships to preserve cash
+    let trimmed = false;
+    for (const [rId, net] of Object.entries(player.regionalDealerships ?? {})) {
+      if (rId === homeRegionId) continue;
+      if (net.tier === 'major_cities' || net.tier === 'small_towns') {
+        cmds.push({
+          type: 'setRegionalDealerTier',
+          payload: { regionId: rId, tier: 'capitals' },
+        });
+        trimmed = true;
+        break;
+      }
+    }
+    if (!trimmed && homeNet?.tier === 'small_towns' && player.cashUsd < 75000) {
+      cmds.push({
+        type: 'setRegionalDealerTier',
+        payload: { regionId: homeRegionId, tier: 'major_cities' },
+      });
+    }
+  }
+
+  // Luxury strategy uses +1 year voluntary warranty when cash healthy
+  if (strategy === 'luxury') {
+    const desiredPol = !inCrisis && player.cashUsd > 90000 ? 'extended_1y' : 'statutory';
+    if ((player.warrantyPolicy ?? 'statutory') !== desiredPol) {
+      cmds.push({ type: 'setWarrantyPolicy', payload: { policy: desiredPol } });
+    }
+  }
+}
+
 function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSummary {
   let state = createInitialGameState(
     {
@@ -812,6 +960,15 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
     }
 
     queueStrategicSkillAndStaffCommands(player, year, cmds, 38000, inCrisis);
+    queueStrategicDealerCommands(player, homeRegionId, year, cmds, inCrisis, 'mass');
+
+    // Prudent working-capital credit line during deep macro crises to avoid punitive overdrafts
+    if (((inCrisis && player.cashUsd < 95000) || player.cashUsd < 32000) && player.loans.length < 2 && year >= 1903) {
+      cmds.push({
+        type: 'takeLoan',
+        payload: { loanType: 'bank_loan', principalUsd: 120000, termQuarters: 16 },
+      });
+    }
 
     // 2. Dynamic R&D and Marketing budget management (boost R&D during facelift so downtime is 1-2 Q)
     const hasFacelift = player.models.some((m) => m.status === 'facelift');
@@ -1245,8 +1402,9 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
           if (!assigned.regionalSalesEnabled[reg.id]) continue;
           if (assigned.complianceByRegion[reg.id]?.status === 'banned') continue;
           const pres = player.dealerPresence[reg.id] ?? 0;
+          if (pres <= 0.01) continue;
           const mkt = state.regionStates[reg.id]?.totalMarketSizeUnits ?? 50;
-          const w = (reg.id === homeRegionId ? 2.0 : 0.7) * Math.max(0.08, pres) * mkt;
+          const w = (reg.id === homeRegionId ? 2.0 : 0.7) * pres * mkt;
           allocs[reg.id] = w;
           wSum += w;
         }
@@ -1336,6 +1494,7 @@ function runStrategicPatentLuxuryBot(homeRegionId: string, seed = 1005): BotRunS
     } else {
       queueStrategicSkillAndStaffCommands(player, year, cmds, 32000, inCrisis, 'luxury');
     }
+    queueStrategicDealerCommands(player, homeRegionId, year, cmds, inCrisis, 'luxury');
 
     const hasFacelift = player.models.some((m) => m.status === 'facelift');
     const targetRd =

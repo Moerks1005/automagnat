@@ -4,6 +4,11 @@ import {
   getRegionMacroAtDate,
 } from './interpolator';
 import { createInitialMagazineState } from './modules/autoFotoMagazine';
+import {
+  buildInitialBrandAwareness,
+  buildInitialRegionalDealerships,
+  syncCompanyDealerPresence,
+} from './modules/distribution';
 import { evaluateModelMediaReview } from './modules/mediaReview';
 import { evaluateAllCompaniesCompliance, syncActiveRegulations } from './modules/regulations';
 import { createComponentFromPayload, createVehicleModelFromPayload } from './modules/rd';
@@ -94,33 +99,6 @@ const PLAYER_STARTING_CASH: Record<DifficultyPreset, number> = {
   hardcore: 65000,
   pioneer: 115000,
 };
-
-function buildInitialDealerPresence(
-  homeRegionId: string,
-  regions: RegionDefinition[],
-  homePresence: number,
-  nearPresence: number,
-): Record<string, number> {
-  const homeRegion = regions.find((r) => r.id === homeRegionId) ?? regions[0];
-  const presence: Record<string, number> = {};
-
-  for (const region of regions) {
-    if (region.id === homeRegionId) {
-      presence[region.id] = homePresence;
-      continue;
-    }
-    const shipCost = homeRegion?.shippingCostPerUnit[region.id] ?? 150;
-    if (shipCost <= 75) {
-      presence[region.id] = nearPresence;
-    } else if (shipCost <= 130) {
-      presence[region.id] = 0.05;
-    } else {
-      presence[region.id] = 0.02;
-    }
-  }
-
-  return presence;
-}
 
 function createEmptyInventoryByRegion(
   regions: RegionDefinition[],
@@ -243,23 +221,45 @@ export function createAiCompanyFromManufacturer(
   chassisComp.status = 'ready';
   chassisComp.rdProgress = chassisComp.rdRequired;
 
+  const isEstablishedAi = mfr.foundedYear <= year;
   const regionalImages: Record<string, CompanyState['globalImage']> = {};
   for (const region of regions) {
-    regionalImages[region.id] = { ...mfr.startingImage };
+    if (region.id === mfr.homeRegionId) {
+      regionalImages[region.id] = { ...mfr.startingImage };
+    } else {
+      const shipCost = homeRegion?.shippingCostPerUnit[region.id] ?? 150;
+      const factor = shipCost <= 85 ? 0.72 : 0.55;
+      regionalImages[region.id] = {
+        prestige: Math.max(18, Math.round(mfr.startingImage.prestige * factor)),
+        sportiness: Math.max(18, Math.round(mfr.startingImage.sportiness * factor)),
+        reliability: Math.max(20, Math.round(mfr.startingImage.reliability * factor)),
+        innovation: Math.max(18, Math.round(mfr.startingImage.innovation * factor)),
+      };
+    }
   }
 
-  const dealerPresence = buildInitialDealerPresence(
+  const regionalDealerships = buildInitialRegionalDealerships(
     mfr.homeRegionId,
-    regions,
-    0.55,
-    0.15,
+    dataset,
+    false,
+    isEstablishedAi,
   );
+  const regionalBrandAwareness = buildInitialBrandAwareness(
+    mfr.homeRegionId,
+    dataset,
+    false,
+    isEstablishedAi,
+  );
+  const dealerPresence: Record<string, number> = {};
+  for (const region of regions) {
+    dealerPresence[region.id] = 0;
+  }
 
   const nearbyRegions = regions
     .filter(
       (r) =>
         r.id !== mfr.homeRegionId &&
-        (homeRegion?.shippingCostPerUnit[r.id] ?? 999) <= 85,
+        regionalDealerships[r.id]?.tier !== 'none',
     )
     .slice(0, 2);
 
@@ -288,6 +288,12 @@ export function createAiCompanyFromManufacturer(
     regionalInventory: createEmptyInventoryByRegion(regions),
     inventoryAgeQuarters: createEmptyInventoryByRegion(regions),
     dealerPresence,
+    regionalDealerships,
+    regionalBrandAwareness,
+    regionalBrandCampaigns: [],
+    warrantyPolicy: isLuxury ? 'extended_1y' : 'statutory',
+    lastQuarterWarrantyCostUsd: 0,
+    lastQuarterDealerNetworkCostUsd: 0,
     marketingBudgetUsd: 1200 + Math.round(mfr.personality.aggressiveness * 1800),
     marketingFocus: isLuxury ? 'prestige' : mfr.personality.innovation > 0.7 ? 'innovation' : 'reliability',
     marketingCampaigns: [],
@@ -389,6 +395,7 @@ export function createAiCompanyFromManufacturer(
     lastQuarterProducedUnits: 0,
   };
   company.factories.push(starterFactory);
+  syncCompanyDealerPresence(company, year, dataset);
 
   return company;
 }
@@ -436,15 +443,22 @@ export function createInitialGameState(
     };
   }
 
-  const startingImage = {
-    prestige: 35,
-    sportiness: 30,
-    reliability: 40,
-    innovation: 35,
+  const homeStartingImage = {
+    prestige: 32,
+    sportiness: 28,
+    reliability: 36,
+    innovation: 32,
+  };
+  const unknownForeignImage = {
+    prestige: 18,
+    sportiness: 18,
+    reliability: 22,
+    innovation: 18,
   };
   const regionalImages: Record<string, CompanyState['globalImage']> = {};
   for (const region of dataset.regions) {
-    regionalImages[region.id] = { ...startingImage };
+    regionalImages[region.id] =
+      region.id === resolvedHomeRegionId ? { ...homeStartingImage } : { ...unknownForeignImage };
   }
 
   const playerFactory: FactoryState = {
@@ -462,6 +476,23 @@ export function createInitialGameState(
     lastQuarterProducedUnits: 0,
   };
 
+  const playerDealerships = buildInitialRegionalDealerships(
+    resolvedHomeRegionId,
+    dataset,
+    true,
+    false,
+  );
+  const playerAwareness = buildInitialBrandAwareness(
+    resolvedHomeRegionId,
+    dataset,
+    true,
+    false,
+  );
+  const playerDealerPresence: Record<string, number> = {};
+  for (const r of dataset.regions) {
+    playerDealerPresence[r.id] = 0;
+  }
+
   const playerCompany: CompanyState = {
     id: 'player',
     isPlayer: true,
@@ -478,16 +509,17 @@ export function createInitialGameState(
     skillPoints: 25,
     staffTiers: defaultPlayerStaffTiers(),
     managers: {},
-    globalImage: { ...startingImage },
+    globalImage: { ...homeStartingImage },
     regionalImages,
     regionalInventory: createEmptyInventoryByRegion(dataset.regions),
     inventoryAgeQuarters: createEmptyInventoryByRegion(dataset.regions),
-    dealerPresence: buildInitialDealerPresence(
-      resolvedHomeRegionId,
-      dataset.regions,
-      0.45,
-      0.07,
-    ),
+    dealerPresence: playerDealerPresence,
+    regionalDealerships: playerDealerships,
+    regionalBrandAwareness: playerAwareness,
+    regionalBrandCampaigns: [],
+    warrantyPolicy: 'statutory',
+    lastQuarterWarrantyCostUsd: 0,
+    lastQuarterDealerNetworkCostUsd: 0,
     marketingBudgetUsd: 1500,
     marketingFocus: 'reliability',
     marketingCampaigns: [],
@@ -501,6 +533,7 @@ export function createInitialGameState(
     creditRatingScore:
       config.difficulty === 'hardcore' ? 65 : config.difficulty === 'pioneer' ? 78 : 72,
   };
+  syncCompanyDealerPresence(playerCompany, startYear, dataset);
 
   const aiCompanies: CompanyState[] = dataset.manufacturers
     .filter((mfr) => mfr.foundedYear <= startYear)

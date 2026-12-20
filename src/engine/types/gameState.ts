@@ -223,6 +223,39 @@ export interface ModelMarketingCampaign {
   startedQuarter: number;
 }
 
+export type DealerNetworkTier =
+  | 'none'
+  | 'factory_direct'
+  | 'capitals'
+  | 'major_cities'
+  | 'small_towns';
+
+export type DealerServiceLevel = 0 | 1 | 2;
+
+export interface RegionalDealerNetwork {
+  tier: DealerNetworkTier;
+  branchCount: number;
+  serviceLevel: DealerServiceLevel;
+}
+
+export type WarrantyPolicyTier =
+  | 'statutory'
+  | 'extended_1y'
+  | 'extended_2y'
+  | 'lifetime_powertrain';
+
+export type RegionalBrandCampaignFocus = 'awareness' | ImageAxis;
+
+export interface RegionalBrandCampaign {
+  id: string;
+  regionId: string;
+  focus: RegionalBrandCampaignFocus;
+  quarterlyBudgetUsd: number;
+  quartersTotal: number;
+  quartersRemaining: number;
+  startedQuarter: number;
+}
+
 export interface GlobalModelRankingEntry {
   rank: number;
   modelId: string;
@@ -398,7 +431,13 @@ export interface CompanyState {
   regionalImages: Record<string, BrandImage>;
   regionalInventory: Record<string, Record<string, number>>; // regionId -> modelId -> units
   inventoryAgeQuarters: Record<string, Record<string, number>>;
-  dealerPresence: Record<string, number>; // regionId -> 0..1
+  dealerPresence: Record<string, number>; // regionId -> 0..1 (derived effective reach from dealership tier + service)
+  regionalDealerships?: Record<string, RegionalDealerNetwork>; // regionId -> explicit dealership network config
+  regionalBrandAwareness?: Record<string, number>; // regionId -> 0..100 brand awareness
+  regionalBrandCampaigns?: RegionalBrandCampaign[];
+  warrantyPolicy?: WarrantyPolicyTier;
+  lastQuarterWarrantyCostUsd?: number;
+  lastQuarterDealerNetworkCostUsd?: number;
   marketingBudgetUsd: number;
   marketingFocus: ImageAxis;
   marketingCampaigns?: ModelMarketingCampaign[];

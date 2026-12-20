@@ -25,6 +25,14 @@ import type {
   VehicleModel,
 } from '../types/gameState';
 import {
+  DEALER_TIER_ORDER,
+  computeDealerTierChangeCost,
+  computeRegionBranchCount,
+  computeServiceLevelChangeCost,
+  getCompanyRegionDealership,
+  syncCompanyDealerPresence,
+} from './distribution';
+import {
   applyFaceliftToModel,
   createComponentFromPayload,
   createModelVariantFromPayload,
@@ -345,6 +353,28 @@ export function spawnNewAiManufacturers(
     for (const [rId, pres] of Object.entries(source.dealerPresence)) {
       target.dealerPresence[rId] = Math.max(target.dealerPresence[rId] ?? 0, pres);
     }
+    if (!target.regionalDealerships) target.regionalDealerships = {};
+    for (const region of dataset.regions) {
+      const tNet = getCompanyRegionDealership(target, region.id, dataset);
+      const sNet = getCompanyRegionDealership(source, region.id, dataset);
+      const bestTier =
+        DEALER_TIER_ORDER.indexOf(sNet.tier) > DEALER_TIER_ORDER.indexOf(tNet.tier)
+          ? sNet.tier
+          : tNet.tier;
+      const bestService = Math.max(tNet.serviceLevel, sNet.serviceLevel) as 0 | 1 | 2;
+      target.regionalDealerships[region.id] = {
+        tier: bestTier,
+        branchCount: computeRegionBranchCount(region.id, bestTier, dataset),
+        serviceLevel: bestTier === 'none' || bestTier === 'factory_direct' ? 0 : bestService,
+      };
+    }
+    if (!target.regionalBrandAwareness) target.regionalBrandAwareness = {};
+    for (const region of dataset.regions) {
+      const tAw = target.regionalBrandAwareness[region.id] ?? 0;
+      const sAw = source.regionalBrandAwareness?.[region.id] ?? 0;
+      target.regionalBrandAwareness[region.id] = Math.min(100, Math.round(Math.max(tAw, sAw) + 5));
+    }
+    syncCompanyDealerPresence(target, state.date.year, dataset);
 
     const axes: ImageAxis[] = ['prestige', 'sportiness', 'reliability', 'innovation'];
     for (const axis of axes) {
@@ -390,6 +420,131 @@ export function spawnNewAiManufacturers(
   return logs;
 }
 
+function manageAiDealershipsAndWarranty(
+  ai: CompanyState,
+  personality: ManufacturerDefinition['personality'],
+  state: GameState,
+  dataset: StaticGameDataset,
+  isGlobalCrisis: boolean
+): void {
+  const year = state.date.year;
+  if (!ai.regionalDealerships) ai.regionalDealerships = {};
+
+  // 1. Warranty Policy choice based on cash & brand focus
+  if (isGlobalCrisis || ai.cashUsd < 50000) {
+    ai.warrantyPolicy = 'statutory';
+  } else if (personality.luxuryFocus >= 0.72 && ai.cashUsd > 140000) {
+    ai.warrantyPolicy = 'extended_2y';
+  } else if ((personality.luxuryFocus >= 0.55 || personality.innovation >= 0.72) && ai.cashUsd > 85000) {
+    ai.warrantyPolicy = 'extended_1y';
+  } else {
+    ai.warrantyPolicy = 'statutory';
+  }
+
+  const hasAssembly = ai.factories.some((f) => f.tier === 'assembly_line' && f.status === 'active');
+  const hasBatch = ai.factories.some((f) => f.tier === 'batch_line' && f.status === 'active');
+  const homeNet = getCompanyRegionDealership(ai, ai.homeRegionId, dataset);
+  const homeWage = state.regionStates[ai.homeRegionId]?.macro.wageIndex ?? 1.0;
+
+  // 2. Home region dealership progression
+  if (!isGlobalCrisis) {
+    let desiredHomeTier = homeNet.tier;
+    if ((homeNet.tier === 'none' || homeNet.tier === 'factory_direct') && ai.cashUsd > 42000) {
+      desiredHomeTier = 'capitals';
+    } else if (
+      homeNet.tier === 'capitals' &&
+      (hasBatch || hasAssembly || year >= 1909) &&
+      ai.cashUsd > 78000
+    ) {
+      desiredHomeTier = 'major_cities';
+    } else if (
+      homeNet.tier === 'major_cities' &&
+      hasAssembly &&
+      year >= 1915 &&
+      ai.cashUsd > 190000
+    ) {
+      desiredHomeTier = 'small_towns';
+    }
+
+    if (desiredHomeTier !== homeNet.tier) {
+      const { setupCostUsd, newBranchCount } = computeDealerTierChangeCost(
+        homeNet,
+        desiredHomeTier,
+        ai.homeRegionId,
+        dataset,
+        homeWage
+      );
+      if (ai.cashUsd - setupCostUsd >= 35000) {
+        ai.cashUsd -= setupCostUsd;
+        ai.regionalDealerships[ai.homeRegionId] = {
+          tier: desiredHomeTier,
+          branchCount: newBranchCount,
+          serviceLevel: homeNet.serviceLevel,
+        };
+      }
+    }
+
+    // Service workshop upgrade in home region for quality-oriented AI
+    const updatedHome = getCompanyRegionDealership(ai, ai.homeRegionId, dataset);
+    if (
+      updatedHome.tier !== 'none' &&
+      updatedHome.tier !== 'factory_direct' &&
+      updatedHome.serviceLevel < 1 &&
+      ai.cashUsd > 95000
+    ) {
+      const srvCost = computeServiceLevelChangeCost(updatedHome, 1, homeWage);
+      if (ai.cashUsd - srvCost >= 65000) {
+        ai.cashUsd -= srvCost;
+        ai.regionalDealerships[ai.homeRegionId] = { ...updatedHome, serviceLevel: 1 };
+      }
+    }
+
+    // 3. Export region expansion (1 region per quarter max when wealthy)
+    if (ai.cashUsd > 110000 && (hasBatch || hasAssembly || personality.aggressiveness >= 0.65)) {
+      const homeDef = dataset.regions.find((r) => r.id === ai.homeRegionId);
+      const candidates = dataset.regions
+        .filter((r) => r.id !== ai.homeRegionId)
+        .map((r) => {
+          const net = getCompanyRegionDealership(ai, r.id, dataset);
+          const ship = homeDef?.shippingCostPerUnit[r.id] ?? 180;
+          const mktSize = state.regionStates[r.id]?.totalMarketSizeUnits ?? 0;
+          return { region: r, net, score: mktSize / Math.max(25, ship) };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      for (const cand of candidates.slice(0, 4)) {
+        const wage = state.regionStates[cand.region.id]?.macro.wageIndex ?? 1.0;
+        let nextTier = cand.net.tier;
+        if (cand.net.tier === 'none' && ai.cashUsd > 110000) {
+          nextTier = 'capitals';
+        } else if (cand.net.tier === 'capitals' && hasAssembly && ai.cashUsd > 240000) {
+          nextTier = 'major_cities';
+        }
+        if (nextTier !== cand.net.tier) {
+          const { setupCostUsd, newBranchCount } = computeDealerTierChangeCost(
+            cand.net,
+            nextTier,
+            cand.region.id,
+            dataset,
+            wage
+          );
+          if (ai.cashUsd - setupCostUsd >= 75000) {
+            ai.cashUsd -= setupCostUsd;
+            ai.regionalDealerships[cand.region.id] = {
+              tier: nextTier,
+              branchCount: newBranchCount,
+              serviceLevel: cand.net.serviceLevel,
+            };
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  syncCompanyDealerPresence(ai, year, dataset);
+}
+
 export function runAiQuarterDecisions(
   state: GameState,
   dataset: StaticGameDataset
@@ -430,6 +585,8 @@ export function runAiQuarterDecisions(
       }
       continue;
     }
+
+    manageAiDealershipsAndWarranty(ai, personality, state, dataset, isGlobalCrisis);
 
     // 1. Dynamic R&D / Marketing budget response to cash & macro crises
     const hasLargePlant = ai.factories.some((f) => f.tier === 'assembly_line' || f.tier === 'batch_line');

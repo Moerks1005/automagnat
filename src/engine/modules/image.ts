@@ -1,4 +1,10 @@
 import { MARKETING_CAMPAIGN_TYPES } from '../../data/extraFeatures';
+import {
+  DEALER_SERVICE_CONFIG,
+  WARRANTY_POLICY_CONFIG,
+  computeRegionalBrandCampaignEffects,
+  getCompanyRegionDealership,
+} from './distribution';
 import type { ImageAxis, StaticGameDataset } from '../types/dataSchemas';
 import type { BrandImage, CompanyState, GameState, VehicleModel } from '../types/gameState';
 
@@ -73,9 +79,8 @@ function computeCampaignImageBoost(
   regionId: string
 ): Partial<BrandImage> {
   const campaigns = company.marketingCampaigns ?? [];
-  if (campaigns.length === 0) return {};
-
   const acc: Partial<BrandImage> = {};
+
   for (const camp of campaigns) {
     if (camp.quartersRemaining <= 0) continue;
     if (camp.scope === 'region' && camp.targetRegionId !== regionId) continue;
@@ -85,7 +90,7 @@ function computeCampaignImageBoost(
       1.8,
       Math.sqrt(Math.max(0, camp.quarterlyBudgetUsd) / 1500) * 0.65
     );
-    const scopeWeight = camp.scope === 'global' ? 0.55 : 0.85;
+    const scopeWeight = camp.scope === 'global' ? 0.35 : 0.95;
     for (const axis of IMAGE_AXES) {
       const fx = meta.imageEffects[axis];
       if (!fx) continue;
@@ -95,10 +100,24 @@ function computeCampaignImageBoost(
       acc[axis] = (acc[axis] ?? 0) + fx * budgetFactor * scopeWeight;
     }
   }
+
+  // Dedicated Regional Brand Image Campaigns
+  const regionalCampFx = computeRegionalBrandCampaignEffects(company, regionId);
+  for (const axis of IMAGE_AXES) {
+    const val = regionalCampFx.imageBoost[axis];
+    if (val) {
+      acc[axis] = (acc[axis] ?? 0) + val;
+    }
+  }
+
   return acc;
 }
 
-export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDataset): void {
+export function updateCompanyBrandImages(
+  state: GameState,
+  dataset: StaticGameDataset,
+  salesByCompanyRegion?: Map<string, Record<string, number>>
+): void {
   const allCompanies = getAllCompanies(state);
   const regionIds = dataset.regions.map((r) => r.id);
 
@@ -111,8 +130,23 @@ export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDa
     );
     const patentInnovationBoost = Math.min(2.2, ownedActivePatents.length * 0.75);
 
-    // Marketing push: diminishing returns curve so huge budgets cannot buy instant 100 image
-    const marketingScale = Math.min(2.0, Math.sqrt(Math.max(0, company.marketingBudgetUsd) / 4000) * 0.7);
+    const activeDealerRegionCount = Math.max(
+      1,
+      regionIds.filter((rId) => getCompanyRegionDealership(company, rId, dataset).tier !== 'none')
+        .length
+    );
+    // Corporate marketing budget is spread thinly across active dealer regions;
+    // targeted regional campaigns are much stronger for building specific regional images.
+    const marketingScale = Math.min(
+      1.4,
+      (Math.sqrt(Math.max(0, company.marketingBudgetUsd) / 4000) * 0.55) /
+        Math.sqrt(activeDealerRegionCount)
+    );
+
+    const warrantyCfg =
+      WARRANTY_POLICY_CONFIG[company.warrantyPolicy ?? 'statutory'] ??
+      WARRANTY_POLICY_CONFIG.statutory;
+    const companyRegionSales = salesByCompanyRegion?.get(company.id) ?? {};
 
     // Precompute signal per model
     const modelSignals = new Map<string, BrandImage>();
@@ -120,9 +154,7 @@ export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDa
       modelSignals.set(model.id, computeModelImageSignal(model, dataset));
     }
 
-    // Extension Hook (Post-MVP): 'motorsport' channel will feed racing podiums, championship wins
-    // and factory-team visibility directly into regional & global `sportiness` and `prestige`
-    // via `state.extensions?.motorsport`.
+    // Extension Hook (Post-MVP): 'motorsport' channel
     const motorsportHookBonus: Partial<BrandImage> = {};
     void state.extensions?.motorsport;
 
@@ -139,11 +171,20 @@ export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDa
         company.regionalImages[regionId] = createImageFrom(company.globalImage);
       }
       const regImg = company.regionalImages[regionId];
+      const net = getCompanyRegionDealership(company, regionId, dataset);
+      const presence = company.dealerPresence[regionId] ?? 0;
+      const awareness = company.regionalBrandAwareness?.[regionId] ?? 0;
+      const regionUnitsSold = companyRegionSales[regionId] ?? 0;
+      const isRegionActive = net.tier !== 'none' || regionUnitsSold > 0;
 
-      // Models relevant in this region (sold or enabled here)
-      const regionalModels = activeModels.filter(
-        (m) => m.regionalSalesEnabled[regionId] || (company.regionalInventory[regionId]?.[m.id] ?? 0) > 0
-      );
+      // Models relevant in this region (sold or enabled here when a dealer network exists)
+      const regionalModels = isRegionActive
+        ? activeModels.filter(
+            (m) =>
+              m.regionalSalesEnabled[regionId] ||
+              (company.regionalInventory[regionId]?.[m.id] ?? 0) > 0
+          )
+        : [];
 
       let signalWeight = 0;
       const targetSignal: BrandImage = {
@@ -156,47 +197,64 @@ export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDa
       for (const model of regionalModels) {
         const sig = modelSignals.get(model.id);
         if (!sig) continue;
-        const weight = Math.max(1, model.lastQuarterUnitsSold);
+        const weight = Math.max(1, regionUnitsSold > 0 ? model.lastQuarterUnitsSold : 1);
         signalWeight += weight;
         for (const axis of IMAGE_AXES) {
           targetSignal[axis] += sig[axis] * weight;
         }
       }
 
-      const presence = company.dealerPresence[regionId] ?? 0;
       const campaignBoost = computeCampaignImageBoost(company, regionId);
+      const serviceRelBonus =
+        net.tier !== 'none' && net.tier !== 'factory_direct'
+          ? DEALER_SERVICE_CONFIG[net.serviceLevel]?.reliabilityImageBonusPerQ ?? 0
+          : 0;
 
-      if (signalWeight > 0) {
+      // Voluntary extended warranty gives an enormous reliability image push in active regions
+      const warrantyActivityFactor =
+        regionUnitsSold > 0 ? 1.0 : net.tier !== 'none' ? 0.55 : 0;
+      const warrantyRelBoost =
+        warrantyCfg.reliabilityImageBoostPerQ * warrantyActivityFactor;
+      const warrantyPrestigeBoost =
+        warrantyCfg.prestigeImageBoostPerQ * warrantyActivityFactor;
+
+      if (signalWeight > 0 && isRegionActive) {
+        // Regions where you actually sell cars earn image faster
+        const salesMomentum = regionUnitsSold > 0 ? 0.11 : 0.045;
         for (const axis of IMAGE_AXES) {
           const avgTarget = targetSignal[axis] / signalWeight;
-          let delta = (avgTarget - regImg[axis]) * 0.1;
+          let delta = (avgTarget - regImg[axis]) * salesMomentum;
 
-          if (axis === company.marketingFocus && (presence > 0.05 || regionId === company.homeRegionId)) {
-            delta += marketingScale * (0.4 + 0.6 * presence);
+          if (axis === company.marketingFocus && presence > 0.05) {
+            delta += marketingScale * (0.35 + 0.65 * presence);
           }
-          if (axis === 'innovation' && patentInnovationBoost > 0) {
-            delta += patentInnovationBoost * 0.4;
+          if (axis === 'innovation' && patentInnovationBoost > 0 && presence > 0.05) {
+            delta += patentInnovationBoost * 0.35;
+          }
+          if (axis === 'reliability') {
+            delta += warrantyRelBoost + serviceRelBonus;
+          }
+          if (axis === 'prestige') {
+            delta += warrantyPrestigeBoost;
           }
           const campDelta = campaignBoost[axis] ?? 0;
           const msBonus = motorsportHookBonus[axis] ?? 0;
           regImg[axis] = clampImage(regImg[axis] + delta + campDelta + msBonus);
         }
       } else {
-        // Gentle decay toward neutral baseline when inactive in a region
+        // Inactive region: image can still be built via dedicated regional campaigns,
+        // otherwise drifts slowly toward an unknown baseline (22)
         for (const axis of IMAGE_AXES) {
-          const drift = (32 - regImg[axis]) * 0.025;
-          const mkt =
-            axis === company.marketingFocus && regionId === company.homeRegionId
-              ? marketingScale * 0.35
-              : 0;
+          const drift = (22 - regImg[axis]) * 0.03;
           const campDelta = campaignBoost[axis] ?? 0;
-          regImg[axis] = clampImage(regImg[axis] + drift + mkt + campDelta * 0.5);
+          const relService = axis === 'reliability' ? serviceRelBonus * 0.5 : 0;
+          regImg[axis] = clampImage(regImg[axis] + drift + campDelta + relService);
         }
       }
 
       const regionWeight = Math.max(
-        regionId === company.homeRegionId ? 1.5 : 0.1,
-        presence * 2.0
+        regionId === company.homeRegionId ? 1.6 : 0.05,
+        presence * 2.0 + (awareness / 100) * 1.2
       );
       globalWeightSum += regionWeight;
       for (const axis of IMAGE_AXES) {
@@ -207,9 +265,8 @@ export function updateCompanyBrandImages(state: GameState, dataset: StaticGameDa
     if (globalWeightSum > 0) {
       for (const axis of IMAGE_AXES) {
         const regionalBlend = weightedGlobalSum[axis] / globalWeightSum;
-        const patentLift = axis === 'innovation' ? patentInnovationBoost * 0.35 : 0;
-        const mktLift = axis === company.marketingFocus ? marketingScale * 0.25 : 0;
-        const nextVal = company.globalImage[axis] * 0.65 + regionalBlend * 0.35 + patentLift + mktLift;
+        const patentLift = axis === 'innovation' ? patentInnovationBoost * 0.25 : 0;
+        const nextVal = company.globalImage[axis] * 0.55 + regionalBlend * 0.45 + patentLift;
         company.globalImage[axis] = clampImage(nextVal);
       }
     }
