@@ -37,12 +37,16 @@ export interface TransmissionSpec {
   gears: 2 | 3 | 4;
   shiftType: 'sliding_mesh' | 'synchromesh' | 'planetary';
   ratioFocus: number; // 0 (Anzug/Steigung) .. 100 (Vmax/Reisetempo)
+  torqueRatingNm?: number; // Ausgelegtes Max-Drehmoment (50..450 Nm)
+  driveType?: 'chain' | 'shaft_rwd' | 'fwd';
 }
 
 export interface ChassisSpec {
   frameType: 'wood_ladder' | 'steel_ladder' | 'backbone' | 'unibody';
   wheelbaseMm: number;
+  trackWidthMm?: number; // Spurweite 1150..1600 mm (beeinflusst Motorbreite & Kurvenstabilität)
   suspensionType: 'leaf_solid' | 'coil_independent';
+  suspensionStiffness?: number; // 0 (weich/Komfort) .. 100 (straff/Sport)
   brakeType: 'rear_mechanical' | 'four_wheel_mechanical' | 'four_wheel_hydraulic';
   ruggednessFocus: number; // 0..100
 }

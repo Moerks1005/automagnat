@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useCallback, useId, useRef, useState } from 'react';
 
 export function formatCurrency(
   amountUsd: number,
@@ -138,6 +138,15 @@ export interface SliderFieldProps {
   className?: string;
 }
 
+function quantizeSliderValue(raw: number, min: number, max: number, step: number): number {
+  const safeStep = step > 0 ? step : 1;
+  const clamped = Math.max(min, Math.min(max, raw));
+  const steps = Math.round((clamped - min) / safeStep);
+  const snapped = Math.max(min, Math.min(max, min + steps * safeStep));
+  const decimals = (safeStep.toString().split('.')[1] ?? '').length;
+  return decimals > 0 ? Number(snapped.toFixed(decimals)) : Math.round(snapped);
+}
+
 export const SliderField: React.FC<SliderFieldProps> = ({
   label,
   value,
@@ -156,12 +165,141 @@ export const SliderField: React.FC<SliderFieldProps> = ({
 }) => {
   const autoId = useId();
   const inputId = id ?? autoId;
-  const displayValue = formatValue ? formatValue(value) : `${formatNumber(value)}${unit}`;
+  const labelId = `${inputId}-label`;
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const gestureRef = useRef<{
+    pointerId: number;
+    pointerType: string;
+    startX: number;
+    startY: number;
+    intent: 'undecided' | 'drag' | 'scroll';
+  } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const safeSpan = Math.max(1e-9, max - min);
+  const clampedVal = Math.max(min, Math.min(max, value));
+  const pct = ((clampedVal - min) / safeSpan) * 100;
+  const displayValue = formatValue ? formatValue(clampedVal) : `${formatNumber(clampedVal)}${unit}`;
+
+  const updateFromClientX = useCallback(
+    (clientX: number) => {
+      const rect = trackRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const next = quantizeSliderValue(min + ratio * (max - min), min, max, step);
+      if (next !== value) {
+        onChange(next);
+      }
+    },
+    [min, max, step, value, onChange]
+  );
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (e.pointerType === 'mouse') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      gestureRef.current = {
+        pointerId: e.pointerId,
+        pointerType: 'mouse',
+        startX: e.clientX,
+        startY: e.clientY,
+        intent: 'drag',
+      };
+      setIsDragging(true);
+      updateFromClientX(e.clientX);
+    } else {
+      // Touch / pen: do NOT mutate on pointerdown so vertical scrolling never shifts sliders
+      gestureRef.current = {
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        startX: e.clientX,
+        startY: e.clientY,
+        intent: 'undecided',
+      };
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (!g || g.pointerId !== e.pointerId || disabled) return;
+
+    if (g.intent === 'scroll') return;
+
+    if (g.intent === 'undecided') {
+      const dx = Math.abs(e.clientX - g.startX);
+      const dy = Math.abs(e.clientY - g.startY);
+      if (dy >= 6 && dy >= dx) {
+        g.intent = 'scroll';
+        return;
+      }
+      if (dx >= 10 && dx > dy * 1.25) {
+        g.intent = 'drag';
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if capture is unavailable
+        }
+        setIsDragging(true);
+        updateFromClientX(e.clientX);
+      }
+      return;
+    }
+
+    updateFromClientX(e.clientX);
+  };
+
+  const endGesture = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (!g || g.pointerId !== e.pointerId) return;
+    if (g.intent === 'drag') {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+    }
+    gestureRef.current = null;
+    setIsDragging(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    let delta = 0;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = step;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -step;
+    else if (e.key === 'PageUp') delta = step * 10;
+    else if (e.key === 'PageDown') delta = -step * 10;
+    else if (e.key === 'Home') {
+      e.preventDefault();
+      onChange(min);
+      return;
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      onChange(max);
+      return;
+    } else {
+      return;
+    }
+    e.preventDefault();
+    const next = quantizeSliderValue(clampedVal + delta, min, max, step);
+    if (next !== value) onChange(next);
+  };
+
+  const nudge = (dir: -1 | 1) => {
+    if (disabled) return;
+    const next = quantizeSliderValue(clampedVal + dir * step, min, max, step);
+    if (next !== value) onChange(next);
+  };
 
   return (
     <div className={`w-full select-none ${disabled ? 'opacity-55' : ''} ${className}`}>
       <div className="flex items-baseline justify-between gap-2">
         <label
+          id={labelId}
           htmlFor={inputId}
           className="font-ui text-sm font-semibold text-[var(--text-primary)]"
         >
@@ -172,18 +310,74 @@ export const SliderField: React.FC<SliderFieldProps> = ({
         </span>
       </div>
 
-      <input
-        id={inputId}
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        aria-valuetext={displayValue}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="era-slider mt-1"
-      />
+      <div className="mt-1 flex items-center gap-2">
+        <button
+          type="button"
+          disabled={disabled || clampedVal <= min}
+          onClick={() => nudge(-1)}
+          aria-label={`${label} verringern`}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono-num text-sm font-bold text-[var(--text-primary)] active:scale-95 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+        >
+          −
+        </button>
+
+        <div
+          id={inputId}
+          ref={trackRef}
+          role="slider"
+          tabIndex={disabled ? -1 : 0}
+          aria-labelledby={labelId}
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={clampedVal}
+          aria-valuetext={displayValue}
+          aria-disabled={disabled}
+          data-vaul-no-drag=""
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endGesture}
+          onPointerCancel={endGesture}
+          onKeyDown={handleKeyDown}
+          style={{ touchAction: isDragging ? 'none' : 'pan-y' }}
+          className={`relative flex h-11 flex-1 items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] ${
+            disabled ? 'cursor-not-allowed' : 'cursor-pointer'
+          }`}
+        >
+          {/* Track background */}
+          <div className="relative h-2 w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+            {/* Filled track */}
+            <div
+              style={{
+                width: `${pct}%`,
+                backgroundColor: 'var(--accent-primary)',
+              }}
+              className="h-full rounded-full opacity-80"
+            />
+          </div>
+
+          {/* Thumb */}
+          <div
+            style={{
+              left: `${pct}%`,
+              backgroundColor: 'var(--accent-primary)',
+              borderColor: 'var(--bg-elevated)',
+            }}
+            className={`pointer-events-none absolute top-1/2 h-7 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-md transition-transform ${
+              isDragging ? 'scale-110' : ''
+            }`}
+          />
+        </div>
+
+        <button
+          type="button"
+          disabled={disabled || clampedVal >= max}
+          onClick={() => nudge(1)}
+          aria-label={`${label} erhöhen`}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono-num text-sm font-bold text-[var(--text-primary)] active:scale-95 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+        >
+          +
+        </button>
+      </div>
 
       {(leftLabel || rightLabel || hint) && (
         <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] font-ui text-[var(--text-muted)]">

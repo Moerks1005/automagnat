@@ -22,7 +22,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   dismissible = true,
 }) => {
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange} dismissible={dismissible}>
+    <Drawer.Root
+      open={open}
+      onOpenChange={onOpenChange}
+      dismissible={dismissible}
+      repositionInputs={false}
+    >
       <Drawer.Portal>
         <Drawer.Overlay
           style={{ backgroundColor: 'var(--overlay-scrim)' }}
@@ -70,7 +75,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             )}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3.5">
+          <div
+            data-vaul-no-drag=""
+            style={{ overflowAnchor: 'none' }}
+            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-3.5"
+          >
             {children}
           </div>
 

@@ -5,6 +5,12 @@ import type {
   VehicleAttributes,
 } from '../engine/types/gameState';
 import type { QuarterReport } from '../engine/types/report';
+import type {
+  ChassisEngineeringMetrics,
+  EngineEngineeringMetrics,
+  TransmissionEngineeringMetrics,
+  VehicleEngineeringReport,
+} from '../engine/modules/componentEngineering';
 import type { StaffDepartmentId } from '../data/skills';
 
 export interface CompanyCapabilitySummary {
@@ -22,7 +28,12 @@ export interface ComponentPreviewResult {
   racHorsepower: number;
   rdRequiredPoints: number;
   stats: Partial<VehicleAttributes>;
+  /** Estimated share (%) this component contributes toward current era's 100-point vehicle rating caps */
+  eraRatingImpactPct?: Partial<VehicleAttributes>;
   complianceTags: string[];
+  engineMetrics?: EngineEngineeringMetrics;
+  transmissionMetrics?: TransmissionEngineeringMetrics;
+  chassisMetrics?: ChassisEngineeringMetrics;
 }
 
 export interface VehiclePreviewResult {
@@ -37,6 +48,7 @@ export interface VehiclePreviewResult {
   optionalExtraCostPerUnitUsd: number;
   estimatedMediaReviewRange?: MediaReviewEstimate;
   capabilitySummary?: CompanyCapabilitySummary;
+  engineeringReport?: VehicleEngineeringReport;
 }
 
 export type WorkerRequest =

@@ -826,18 +826,20 @@ export function runAiQuarterDecisions(
                 unlocked.includes('tech_unibody_construction') && year >= 1933
                   ? 'unibody'
                   : 'steel_ladder',
-              wheelbaseMm: isLuxury ? 3050 : isMass ? 2450 : 2700,
+              wheelbaseMm: isLuxury ? 3100 : isMass ? 2500 : 2750,
+              trackWidthMm: isLuxury ? 1475 : isMass ? 1325 : 1400,
               suspensionType:
                 unlocked.includes('tech_independent_suspension') || year >= 1933
                   ? 'coil_independent'
                   : 'leaf_solid',
+              suspensionStiffness: isLuxury ? 38 : isMass ? 52 : 55,
               brakeType:
                 unlocked.includes('tech_hydraulic_brakes') || year >= 1928
                   ? 'four_wheel_hydraulic'
                   : unlocked.includes('tech_four_wheel_brakes') || year >= 1922
                     ? 'four_wheel_mechanical'
                     : 'rear_mechanical',
-              ruggednessFocus: isMass ? 62 : 52,
+              ruggednessFocus: isMass ? 62 : 55,
             },
           },
           era,
@@ -863,6 +865,8 @@ export function runAiQuarterDecisions(
                   ? 'synchromesh'
                   : 'sliding_mesh',
               ratioFocus: isLuxury ? 62 : 50,
+              torqueRatingNm: isLuxury ? 290 : isMass ? 155 : 210,
+              driveType: 'shaft_rwd',
             },
           },
           era,

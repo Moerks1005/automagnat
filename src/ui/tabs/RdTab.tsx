@@ -35,6 +35,12 @@ import {
 } from '../../data/index';
 import { computeRacHorsepower } from '../../engine/modules/rd';
 import {
+  ENGINE_LAYOUT_PROFILES,
+  computeChassisEngineering,
+  computeEngineEngineering,
+  computeTransmissionEngineering,
+} from '../../engine/modules/componentEngineering';
+import {
   canUnlockSkill,
   computeCompanyCapabilities,
 } from '../../engine/modules/skillsWorkforce';
@@ -229,11 +235,15 @@ export const RdTab: React.FC = () => {
     gears: 3,
     shiftType: 'sliding_mesh',
     ratioFocus: 50,
+    torqueRatingNm: 140,
+    driveType: 'shaft_rwd',
   });
   const [chassisSpec, setChassisSpec] = useState<ChassisSpec>({
     frameType: 'steel_ladder',
     wheelbaseMm: 2500,
+    trackWidthMm: 1350,
     suspensionType: 'leaf_solid',
+    suspensionStiffness: 50,
     brakeType: 'rear_mechanical',
     ruggednessFocus: 55,
   });
@@ -331,7 +341,7 @@ export const RdTab: React.FC = () => {
     if (!compSheetOpen || !gameState) return;
     let cancelled = false;
     const draft: StartComponentRdPayload = {
-      name: compName.trim() || 'Entwurf',
+      name: 'Entwurf',
       type: compType,
       engineSpec:
         compType === 'engine'
@@ -361,7 +371,7 @@ export const RdTab: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [compSheetOpen, compType, compName, engineSpec, transSpec, chassisSpec, gameState]);
+  }, [compSheetOpen, compType, engineSpec, transSpec, chassisSpec, gameState]);
 
   // Live preview for model / facelift / variant configurator
   useEffect(() => {
@@ -370,7 +380,7 @@ export const RdTab: React.FC = () => {
 
     let cancelled = false;
     const draft: StartModelDesignPayload = {
-      name: modelName.trim() || 'Neues Modell',
+      name: 'Entwurf',
       bodyStyleId,
       engineId: selectedEngineId,
       transmissionId: selectedTransId,
@@ -406,7 +416,6 @@ export const RdTab: React.FC = () => {
   }, [
     modelSheetOpen,
     gameState,
-    modelName,
     bodyStyleId,
     selectedEngineId,
     selectedTransId,
@@ -1293,32 +1302,58 @@ export const RdTab: React.FC = () => {
                         <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
                           {comp.weightKg} kg
                         </span>
-                        {comp.engineSpec && (
-                          <>
-                            <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
-                              {comp.engineSpec.cylinders} Zyl. · {comp.engineSpec.displacementCc} ccm
-                            </span>
-                            <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 font-semibold text-[var(--accent-text)]">
-                              {comp.racHorsepower.toFixed(1)} RAC-PS
-                            </span>
-                          </>
-                        )}
-                        {comp.transmissionSpec && (
-                          <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
-                            {comp.transmissionSpec.gears}-Gang (
-                            {comp.transmissionSpec.shiftType === 'synchromesh'
-                              ? 'Synchron'
-                              : comp.transmissionSpec.shiftType === 'planetary'
-                                ? 'Planeten'
-                                : 'Schubrad'}
-                            )
-                          </span>
-                        )}
-                        {comp.chassisSpec && (
-                          <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
-                            Radstand {comp.chassisSpec.wheelbaseMm} mm
-                          </span>
-                        )}
+                        {comp.engineSpec && (() => {
+                          const em = computeEngineEngineering(
+                            comp.engineSpec,
+                            currentEra,
+                            playerCompany.unlockedTechIds
+                          );
+                          return (
+                            <>
+                              <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
+                                {comp.engineSpec.cylinders} Zyl. {em.layoutProfile.label} · {em.displacementCc} ccm
+                              </span>
+                              <span className="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-semibold text-[var(--accent-text)]">
+                                {em.horsepowerPs} PS · {em.torqueNm} Nm
+                              </span>
+                              <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
+                                Block {em.blockSizeClass} ({em.blockLengthCm}×{em.blockWidthCm} cm) · {comp.racHorsepower.toFixed(1)} RAC
+                              </span>
+                            </>
+                          );
+                        })()}
+                        {comp.transmissionSpec && (() => {
+                          const tm = computeTransmissionEngineering(comp.transmissionSpec);
+                          return (
+                            <>
+                              <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
+                                {comp.transmissionSpec.gears}-Gang (
+                                {comp.transmissionSpec.shiftType === 'synchromesh'
+                                  ? 'Synchron'
+                                  : comp.transmissionSpec.shiftType === 'planetary'
+                                    ? 'Planeten'
+                                    : 'Schubrad'}
+                                )
+                              </span>
+                              <span className="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-semibold text-[var(--accent-text)]">
+                                max. {tm.effectiveMaxTorqueNm} Nm · {tm.driveTypeLabel}
+                              </span>
+                            </>
+                          );
+                        })()}
+                        {comp.chassisSpec && (() => {
+                          const cm = computeChassisEngineering(comp.chassisSpec);
+                          return (
+                            <>
+                              <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
+                                {cm.wheelbaseMm}×{cm.trackWidthMm} mm
+                              </span>
+                              <span className="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-semibold text-[var(--accent-text)]">
+                                Motorraum {cm.baySizeClass} (max. {cm.maxEngineLengthCm}×{cm.maxEngineWidthCm} cm / {cm.maxEngineWeightKg} kg)
+                              </span>
+                            </>
+                          );
+                        })()}
                       </div>
 
                       {comp.status === 'in_rd' && (
@@ -2061,60 +2096,97 @@ export const RdTab: React.FC = () => {
       >
         <div className="flex flex-col gap-3.5">
           {/* Fixierter Live-Vorschau-Header */}
-          <div
-            style={{
-              backgroundColor: 'var(--bg-elevated)',
-              borderColor: 'var(--border-primary)',
-            }}
-            className="sticky -top-3.5 z-20 -mx-4 border-b px-4 py-2.5 shadow-xs"
-          >
-            <div className="grid grid-cols-4 gap-1.5 text-center">
-              <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
-                <div className="font-ui text-[10px] text-[var(--text-muted)]">Kosten</div>
-                <div className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
-                  {formatCurrency(compPreview?.unitCostUsd ?? 0)}
-                </div>
-              </div>
-              <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
-                <div className="font-ui text-[10px] text-[var(--text-muted)]">Gewicht</div>
-                <div className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
-                  {compPreview?.weightKg ?? 0} kg
-                </div>
-              </div>
-              <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
-                <div className="font-ui text-[10px] text-[var(--text-muted)]">
-                  {compType === 'engine' ? 'RAC-PS' : 'Dauer'}
-                </div>
-                <div className="font-mono-num text-xs font-bold text-[var(--accent-text)]">
-                  {compType === 'engine'
-                    ? computeRacHorsepower(
-                        engineSpec.cylinders,
-                        engineSpec.boreMm
-                      ).toFixed(1)
-                    : `~${Math.max(1, Math.ceil((compPreview?.rdRequiredPoints ?? 120) / Math.max(40, estimatedRdPointsPerQ)))} Q`}
-                </div>
-              </div>
-              <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
-                <div className="font-ui text-[10px] text-[var(--text-muted)]">Aufwand</div>
-                <div className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
-                  {compPreview?.rdRequiredPoints ?? 0} Pkt.
-                </div>
-              </div>
-            </div>
+          {(() => {
+            const liveEng =
+              compType === 'engine'
+                ? compPreview?.engineMetrics ??
+                  computeEngineEngineering(engineSpec, currentEra, playerCompany.unlockedTechIds)
+                : null;
+            const liveTrans =
+              compType === 'transmission'
+                ? compPreview?.transmissionMetrics ?? computeTransmissionEngineering(transSpec)
+                : null;
+            const liveChas =
+              compType === 'chassis'
+                ? compPreview?.chassisMetrics ?? computeChassisEngineering(chassisSpec)
+                : null;
 
-            {compPreview && (
-              <div className="mt-1.5 flex flex-wrap justify-center gap-1.5 text-[10px] font-mono-num">
-                {Object.entries(compPreview.stats).map(([k, v]) => (
-                  <span
-                    key={k}
-                    className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-semibold text-[var(--text-secondary)]"
-                  >
-                    {formatStatLabel(k)}: +{v}
-                  </span>
-                ))}
+            return (
+              <div
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--border-primary)',
+                }}
+                className="sticky -top-3.5 z-20 -mx-4 border-b px-4 py-2.5 shadow-xs"
+              >
+                <div className="grid grid-cols-4 gap-1.5 text-center">
+                  <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
+                    <div className="font-ui text-[10px] text-[var(--text-muted)]">Kosten</div>
+                    <div className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
+                      {formatCurrency(compPreview?.unitCostUsd ?? 0)}
+                    </div>
+                  </div>
+                  <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
+                    <div className="font-ui text-[10px] text-[var(--text-muted)]">Gewicht</div>
+                    <div className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
+                      {compPreview?.weightKg ?? 0} kg
+                    </div>
+                  </div>
+                  <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
+                    <div className="font-ui text-[10px] text-[var(--text-muted)]">
+                      {compType === 'engine'
+                        ? 'Leistung / Nm'
+                        : compType === 'transmission'
+                          ? 'Max. Nm'
+                          : 'Motorraum'}
+                    </div>
+                    <div className="font-mono-num text-xs font-bold text-[var(--accent-text)] truncate">
+                      {liveEng
+                        ? `${liveEng.horsepowerPs} PS · ${liveEng.torqueNm}`
+                        : liveTrans
+                          ? `${liveTrans.effectiveMaxTorqueNm} Nm`
+                          : liveChas
+                            ? `Bay ${liveChas.baySizeClass} · ${liveChas.maxEngineWeightKg}kg`
+                            : '—'}
+                    </div>
+                  </div>
+                  <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
+                    <div className="font-ui text-[10px] text-[var(--text-muted)]">
+                      {compType === 'engine' ? 'Hubraum / Block' : 'Aufwand'}
+                    </div>
+                    <div className="font-mono-num text-xs font-bold text-[var(--text-primary)] truncate">
+                      {liveEng
+                        ? `${liveEng.displacementCc} ccm · ${liveEng.blockSizeClass}`
+                        : `${compPreview?.rdRequiredPoints ?? 0} Pkt.`}
+                    </div>
+                  </div>
+                </div>
+
+                {compPreview && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="font-ui text-center text-[10px] font-semibold text-[var(--text-muted)]">
+                      Anteil an Fahrzeug-Gesamtbewertung ({currentEra.name}):
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-1 text-[10px] font-mono-num">
+                      {Object.entries(compPreview.stats).map(([k, v]) => {
+                        const pct =
+                          compPreview.eraRatingImpactPct?.[k as keyof VehicleAttributes];
+                        return (
+                          <span
+                            key={k}
+                            className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-semibold text-[var(--text-secondary)]"
+                          >
+                            {formatStatLabel(k)}: +{v}
+                            {pct !== undefined ? ` (~${pct}%)` : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            );
+          })()}
 
           {(() => {
             const compImgFile =
@@ -2168,480 +2240,671 @@ export const RdTab: React.FC = () => {
           </div>
 
           {/* MOTOR-BAUKASTEN */}
-          {compType === 'engine' && (
-            <div className="flex flex-col gap-3">
-              <div>
-                <div className="font-ui mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
-                  <span>Zylinderzahl</span>
-                  {companyCaps && companyCaps.unlockedCylinders.length < 5 && (
-                    <span className="font-ui text-[10px] text-[var(--accent-text)]">
-                      Mehr Zylinder unter „Kompetenz“
-                    </span>
-                  )}
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {([1, 2, 4, 6, 8] as const).map((cyl) => {
-                    const unlocked = companyCaps
-                      ? companyCaps.unlockedCylinders.includes(cyl)
-                      : true;
-                    return (
-                      <button
-                        key={cyl}
-                        type="button"
-                        disabled={!unlocked}
-                        title={!unlocked ? 'Im Tab „Kompetenz“ (Motorenbau & Antrieb) freischalten' : undefined}
-                        onClick={() =>
-                          setEngineSpec((s) => ({ ...s, cylinders: cyl }))
-                        }
-                        className={`flex min-h-[44px] items-center justify-center gap-0.5 rounded-[var(--radius-control)] border font-mono-num text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                          engineSpec.cylinders === cyl && unlocked
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
-                        <span>{cyl} Zyl.</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                  Bauform
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: 'inline', label: 'Reihe' },
-                      { id: 'v', label: 'V-Motor' },
-                      { id: 'boxer', label: 'Boxer' },
-                    ] as const
-                  ).map((lay) => {
-                    const unlocked = companyCaps
-                      ? companyCaps.unlockedLayouts.includes(lay.id)
-                      : true;
-                    return (
-                      <button
-                        key={lay.id}
-                        type="button"
-                        disabled={!unlocked}
-                        title={!unlocked ? 'Benötigt: Sechszylinder-Massenausgleich' : undefined}
-                        onClick={() =>
-                          setEngineSpec((s) => ({ ...s, layout: lay.id }))
-                        }
-                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                          engineSpec.layout === lay.id && unlocked
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
-                        <span>{lay.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <SliderField
-                label="Zylinderbohrung"
-                value={engineSpec.boreMm}
-                min={45}
-                max={150}
-                step={1}
-                unit=" mm"
-                onChange={(boreMm) => setEngineSpec((s) => ({ ...s, boreMm }))}
-                hint={`Hubraum: ${Math.round(
-                  (Math.PI / 4) *
-                    Math.pow(engineSpec.boreMm / 10, 2) *
-                    (engineSpec.strokeMm / 10) *
-                    engineSpec.cylinders
-                )} ccm · RAC-Steuerwert: ${computeRacHorsepower(
-                  engineSpec.cylinders,
-                  engineSpec.boreMm
-                ).toFixed(1)} PS (UK-Grenze ab 1910: 12 PS)`}
-              />
-
-              <SliderField
-                label="Kolbenhub"
-                value={engineSpec.strokeMm}
-                min={50}
-                max={160}
-                step={1}
-                unit=" mm"
-                onChange={(strokeMm) => setEngineSpec((s) => ({ ...s, strokeMm }))}
-                leftLabel="Kurzhuber (Drehzahl)"
-                rightLabel="Langhuber (Drehmoment)"
-              />
-
-              <div>
-                <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                  Ventiltrieb
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: 'sv', label: 'Stehend (SV)' },
-                      { id: 'ohv', label: 'OHV' },
-                      { id: 'ohc', label: 'OHC' },
-                    ] as const
-                  ).map((vt) => {
-                    const unlocked = companyCaps
-                      ? companyCaps.unlockedValvetrains.includes(vt.id)
-                      : true;
-                    return (
-                      <button
-                        key={vt.id}
-                        type="button"
-                        disabled={!unlocked}
-                        title={!unlocked ? 'Im Tab „Kompetenz“ oder per Technologie freischalten' : undefined}
-                        onClick={() =>
-                          setEngineSpec((s) => ({ ...s, valvetrain: vt.id }))
-                        }
-                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                          engineSpec.valvetrain === vt.id && unlocked
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
-                        <span>{vt.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
+          {compType === 'engine' && (() => {
+            const engMetrics =
+              compPreview?.engineMetrics ??
+              computeEngineEngineering(engineSpec, currentEra, playerCompany.unlockedTechIds);
+            const layoutInfo = ENGINE_LAYOUT_PROFILES[engineSpec.layout];
+            return (
+              <div className="flex flex-col gap-3">
                 <div>
-                  <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                    Kühlung
+                  <div className="font-ui mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
+                    <span>Zylinderzahl</span>
+                    {companyCaps && companyCaps.unlockedCylinders.length < 5 && (
+                      <span className="font-ui text-[10px] text-[var(--accent-text)]">
+                        Mehr Zylinder unter „Kompetenz“
+                      </span>
+                    )}
                   </div>
-                  <div className="grid grid-cols-2 gap-1">
-                    {(
-                      [
-                        { id: 'water', label: 'Wasser' },
-                        { id: 'air', label: 'Luft' },
-                      ] as const
-                    ).map((cool) => (
-                      <button
-                        key={cool.id}
-                        type="button"
-                        onClick={() =>
-                          setEngineSpec((s) => ({ ...s, cooling: cool.id }))
-                        }
-                        className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                          engineSpec.cooling === cool.id
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {cool.label}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {([1, 2, 4, 6, 8] as const).map((cyl) => {
+                      const unlocked = companyCaps
+                        ? companyCaps.unlockedCylinders.includes(cyl)
+                        : true;
+                      return (
+                        <button
+                          key={cyl}
+                          type="button"
+                          disabled={!unlocked}
+                          title={!unlocked ? 'Im Tab „Kompetenz“ (Motorenbau & Antrieb) freischalten' : undefined}
+                          onClick={() =>
+                            setEngineSpec((s) => ({ ...s, cylinders: cyl }))
+                          }
+                          className={`flex min-h-[44px] items-center justify-center gap-0.5 rounded-[var(--radius-control)] border font-mono-num text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                            engineSpec.cylinders === cyl && unlocked
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                          <span>{cyl} Zyl.</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
                 <div>
                   <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                    Zündung
+                    Bauform (Reihe vs. V-Motor vs. Boxer)
                   </div>
-                  <div className="grid grid-cols-2 gap-1">
+                  <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
-                        { id: 'magneto', label: 'Magnet' },
-                        { id: 'battery_coil', label: 'Spule' },
+                        { id: 'inline', label: 'Reihe' },
+                        { id: 'v', label: 'V-Motor' },
+                        { id: 'boxer', label: 'Boxer' },
                       ] as const
-                    ).map((ign) => (
-                      <button
-                        key={ign.id}
-                        type="button"
-                        onClick={() =>
-                          setEngineSpec((s) => ({ ...s, ignition: ign.id }))
-                        }
-                        className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                          engineSpec.ignition === ign.id
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {ign.label}
-                      </button>
-                    ))}
+                    ).map((lay) => {
+                      const unlocked = companyCaps
+                        ? companyCaps.unlockedLayouts.includes(lay.id)
+                        : true;
+                      return (
+                        <button
+                          key={lay.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={!unlocked ? 'Benötigt: Sechszylinder-Massenausgleich' : undefined}
+                          onClick={() =>
+                            setEngineSpec((s) => ({ ...s, layout: lay.id }))
+                          }
+                          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                            engineSpec.layout === lay.id && unlocked
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                          <span>{lay.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Bauform-Steckbrief */}
+                  <div className="mt-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-[11px] font-ui space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-bold text-[var(--text-primary)]">
+                        {layoutInfo.label} · {layoutInfo.shortTag}
+                      </span>
+                      <span className="font-mono-num rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
+                        Block {engMetrics.blockSizeClass}: {engMetrics.blockLengthCm} cm lang × {engMetrics.blockWidthCm} cm breit
+                      </span>
+                    </div>
+                    <p className="text-[var(--text-secondary)] leading-snug">
+                      {layoutInfo.description}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="font-semibold text-[var(--text-muted)]">Ideal für:</span>
+                      {layoutInfo.idealSegmentLabels.map((seg) => (
+                        <span
+                          key={seg}
+                          className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]"
+                        >
+                          {seg}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 gap-1 pt-0.5 sm:grid-cols-2 text-[10px]">
+                      <div className="text-[var(--status-green-text)]">
+                        {layoutInfo.pros.map((p) => (
+                          <div key={p}>+ {p}</div>
+                        ))}
+                      </div>
+                      <div className="text-[var(--status-yellow-text)]">
+                        {layoutInfo.cons.map((c) => (
+                          <div key={c}>− {c}</div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
-                <span className="font-ui font-semibold text-[var(--text-primary)]">
-                  Elektrischer Anlasser (E-Starter)
-                </span>
-                <input
-                  type="checkbox"
-                  checked={engineSpec.hasElectricStarter}
-                  onChange={(e) =>
-                    setEngineSpec((s) => ({
-                      ...s,
-                      hasElectricStarter: e.target.checked,
-                    }))
-                  }
-                  className="h-5 w-5 accent-[var(--accent-primary)] cursor-pointer"
+                <SliderField
+                  label="Zylinderbohrung (Kolbendurchmesser)"
+                  value={engineSpec.boreMm}
+                  min={45}
+                  max={150}
+                  step={1}
+                  unit=" mm"
+                  onChange={(boreMm) => setEngineSpec((s) => ({ ...s, boreMm }))}
+                  leftLabel="Schmal (RAC-sparend)"
+                  rightLabel="Große Bohrung (Drehzahl)"
                 />
-              </label>
 
-              <SliderField
-                label="Leistungs-Fokus"
-                value={engineSpec.powerFocus}
-                min={0}
-                max={100}
-                onChange={(powerFocus) => setEngineSpec((s) => ({ ...s, powerFocus }))}
-              />
-              <SliderField
-                label="Haltbarkeits-Fokus"
-                value={engineSpec.durabilityFocus}
-                min={0}
-                max={100}
-                onChange={(durabilityFocus) =>
-                  setEngineSpec((s) => ({ ...s, durabilityFocus }))
-                }
-              />
-              <SliderField
-                label="Kostensenkungs-Fokus"
-                value={engineSpec.costFocus}
-                min={0}
-                max={100}
-                onChange={(costFocus) => setEngineSpec((s) => ({ ...s, costFocus }))}
-              />
-            </div>
-          )}
+                <SliderField
+                  label="Kolbenhub (Zylinderhöhe)"
+                  value={engineSpec.strokeMm}
+                  min={50}
+                  max={160}
+                  step={1}
+                  unit=" mm"
+                  onChange={(strokeMm) => setEngineSpec((s) => ({ ...s, strokeMm }))}
+                  leftLabel="Kurzhuber (Drehzahl & PS)"
+                  rightLabel="Langhuber (Drehmoment & Nm)"
+                />
+
+                {/* Live Hubraum-, Leistungs- & Drehmoment-Box (reagiert auf Bohrung UND Hub!) */}
+                <div className="rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--accent-soft)] p-2.5 text-xs">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 font-mono-num">
+                    <div>
+                      <div className="font-ui text-[10px] text-[var(--text-muted)]">Hubraum</div>
+                      <div className="font-bold text-[var(--text-primary)]">
+                        {formatNumber(engMetrics.displacementCc)} ccm ({engMetrics.displacementLiters.toFixed(2).replace('.', ',')} L)
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-ui text-[10px] text-[var(--text-muted)]">Nennleistung</div>
+                      <div className="font-bold text-[var(--accent-text)]">
+                        {engMetrics.horsepowerPs} PS ({engMetrics.maxRpm} U/min)
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-ui text-[10px] text-[var(--text-muted)]">Drehmoment</div>
+                      <div className="font-bold text-[var(--text-primary)]">
+                        {engMetrics.torqueNm} Nm
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-ui text-[10px] text-[var(--text-muted)]">RAC-Steuerwert</div>
+                      <div className="font-bold text-[var(--text-primary)]">
+                        {computeRacHorsepower(engineSpec.cylinders, engineSpec.boreMm).toFixed(1)} RAC-PS
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 font-ui text-[11px] text-[var(--text-secondary)]">
+                    <strong>Charakteristik:</strong> Hub/Bohrung {engMetrics.strokeToBoreRatio.toFixed(2).replace('.', ',')} — {engMetrics.strokeCharacterLabel}. UK-RAC-Grenze ab 1910: 12 PS. Getriebe im Modell sollte mind. <strong>{engMetrics.torqueNm} Nm</strong> verkraften.
+                  </div>
+                </div>
+
+                <div>
+                  <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                    Ventiltrieb
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'sv', label: 'Stehend (SV)' },
+                        { id: 'ohv', label: 'OHV' },
+                        { id: 'ohc', label: 'OHC' },
+                      ] as const
+                    ).map((vt) => {
+                      const unlocked = companyCaps
+                        ? companyCaps.unlockedValvetrains.includes(vt.id)
+                        : true;
+                      return (
+                        <button
+                          key={vt.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={!unlocked ? 'Im Tab „Kompetenz“ oder per Technologie freischalten' : undefined}
+                          onClick={() =>
+                            setEngineSpec((s) => ({ ...s, valvetrain: vt.id }))
+                          }
+                          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                            engineSpec.valvetrain === vt.id && unlocked
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                          <span>{vt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                      Kühlung
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(
+                        [
+                          { id: 'water', label: 'Wasser' },
+                          { id: 'air', label: 'Luft' },
+                        ] as const
+                      ).map((cool) => (
+                        <button
+                          key={cool.id}
+                          type="button"
+                          onClick={() =>
+                            setEngineSpec((s) => ({ ...s, cooling: cool.id }))
+                          }
+                          className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
+                            engineSpec.cooling === cool.id
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {cool.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                      Zündung
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(
+                        [
+                          { id: 'magneto', label: 'Magnet' },
+                          { id: 'battery_coil', label: 'Spule' },
+                        ] as const
+                      ).map((ign) => (
+                        <button
+                          key={ign.id}
+                          type="button"
+                          onClick={() =>
+                            setEngineSpec((s) => ({ ...s, ignition: ign.id }))
+                          }
+                          className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
+                            engineSpec.ignition === ign.id
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {ign.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
+                  <span className="font-ui font-semibold text-[var(--text-primary)]">
+                    Elektrischer Anlasser (E-Starter)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={engineSpec.hasElectricStarter}
+                    onChange={(e) =>
+                      setEngineSpec((s) => ({
+                        ...s,
+                        hasElectricStarter: e.target.checked,
+                      }))
+                    }
+                    className="h-5 w-5 accent-[var(--accent-primary)] cursor-pointer"
+                  />
+                </label>
+
+                <SliderField
+                  label="Leistungs-Fokus"
+                  value={engineSpec.powerFocus}
+                  min={0}
+                  max={100}
+                  onChange={(powerFocus) => setEngineSpec((s) => ({ ...s, powerFocus }))}
+                  leftLabel="Sparsam & langlebig"
+                  rightLabel="Maximale PS (+Verschleiß)"
+                />
+                <SliderField
+                  label="Haltbarkeits-Fokus"
+                  value={engineSpec.durabilityFocus}
+                  min={0}
+                  max={100}
+                  onChange={(durabilityFocus) =>
+                    setEngineSpec((s) => ({ ...s, durabilityFocus }))
+                  }
+                  leftLabel="Leichtbau"
+                  rightLabel="Massiver Guss (+Gewicht)"
+                />
+                <SliderField
+                  label="Kostensenkungs-Fokus"
+                  value={engineSpec.costFocus}
+                  min={0}
+                  max={100}
+                  onChange={(costFocus) => setEngineSpec((s) => ({ ...s, costFocus }))}
+                  leftLabel="Präzisionsfertigung"
+                  rightLabel="Serien-Sparbau"
+                />
+              </div>
+            );
+          })()}
 
           {/* GETRIEBE-BAUKASTEN */}
-          {compType === 'transmission' && (
-            <div className="flex flex-col gap-3">
-              <div>
-                <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                  Anzahl Gänge
+          {compType === 'transmission' && (() => {
+            const tm =
+              compPreview?.transmissionMetrics ?? computeTransmissionEngineering(transSpec);
+            return (
+              <div className="flex flex-col gap-3">
+                <div>
+                  <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                    Anzahl Gänge
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {([2, 3, 4] as const).map((g) => {
+                      const unlocked = companyCaps
+                        ? companyCaps.unlockedGears.includes(g)
+                        : true;
+                      return (
+                        <button
+                          key={g}
+                          type="button"
+                          disabled={!unlocked}
+                          title={!unlocked ? 'Benötigt: Hochleistungs-Metallurgie oder Overdrive' : undefined}
+                          onClick={() => setTransSpec((s) => ({ ...s, gears: g }))}
+                          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-mono-num text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                            transSpec.gears === g && unlocked
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                          <span>{g}-Gang</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {([2, 3, 4] as const).map((g) => {
-                    const unlocked = companyCaps
-                      ? companyCaps.unlockedGears.includes(g)
-                      : true;
-                    return (
+
+                <div>
+                  <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                    Getriebeart
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'sliding_mesh', label: 'Schubrad' },
+                        { id: 'planetary', label: 'Planeten' },
+                        { id: 'synchromesh', label: 'Synchron' },
+                      ] as const
+                    ).map((st) => {
+                      const unlocked = companyCaps
+                        ? companyCaps.unlockedShiftTypes.includes(st.id)
+                        : true;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={!unlocked ? 'Benötigt: Feinverzahnung & Synchron-Antrieb' : undefined}
+                          onClick={() => setTransSpec((s) => ({ ...s, shiftType: st.id }))}
+                          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                            transSpec.shiftType === st.id && unlocked
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                          <span>{st.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                    Endantrieb / Kraftübertragung
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'chain', label: 'Kette' },
+                        { id: 'shaft_rwd', label: 'Kardan (Heck)' },
+                        { id: 'fwd', label: 'Frontantrieb' },
+                      ] as const
+                    ).map((dt) => (
                       <button
-                        key={g}
+                        key={dt.id}
                         type="button"
-                        disabled={!unlocked}
-                        title={!unlocked ? 'Benötigt: Hochleistungs-Metallurgie oder Overdrive' : undefined}
-                        onClick={() => setTransSpec((s) => ({ ...s, gears: g }))}
-                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-mono-num text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                          transSpec.gears === g && unlocked
+                        onClick={() => setTransSpec((s) => ({ ...s, driveType: dt.id }))}
+                        className={`flex min-h-[44px] items-center justify-center rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
+                          (transSpec.driveType ?? 'shaft_rwd') === dt.id
                             ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
                             : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
                         }`}
                       >
-                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
-                        <span>{g}-Gang</span>
+                        {dt.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+                  <p className="mt-1 font-ui text-[11px] text-[var(--text-muted)]">
+                    {(transSpec.driveType ?? 'shaft_rwd') === 'chain'
+                      ? 'Kettenantrieb: günstig & verträgt +12 % mehr Drehmoment (Nutzfahrzeuge), aber lauter & verschleißanfälliger.'
+                      : (transSpec.driveType ?? 'shaft_rwd') === 'fwd'
+                        ? 'Frontantrieb: spart Gewicht (-8 kg) & erhöht Traktion/Sicherheit, aber teurer in Bau & Entwicklung.'
+                        : 'Kardanwelle (Heck): sauber, zuverlässig, komfortabel und erfüllt Kardan-Normen.'}
+                  </p>
                 </div>
-              </div>
 
-              <div>
-                <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                  Getriebeart
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: 'sliding_mesh', label: 'Schubrad' },
-                      { id: 'planetary', label: 'Planeten' },
-                      { id: 'synchromesh', label: 'Synchron' },
-                    ] as const
-                  ).map((st) => {
-                    const unlocked = companyCaps
-                      ? companyCaps.unlockedShiftTypes.includes(st.id)
-                      : true;
-                    return (
-                      <button
-                        key={st.id}
-                        type="button"
-                        disabled={!unlocked}
-                        title={!unlocked ? 'Benötigt: Feinverzahnung & Synchron-Antrieb' : undefined}
-                        onClick={() => setTransSpec((s) => ({ ...s, shiftType: st.id }))}
-                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                          transSpec.shiftType === st.id && unlocked
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
-                        <span>{st.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                <SliderField
+                  label="Drehmoment-Auslegung (Belastbarkeit)"
+                  value={transSpec.torqueRatingNm ?? 140}
+                  min={50}
+                  max={450}
+                  step={10}
+                  unit=" Nm"
+                  onChange={(torqueRatingNm) =>
+                    setTransSpec((s) => ({ ...s, torqueRatingNm }))
+                  }
+                  leftLabel="Leicht (Kleinwagen)"
+                  rightLabel="Schwerlast (V8 / LKW)"
+                  hint={`Effektive Belastbarkeit: ${tm.effectiveMaxTorqueNm} Nm. Optimal für Motoren mit ${Math.round(tm.effectiveMaxTorqueNm * 0.55)}–${Math.round(tm.effectiveMaxTorqueNm * 0.95)} Nm.`}
+                />
 
-              <SliderField
-                label="Übersetzungs-Fokus"
-                value={transSpec.ratioFocus}
-                min={0}
-                max={100}
-                onChange={(ratioFocus) => setTransSpec((s) => ({ ...s, ratioFocus }))}
-                leftLabel="Anzug / Berg"
-                rightLabel="Reisetempo / Vmax"
-              />
-            </div>
-          )}
+                <SliderField
+                  label="Übersetzungs-Fokus"
+                  value={transSpec.ratioFocus}
+                  min={0}
+                  max={100}
+                  onChange={(ratioFocus) => setTransSpec((s) => ({ ...s, ratioFocus }))}
+                  leftLabel="Anzug / Berg"
+                  rightLabel="Reisetempo / Vmax"
+                  hint={tm.ratioCharacterLabel}
+                />
+              </div>
+            );
+          })()}
 
           {/* CHASSIS-BAUKASTEN */}
-          {compType === 'chassis' && (
-            <div className="flex flex-col gap-3">
-              <div>
-                <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                  Rahmenbauweise
+          {compType === 'chassis' && (() => {
+            const cm =
+              compPreview?.chassisMetrics ?? computeChassisEngineering(chassisSpec);
+            return (
+              <div className="flex flex-col gap-3">
+                {/* Live Motorraum- & Bremskapazitäts-Box */}
+                <div className="rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--accent-soft)] p-2.5 text-xs">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 font-mono-num">
+                    <div>
+                      <div className="font-ui text-[10px] text-[var(--text-muted)]">Max. Motorblock</div>
+                      <div className="font-bold text-[var(--text-primary)]">
+                        {cm.maxEngineLengthCm}×{cm.maxEngineWidthCm} cm (Bay {cm.baySizeClass})
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-ui text-[10px] text-[var(--text-muted)]">Max. Motorgewicht</div>
+                      <div className="font-bold text-[var(--accent-text)]">
+                        bis {cm.maxEngineWeightKg} kg
+                      </div>
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <div className="font-ui text-[10px] text-[var(--text-muted)]">Brems-Auslegung</div>
+                      <div className="font-bold text-[var(--text-primary)]">
+                        bis {formatNumber(cm.maxSafeVehicleWeightKg)} kg / {cm.maxSafeHorsepowerPs} PS
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-1 font-ui text-[11px] text-[var(--text-secondary)]">
+                    Radstand bestimmt die <strong>Motorlänge</strong> (Reihen-6/8 vs. kompakter V-Motor), Spurweite die <strong>Motorbreite</strong> (V- & Boxermotoren).
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      { id: 'wood_ladder', label: 'Holz-Leiterrahmen' },
-                      { id: 'steel_ladder', label: 'Stahl-Leiterrahmen' },
-                      { id: 'backbone', label: 'Zentralrohrrahmen' },
-                      { id: 'unibody', label: 'Selbsttragend' },
-                    ] as const
-                  ).map((ft) => {
-                    const unlocked = companyCaps
-                      ? companyCaps.unlockedFrameTypes.includes(ft.id)
-                      : true;
-                    return (
-                      <button
-                        key={ft.id}
-                        type="button"
-                        disabled={!unlocked}
-                        title={!unlocked ? 'Im Tab „Kompetenz“ (Fahrwerk & Design) freischalten' : undefined}
-                        onClick={() =>
-                          setChassisSpec((s) => ({ ...s, frameType: ft.id }))
-                        }
-                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                          chassisSpec.frameType === ft.id && unlocked
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
-                        <span>{ft.label}</span>
-                      </button>
-                    );
-                  })}
+
+                <div>
+                  <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                    Rahmenbauweise
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'wood_ladder', label: 'Holz-Leiterrahmen' },
+                        { id: 'steel_ladder', label: 'Stahl-Leiterrahmen' },
+                        { id: 'backbone', label: 'Zentralrohrrahmen' },
+                        { id: 'unibody', label: 'Selbsttragend' },
+                      ] as const
+                    ).map((ft) => {
+                      const unlocked = companyCaps
+                        ? companyCaps.unlockedFrameTypes.includes(ft.id)
+                        : true;
+                      return (
+                        <button
+                          key={ft.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={!unlocked ? 'Im Tab „Kompetenz“ (Fahrwerk & Design) freischalten' : undefined}
+                          onClick={() =>
+                            setChassisSpec((s) => ({ ...s, frameType: ft.id }))
+                          }
+                          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                            chassisSpec.frameType === ft.id && unlocked
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                          <span>{ft.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+
+                <SliderField
+                  label="Radstand (bestimmt max. Motorlänge)"
+                  value={chassisSpec.wheelbaseMm}
+                  min={1700}
+                  max={4000}
+                  step={50}
+                  unit=" mm"
+                  onChange={(wheelbaseMm) =>
+                    setChassisSpec((s) => ({ ...s, wheelbaseMm }))
+                  }
+                  leftLabel="Kompakt & wendig"
+                  rightLabel="Langer Komfort-Radstand"
+                  hint={`Max. Motorblock-Länge: ${cm.maxEngineLengthCm} cm`}
+                />
+
+                <SliderField
+                  label="Spurweite (bestimmt max. Motorbreite)"
+                  value={chassisSpec.trackWidthMm ?? 1350}
+                  min={1150}
+                  max={1600}
+                  step={25}
+                  unit=" mm"
+                  onChange={(trackWidthMm) =>
+                    setChassisSpec((s) => ({ ...s, trackWidthMm }))
+                  }
+                  leftLabel="Schmal & sparsam"
+                  rightLabel="Breit & kurvenstabil"
+                  hint={`Max. Motorblock-Breite: ${cm.maxEngineWidthCm} cm (Boxer/V-Motoren brauchen ~54–74 cm)`}
+                />
+
+                <div>
+                  <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                    Federung
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'leaf_solid', label: 'Blattfeder-Starrachse' },
+                        { id: 'coil_independent', label: 'Einzelradaufhängung' },
+                      ] as const
+                    ).map((sp) => {
+                      const unlocked = companyCaps
+                        ? companyCaps.unlockedSuspensionTypes.includes(sp.id)
+                        : true;
+                      return (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={!unlocked ? 'Benötigt: Windkanal & Leichtbau-Struktur' : undefined}
+                          onClick={() =>
+                            setChassisSpec((s) => ({ ...s, suspensionType: sp.id }))
+                          }
+                          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                            chassisSpec.suspensionType === sp.id && unlocked
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                          <span>{sp.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <SliderField
+                  label="Federungs-Abstimmung"
+                  value={chassisSpec.suspensionStiffness ?? 50}
+                  min={0}
+                  max={100}
+                  step={5}
+                  onChange={(suspensionStiffness) =>
+                    setChassisSpec((s) => ({ ...s, suspensionStiffness }))
+                  }
+                  leftLabel="Weich (Komfort)"
+                  rightLabel="Straff (Sport & Handling)"
+                />
+
+                <div>
+                  <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
+                    Bremssystem
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                    {(
+                      [
+                        { id: 'rear_mechanical', label: 'Hinterrad mech.' },
+                        { id: 'four_wheel_mechanical', label: 'Vierrad mech.' },
+                        { id: 'four_wheel_hydraulic', label: 'Vierrad hydraulisch' },
+                      ] as const
+                    ).map((br) => {
+                      const unlocked = companyCaps
+                        ? companyCaps.unlockedBrakeTypes.includes(br.id)
+                        : true;
+                      return (
+                        <button
+                          key={br.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={!unlocked ? 'Benötigt: Mehrkreis-Brems- & Fahrwerksdynamik' : undefined}
+                          onClick={() =>
+                            setChassisSpec((s) => ({ ...s, brakeType: br.id }))
+                          }
+                          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                            chassisSpec.brakeType === br.id && unlocked
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                          <span>{br.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <SliderField
+                  label="Robustheits-Fokus (Traglast)"
+                  value={chassisSpec.ruggednessFocus}
+                  min={0}
+                  max={100}
+                  onChange={(ruggednessFocus) =>
+                    setChassisSpec((s) => ({ ...s, ruggednessFocus }))
+                  }
+                  leftLabel="Leichtbau"
+                  rightLabel="Schwerlast (+Traglast & Gewicht)"
+                />
               </div>
-
-              <SliderField
-                label="Radstand"
-                value={chassisSpec.wheelbaseMm}
-                min={1700}
-                max={4000}
-                step={50}
-                unit=" mm"
-                onChange={(wheelbaseMm) =>
-                  setChassisSpec((s) => ({ ...s, wheelbaseMm }))
-                }
-                leftLabel="Kompakt & wendig"
-                rightLabel="Langer Komfort-Radstand"
-              />
-
-              <div>
-                <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                  Federung
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      { id: 'leaf_solid', label: 'Blattfeder-Starrachse' },
-                      { id: 'coil_independent', label: 'Einzelradaufhängung' },
-                    ] as const
-                  ).map((sp) => {
-                    const unlocked = companyCaps
-                      ? companyCaps.unlockedSuspensionTypes.includes(sp.id)
-                      : true;
-                    return (
-                      <button
-                        key={sp.id}
-                        type="button"
-                        disabled={!unlocked}
-                        title={!unlocked ? 'Benötigt: Windkanal & Leichtbau-Struktur' : undefined}
-                        onClick={() =>
-                          setChassisSpec((s) => ({ ...s, suspensionType: sp.id }))
-                        }
-                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                          chassisSpec.suspensionType === sp.id && unlocked
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
-                        <span>{sp.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                  Bremssystem
-                </div>
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-                  {(
-                    [
-                      { id: 'rear_mechanical', label: 'Hinterrad mech.' },
-                      { id: 'four_wheel_mechanical', label: 'Vierrad mech.' },
-                      { id: 'four_wheel_hydraulic', label: 'Vierrad hydraulisch' },
-                    ] as const
-                  ).map((br) => {
-                    const unlocked = companyCaps
-                      ? companyCaps.unlockedBrakeTypes.includes(br.id)
-                      : true;
-                    return (
-                      <button
-                        key={br.id}
-                        type="button"
-                        disabled={!unlocked}
-                        title={!unlocked ? 'Benötigt: Mehrkreis-Brems- & Fahrwerksdynamik' : undefined}
-                        onClick={() =>
-                          setChassisSpec((s) => ({ ...s, brakeType: br.id }))
-                        }
-                        className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                          chassisSpec.brakeType === br.id && unlocked
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
-                        <span>{br.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <SliderField
-                label="Robustheits-Fokus"
-                value={chassisSpec.ruggednessFocus}
-                min={0}
-                max={100}
-                onChange={(ruggednessFocus) =>
-                  setChassisSpec((s) => ({ ...s, ruggednessFocus }))
-                }
-                leftLabel="Leichtbau"
-                rightLabel="Schlechtwege-Robustheit"
-              />
-            </div>
-          )}
+            );
+          })()}
         </div>
       </BottomSheet>
 
@@ -2663,23 +2926,32 @@ export const RdTab: React.FC = () => {
               ? 'Motorisierung, Abstimmung & Ausstattung auf bestehender Basis-Plattform'
               : 'Live-Kalkulation von Attributen, Kosten & Fachpresse-Prognose'
         }
-        footer={
-          <button
-            type="button"
-            disabled={!selectedEngineId || !selectedTransId || !selectedChassisId}
-            onClick={handleSubmitModelSheet}
-            className="era-btn era-btn-primary w-full min-h-[48px]"
-          >
-            <Cog className="h-4 w-4" />
-            <span>
-              {editingModel
-                ? 'Facelift in Auftrag geben'
-                : variantParentModel
-                  ? 'Modellvariante entwickeln'
-                  : 'Modell-Entwicklung starten'}
-            </span>
-          </button>
-        }
+        footer={(() => {
+          const fitBlocked = modelPreview?.engineeringReport?.engineFitment.fits === false;
+          return (
+            <button
+              type="button"
+              disabled={!selectedEngineId || !selectedTransId || !selectedChassisId || fitBlocked}
+              onClick={handleSubmitModelSheet}
+              className="era-btn era-btn-primary w-full min-h-[48px]"
+            >
+              {fitBlocked ? (
+                <AlertTriangle className="h-4 w-4" />
+              ) : (
+                <Cog className="h-4 w-4" />
+              )}
+              <span>
+                {fitBlocked
+                  ? 'Motorblock passt nicht ins gewählte Chassis'
+                  : editingModel
+                    ? 'Facelift in Auftrag geben'
+                    : variantParentModel
+                      ? 'Modellvariante entwickeln'
+                      : 'Modell-Entwicklung starten'}
+              </span>
+            </button>
+          );
+        })()}
       >
         <div className="flex flex-col gap-3.5">
           {/* Fixierter Sticky-Header: Silhouette + RadarChart + Stückkosten/Marge/Sicherheit/Plattform/Presse */}
@@ -3019,12 +3291,20 @@ export const RdTab: React.FC = () => {
                 onChange={(e) => setSelectedEngineId(e.target.value)}
                 className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)]"
               >
-                {engines.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name} · {formatCurrency(e.unitCostUsd)} · {e.racHorsepower.toFixed(1)} RAC-PS
-                    {e.status === 'in_rd' ? ' (in F&E)' : ''}
-                  </option>
-                ))}
+                {engines.map((e) => {
+                  const em = e.engineSpec
+                    ? computeEngineEngineering(e.engineSpec, currentEra, playerCompany.unlockedTechIds)
+                    : null;
+                  return (
+                    <option key={e.id} value={e.id}>
+                      {e.name} · {formatCurrency(e.unitCostUsd)}
+                      {em
+                        ? ` · ${em.horsepowerPs} PS / ${em.torqueNm} Nm · ${e.weightKg}kg · Block ${em.blockSizeClass}`
+                        : ` · ${e.racHorsepower.toFixed(1)} RAC-PS`}
+                      {e.status === 'in_rd' ? ' (in F&E)' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -3041,12 +3321,18 @@ export const RdTab: React.FC = () => {
                 onChange={(e) => setSelectedTransId(e.target.value)}
                 className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)]"
               >
-                {transmissions.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} · {formatCurrency(t.unitCostUsd)}
-                    {t.status === 'in_rd' ? ' (in F&E)' : ''}
-                  </option>
-                ))}
+                {transmissions.map((t) => {
+                  const tm = t.transmissionSpec
+                    ? computeTransmissionEngineering(t.transmissionSpec)
+                    : null;
+                  return (
+                    <option key={t.id} value={t.id}>
+                      {t.name} · {formatCurrency(t.unitCostUsd)}
+                      {tm ? ` · max. ${tm.effectiveMaxTorqueNm} Nm · ${tm.driveTypeLabel}` : ''}
+                      {t.status === 'in_rd' ? ' (in F&E)' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -3064,15 +3350,174 @@ export const RdTab: React.FC = () => {
                 onChange={(e) => setSelectedChassisId(e.target.value)}
                 className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] disabled:opacity-65"
               >
-                {chassises.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} · {formatCurrency(c.unitCostUsd)}
-                    {c.status === 'in_rd' ? ' (in F&E)' : ''}
-                  </option>
-                ))}
+                {chassises.map((c) => {
+                  const cm = c.chassisSpec ? computeChassisEngineering(c.chassisSpec) : null;
+                  return (
+                    <option key={c.id} value={c.id}>
+                      {c.name} · {formatCurrency(c.unitCostUsd)}
+                      {cm
+                        ? ` · Bay ${cm.baySizeClass} (${cm.maxEngineLengthCm}×${cm.maxEngineWidthCm}cm, max. ${cm.maxEngineWeightKg}kg)`
+                        : ''}
+                      {c.status === 'in_rd' ? ' (in F&E)' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
+
+          {/* Live Technik-Check, Leistungsgewicht & Bewertungs-Zusammensetzung */}
+          {modelPreview?.engineeringReport && (() => {
+            const rep = modelPreview.engineeringReport;
+            const fitTone = rep.engineFitment.fits ? 'good' : 'bad';
+            const transTone =
+              rep.transmissionMatch.status === 'optimal'
+                ? 'good'
+                : rep.transmissionMatch.status === 'critical'
+                  ? 'bad'
+                  : 'warn';
+            const brakeTone =
+              rep.brakeMatch.status === 'optimal'
+                ? 'good'
+                : rep.brakeMatch.status === 'underbraked'
+                  ? 'bad'
+                  : 'warn';
+            const attrKeys: Array<keyof VehicleAttributes> = [
+              'performance',
+              'efficiency',
+              'reliability',
+              'comfort',
+              'safety',
+              'style',
+            ];
+            return (
+              <div className="rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--bg-surface)] p-2.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
+                    Technik-Check & Leistungsgewicht
+                  </div>
+                  <span className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
+                    {rep.horsepowerPs} PS · {rep.torqueNm} Nm · {modelPreview.weightKg} kg
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  <StatPill
+                    label="Leistungsgew."
+                    value={`${rep.powerToWeightKgPerPs.toFixed(1)} kg/PS`}
+                    tone={rep.powerToWeightTone}
+                  />
+                  <StatPill
+                    label="Motorraum"
+                    value={rep.engineFitment.fits ? 'Passt' : 'Zu groß!'}
+                    tone={fitTone}
+                  />
+                  <StatPill
+                    label="Getriebe-Last"
+                    value={`${rep.transmissionMatch.loadPct} %`}
+                    tone={transTone}
+                  />
+                  <StatPill
+                    label="Brems-Last"
+                    value={`${Math.max(rep.brakeMatch.weightLoadPct, rep.brakeMatch.powerLoadPct)} %`}
+                    tone={brakeTone}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  {rep.diagnostics.map((d, idx) => (
+                    <div
+                      key={`${d.area}-${idx}`}
+                      style={{
+                        backgroundColor:
+                          d.severity === 'error'
+                            ? 'var(--status-red-bg)'
+                            : d.severity === 'warn'
+                              ? 'var(--status-yellow-bg)'
+                              : 'var(--status-green-bg)',
+                        borderColor:
+                          d.severity === 'error'
+                            ? 'var(--status-red-border)'
+                            : d.severity === 'warn'
+                              ? 'var(--status-yellow-border)'
+                              : 'var(--status-green-border)',
+                        color:
+                          d.severity === 'error'
+                            ? 'var(--status-red-text)'
+                            : d.severity === 'warn'
+                              ? 'var(--status-yellow-text)'
+                              : 'var(--status-green-text)',
+                      }}
+                      className="rounded border px-2 py-1.5 text-[11px] font-ui"
+                    >
+                      <div className="font-bold">{d.title}</div>
+                      <div className="opacity-90 leading-snug">{d.detail}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Transparenz: Beitrag jedes Bauteils zur Gesamtbewertung */}
+                <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2">
+                  <div className="font-ui mb-1.5 text-[11px] font-bold text-[var(--text-primary)]">
+                    Anteil der Bauteile an der Gesamtbewertung (Rohpunkte → Endwert / 100)
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-[10px] font-mono-num">
+                      <thead>
+                        <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+                          <th className="py-1 text-left font-ui font-semibold">Wert</th>
+                          <th className="py-1 text-right">Motor</th>
+                          <th className="py-1 text-right">Getr.</th>
+                          <th className="py-1 text-right">Chas.</th>
+                          <th className="py-1 text-right">Aufb.</th>
+                          <th className="py-1 text-right">Physik</th>
+                          <th className="py-1 text-right font-bold text-[var(--text-primary)]">Ges.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {attrKeys.map((k) => {
+                          const syn = rep.componentBreakdown.synergyAndWeight[k] ?? 0;
+                          return (
+                            <tr key={k} className="border-b border-[var(--border-subtle)]/50 last:border-0">
+                              <td className="py-0.5 font-ui font-semibold text-[var(--text-secondary)]">
+                                {formatStatLabel(k)}
+                              </td>
+                              <td className="py-0.5 text-right text-[var(--text-primary)]">
+                                {(rep.componentBreakdown.engine[k] ?? 0).toFixed(0)}
+                              </td>
+                              <td className="py-0.5 text-right text-[var(--text-primary)]">
+                                {(rep.componentBreakdown.transmission[k] ?? 0).toFixed(0)}
+                              </td>
+                              <td className="py-0.5 text-right text-[var(--text-primary)]">
+                                {(rep.componentBreakdown.chassis[k] ?? 0).toFixed(0)}
+                              </td>
+                              <td className="py-0.5 text-right text-[var(--text-primary)]">
+                                {(rep.componentBreakdown.bodyAndTrim[k] ?? 0).toFixed(0)}
+                              </td>
+                              <td
+                                className={`py-0.5 text-right font-semibold ${
+                                  syn > 0.2
+                                    ? 'text-[var(--status-green-text)]'
+                                    : syn < -0.2
+                                      ? 'text-[var(--status-red-text)]'
+                                      : 'text-[var(--text-muted)]'
+                                }`}
+                              >
+                                {syn >= 0 ? `+${syn.toFixed(1)}` : syn.toFixed(1)}
+                              </td>
+                              <td className="py-0.5 text-right font-bold text-[var(--accent-text)]">
+                                {modelPreview.attributes[k]}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Preis-Slider */}
           <SliderField

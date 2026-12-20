@@ -1,6 +1,10 @@
 import { evaluateModelMediaReview } from './modules/mediaReview';
 import { createInitialMagazineState, ensureMagazineState } from './modules/autoFotoMagazine';
 import {
+  getDefaultChassisTrackWidthMm,
+  getDefaultTransmissionTorqueNm,
+} from './modules/componentEngineering';
+import {
   buildInitialBrandAwareness,
   buildInitialRegionalDealerships,
   computeRegionBranchCount,
@@ -116,6 +120,25 @@ function normalizeCompany(
   const homeMacro =
     state.regionStates[company.homeRegionId]?.macro ??
     dataset.regions.find((r) => r.id === company.homeRegionId)?.anchors[0];
+
+  for (const comp of company.components) {
+    if (comp.transmissionSpec) {
+      if (comp.transmissionSpec.torqueRatingNm === undefined) {
+        comp.transmissionSpec.torqueRatingNm = getDefaultTransmissionTorqueNm(comp.transmissionSpec);
+      }
+      if (!comp.transmissionSpec.driveType) {
+        comp.transmissionSpec.driveType = 'shaft_rwd';
+      }
+    }
+    if (comp.chassisSpec) {
+      if (comp.chassisSpec.trackWidthMm === undefined) {
+        comp.chassisSpec.trackWidthMm = getDefaultChassisTrackWidthMm(comp.chassisSpec.wheelbaseMm);
+      }
+      if (comp.chassisSpec.suspensionStiffness === undefined) {
+        comp.chassisSpec.suspensionStiffness = 50;
+      }
+    }
+  }
 
   for (const model of company.models) {
     if (model.materialQuality === undefined) model.materialQuality = 50;

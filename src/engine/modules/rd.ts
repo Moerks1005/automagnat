@@ -4,6 +4,13 @@ import {
   TUNING_FOCUS_META,
 } from '../../data/extraFeatures';
 import { interpolateAnchors } from '../interpolator';
+import {
+  computeChassisEngineering,
+  computeEngineEngineering,
+  computeTransmissionEngineering,
+  evaluateVehicleEngineering,
+  type VehicleEngineeringReport,
+} from './componentEngineering';
 import { estimateModelMediaReviewRange } from './mediaReview';
 import { computeCompanyCapabilities } from './skillsWorkforce';
 import type {
@@ -42,6 +49,29 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
+function computeEraRatingImpactPct(
+  stats: Partial<VehicleAttributes>,
+  era: EraDefinition,
+): Partial<VehicleAttributes> {
+  const impact: Partial<VehicleAttributes> = {};
+  const keys: Array<keyof VehicleAttributes> = [
+    'performance',
+    'comfort',
+    'reliability',
+    'safety',
+    'efficiency',
+    'style',
+  ];
+  for (const key of keys) {
+    const val = stats[key];
+    if (val !== undefined && val > 0) {
+      const cap = Math.max(1, era.attributeNormalizationCaps[key]);
+      impact[key] = Math.round((val / cap) * 100);
+    }
+  }
+  return impact;
+}
+
 export function computeRacHorsepower(cylinders: number, boreMm: number): number {
   return 0.4 * Math.pow(boreMm / 25.4, 2) * cylinders;
 }
@@ -68,6 +98,8 @@ function defaultTransmissionSpec(): TransmissionSpec {
     gears: 3,
     shiftType: 'sliding_mesh',
     ratioFocus: 50,
+    torqueRatingNm: 140,
+    driveType: 'shaft_rwd',
   };
 }
 
@@ -75,7 +107,9 @@ function defaultChassisSpec(): ChassisSpec {
   return {
     frameType: 'steel_ladder',
     wheelbaseMm: 2450,
+    trackWidthMm: 1325,
     suspensionType: 'leaf_solid',
+    suspensionStiffness: 50,
     brakeType: 'rear_mechanical',
     ruggednessFocus: 50,
   };
@@ -118,9 +152,12 @@ export function previewComponentDesign(
     const boreMm = clamp(rawSpec.boreMm, 45, 150);
     const strokeMm = clamp(rawSpec.strokeMm, 50, 160);
     const cylinders = rawSpec.cylinders;
-    const displacementCc = Math.round(
-      (Math.PI / 4) * Math.pow(boreMm / 10, 2) * (strokeMm / 10) * cylinders,
+    const engineMetrics = computeEngineEngineering(
+      { ...rawSpec, boreMm, strokeMm },
+      era,
+      unlockedTechIds,
     );
+    const displacementCc = engineMetrics.displacementCc;
     const dispLiters = displacementCc / 1000;
     const powerFocus = clamp(rawSpec.powerFocus, 0, 100);
     const durabilityFocus = clamp(rawSpec.durabilityFocus, 0, 100);
@@ -164,26 +201,52 @@ export function previewComponentDesign(
             : -4
           : 2;
 
+    // Distinct layout engineering profiles (Inline vs V vs Boxer)
     const layoutCostMult =
-      rawSpec.layout === 'v' ? 1.15 : rawSpec.layout === 'boxer' ? 1.1 : 1.0;
+      rawSpec.layout === 'v' ? 1.16 : rawSpec.layout === 'boxer' ? 1.12 : 1.0;
     const layoutWeightMult =
-      rawSpec.layout === 'v' ? 0.9 : rawSpec.layout === 'boxer' ? 0.94 : 1.0;
+      rawSpec.layout === 'v' ? 0.92 : rawSpec.layout === 'boxer' ? 0.94 : 1.0;
     const layoutComfort =
-      rawSpec.layout === 'boxer' ? 3 : rawSpec.layout === 'v' ? 2 : 0;
+      rawSpec.layout === 'boxer' ? 4.2 : rawSpec.layout === 'v' ? 3.0 : cylinders === 6 ? 1.0 : 0;
     const layoutPerf =
-      rawSpec.layout === 'v' ? 3 : rawSpec.layout === 'boxer' ? 2 : 0;
+      rawSpec.layout === 'v' ? 3.6 : rawSpec.layout === 'boxer' ? 2.6 : 0;
+    const layoutRel =
+      rawSpec.layout === 'inline' ? 1.5 : rawSpec.layout === 'boxer' ? 0.5 : -0.5;
+    const layoutSafety = rawSpec.layout === 'boxer' ? 3.0 : 0;
+    const layoutStyle = rawSpec.layout === 'v' ? 2.2 : rawSpec.layout === 'boxer' ? 1.0 : 0;
+
+    // Stroke-to-bore character (Kurzhuber vs Langhuber)
+    const strokePerfDelta =
+      engineMetrics.strokeCharacter === 'short_stroke'
+        ? 1.8
+        : engineMetrics.strokeCharacter === 'long_stroke'
+          ? -0.4
+          : 0.4;
+    const strokeEffDelta =
+      engineMetrics.strokeCharacter === 'long_stroke'
+        ? 1.6
+        : engineMetrics.strokeCharacter === 'short_stroke'
+          ? -0.8
+          : 0.5;
+    const strokeRelDelta =
+      engineMetrics.strokeCharacter === 'long_stroke'
+        ? 1.2
+        : engineMetrics.strokeCharacter === 'short_stroke'
+          ? -0.9
+          : 0.4;
 
     const coolingCost =
       rawSpec.cooling === 'water' ? (hasWater ? 14 : 22) : -12;
-    const coolingWeight = rawSpec.cooling === 'water' ? 18 : -14;
+    const coolingWeight = rawSpec.cooling === 'water' ? 20 : -14;
+    const airCoolingMaxLiters = rawSpec.layout === 'boxer' ? 3.2 : 2.2;
     const coolingRel =
       rawSpec.cooling === 'water'
         ? hasWater
           ? 6
           : 2
-        : dispLiters > 2.2
+        : dispLiters > airCoolingMaxLiters
           ? -6
-          : 0;
+          : 0.5;
 
     const ignitionCost = rawSpec.ignition === 'battery_coil' ? 12 : 0;
     const ignitionRel =
@@ -197,12 +260,25 @@ export function previewComponentDesign(
     const starterSafety = rawSpec.hasElectricStarter ? 5 : 0;
     const starterRel = rawSpec.hasElectricStarter ? (hasStarter ? 3 : -2) : 0;
 
+    // Realistic heavier block weight scaling with displacement & cylinders
+    const weightKg = Math.round(
+      (52 +
+        cylinders * 17 +
+        dispLiters * 22 +
+        durabilityFocus * 0.32 -
+        costFocus * 0.12 +
+        coolingWeight +
+        starterWeight) *
+        layoutWeightMult,
+    );
+
     const performance =
       ((5.5 + cylinders * 1.45 + Math.sqrt(dispLiters) * 4.2) *
         valvetrainPerfMult *
         (0.75 + 0.48 * (powerFocus / 100)) +
         (hasSupercharger ? 5 : 0) +
         layoutPerf +
+        strokePerfDelta +
         ignitionPerf +
         techMaturity * 0.28 +
         eraBonus * 0.35 -
@@ -214,6 +290,7 @@ export function previewComponentDesign(
         dispLiters * 3.1 -
         (powerFocus / 100) * 8.5 +
         (rawSpec.valvetrain === 'ohv' ? 3 : rawSpec.valvetrain === 'ohc' ? 2 : 0) +
+        strokeEffDelta +
         costFocus * 0.03 +
         techMaturity * 0.25) *
       (1 + (caps?.engineEfficiencySkillBonus ?? 0));
@@ -224,6 +301,8 @@ export function previewComponentDesign(
       Math.max(0, powerFocus - 50) * 0.14 -
       (costFocus / 100) * 6.5 +
       valvetrainRel +
+      layoutRel +
+      strokeRelDelta +
       coolingRel +
       ignitionRel +
       starterRel +
@@ -239,18 +318,7 @@ export function previewComponentDesign(
       (caps?.engineComfortSkillBonus ?? 0) -
       Math.max(0, powerFocus - 70) * 0.08;
 
-    const safety = 1 + starterSafety + durabilityFocus * 0.03;
-
-    const weightKg = Math.round(
-      (55 +
-        cylinders * 16 +
-        dispLiters * 14 +
-        durabilityFocus * 0.28 -
-        costFocus * 0.12 +
-        coolingWeight +
-        starterWeight) *
-        layoutWeightMult,
-    );
+    const safety = 1 + starterSafety + layoutSafety + durabilityFocus * 0.03;
 
     const rawUnitCost =
       (48 +
@@ -285,25 +353,31 @@ export function previewComponentDesign(
     const rdRequiredPoints = Math.round(
       100 +
         cylinders * 14 +
+        (rawSpec.layout === 'v' ? 22 : rawSpec.layout === 'boxer' ? 18 : 0) +
         (rawSpec.valvetrain === 'ohc' ? 55 : rawSpec.valvetrain === 'ohv' ? 28 : 0) +
         (rawSpec.hasElectricStarter ? 20 : 0) +
         powerFocus * 0.25 +
         durabilityFocus * 0.2,
     );
 
+    const stats: Partial<VehicleAttributes> = {
+      performance: Math.max(1, Number(performance.toFixed(1))),
+      efficiency: Math.max(1, Number(efficiency.toFixed(1))),
+      reliability: Math.max(1, Number(reliability.toFixed(1))),
+      comfort: Math.max(0, Number(comfort.toFixed(1))),
+      safety: Math.max(0, Number(safety.toFixed(1))),
+      ...(layoutStyle > 0 ? { style: Number(layoutStyle.toFixed(1)) } : {}),
+    };
+
     return {
       unitCostUsd: Math.max(40, Math.round(rawUnitCost)),
-      weightKg: Math.max(40, weightKg),
+      weightKg: Math.max(45, weightKg),
       racHorsepower,
       rdRequiredPoints,
       complianceTags,
-      stats: {
-        performance: Math.max(1, Number(performance.toFixed(1))),
-        efficiency: Math.max(1, Number(efficiency.toFixed(1))),
-        reliability: Math.max(1, Number(reliability.toFixed(1))),
-        comfort: Math.max(0, Number(comfort.toFixed(1))),
-        safety: Math.max(0, Number(safety.toFixed(1))),
-      },
+      stats,
+      eraRatingImpactPct: computeEraRatingImpactPct(stats, era),
+      engineMetrics,
     };
   }
 
@@ -323,12 +397,24 @@ export function previewComponentDesign(
     const gears = spec.gears;
     const ratioFocus = clamp(spec.ratioFocus, 0, 100);
     const hasSynchromesh = hasTechPattern(unlockedTechIds, ['synchromesh']);
+    const transMetrics = computeTransmissionEngineering(spec);
+    const torqueDelta = transMetrics.maxTorqueNm - 155;
+
+    const drivePerf = transMetrics.driveType === 'fwd' ? 1.5 : transMetrics.driveType === 'chain' ? -1.0 : 0.5;
+    const driveEff = transMetrics.driveType === 'fwd' ? 2.2 : transMetrics.driveType === 'chain' ? -2.0 : 0.5;
+    const driveRel = transMetrics.driveType === 'shaft_rwd' ? 2.0 : transMetrics.driveType === 'chain' ? -2.0 : 0;
+    const driveComf = transMetrics.driveType === 'chain' ? -3.5 : transMetrics.driveType === 'fwd' ? 2.0 : 1.5;
+    const driveSafety = transMetrics.driveType === 'fwd' ? 4.0 : 0;
+    const driveCost = transMetrics.driveType === 'fwd' ? 24 : transMetrics.driveType === 'chain' ? -10 : 0;
+    const driveWeight = transMetrics.driveType === 'fwd' ? -8 : transMetrics.driveType === 'chain' ? -4 : 0;
+    const driveRd = transMetrics.driveType === 'fwd' ? 26 : 0;
 
     const performance =
       3 +
       gears * 1.8 +
       (spec.shiftType === 'synchromesh' ? 3 : 0) +
       (ratioFocus / 100) * 3.5 +
+      drivePerf +
       techMaturity * 0.28 +
       eraBonus * 0.15;
 
@@ -337,7 +423,9 @@ export function previewComponentDesign(
       gears * 2.0 +
       (spec.shiftType === 'synchromesh' ? 2 : spec.shiftType === 'planetary' ? 1 : 0) +
       (ratioFocus / 100) * 3.0 -
-      Math.max(0, 30 - ratioFocus) * 0.05 +
+      Math.max(0, 30 - ratioFocus) * 0.05 -
+      Math.max(0, torqueDelta) * 0.008 +
+      driveEff +
       techMaturity * 0.25;
 
     const reliability =
@@ -350,6 +438,8 @@ export function previewComponentDesign(
               : -2
             : 2) -
         Math.max(0, ratioFocus - 75) * 0.1 +
+        Math.max(0, torqueDelta) * 0.006 +
+        driveRel +
         techMaturity * 0.28) *
       (1 + (caps?.drivetrainRelComfortSkillBonus ?? 0));
 
@@ -357,25 +447,44 @@ export function previewComponentDesign(
       (1 +
         gears * 1.2 +
         (spec.shiftType === 'synchromesh' ? 6 : spec.shiftType === 'planetary' ? 4 : -1) +
+        driveComf +
         techMaturity * 0.22) *
       (1 + (caps?.drivetrainRelComfortSkillBonus ?? 0));
 
-    const unitCostUsd =
-      34 +
-      gears * 14 +
-      (spec.shiftType === 'synchromesh'
-        ? hasSynchromesh
-          ? 26
-          : 42
-        : spec.shiftType === 'planetary'
-          ? 14
-          : 0);
+    const unitCostUsd = Math.max(
+      24,
+      Math.round(
+        34 +
+          gears * 14 +
+          (spec.shiftType === 'synchromesh'
+            ? hasSynchromesh
+              ? 26
+              : 42
+            : spec.shiftType === 'planetary'
+              ? 14
+              : 0) +
+          torqueDelta * 0.16 +
+          driveCost,
+      ),
+    );
 
-    const weightKg = 32 + gears * 6 + (spec.shiftType === 'planetary' ? 8 : 0);
-    const rdRequiredPoints =
+    const weightKg = Math.max(
+      22,
+      Math.round(
+        32 +
+          gears * 6 +
+          (spec.shiftType === 'planetary' ? 8 : 0) +
+          torqueDelta * 0.13 +
+          driveWeight,
+      ),
+    );
+    const rdRequiredPoints = Math.round(
       90 +
-      gears * 16 +
-      (spec.shiftType === 'synchromesh' ? 45 : spec.shiftType === 'planetary' ? 18 : 0);
+        gears * 16 +
+        (spec.shiftType === 'synchromesh' ? 45 : spec.shiftType === 'planetary' ? 18 : 0) +
+        Math.max(0, torqueDelta * 0.1) +
+        driveRd,
+    );
 
     const complianceTags: string[] = [];
     if (gears >= 3) {
@@ -384,6 +493,17 @@ export function previewComponentDesign(
     if (spec.shiftType === 'synchromesh') {
       complianceTags.push('synchromesh');
     }
+    if (transMetrics.driveType === 'shaft_rwd') {
+      complianceTags.push('shaft_drive');
+    }
+
+    const stats: Partial<VehicleAttributes> = {
+      performance: Math.max(1, Number(performance.toFixed(1))),
+      efficiency: Math.max(1, Number(efficiency.toFixed(1))),
+      reliability: Math.max(1, Number(reliability.toFixed(1))),
+      comfort: Math.max(0, Number(comfort.toFixed(1))),
+      ...(driveSafety > 0 ? { safety: Number(driveSafety.toFixed(1)) } : {}),
+    };
 
     return {
       unitCostUsd,
@@ -391,12 +511,9 @@ export function previewComponentDesign(
       racHorsepower: 0,
       rdRequiredPoints,
       complianceTags,
-      stats: {
-        performance: Math.max(1, Number(performance.toFixed(1))),
-        efficiency: Math.max(1, Number(efficiency.toFixed(1))),
-        reliability: Math.max(1, Number(reliability.toFixed(1))),
-        comfort: Math.max(0, Number(comfort.toFixed(1))),
-      },
+      stats,
+      eraRatingImpactPct: computeEraRatingImpactPct(stats, era),
+      transmissionMetrics: transMetrics,
     };
   }
 
@@ -416,9 +533,14 @@ export function previewComponentDesign(
           : 'rear_mechanical',
       }
     : rawChassis;
-  const wheelbaseMm = clamp(spec.wheelbaseMm, 1700, 4000);
+  const chassisMetrics = computeChassisEngineering(spec);
+  const wheelbaseMm = chassisMetrics.wheelbaseMm;
+  const trackWidthMm = chassisMetrics.trackWidthMm;
+  const suspensionStiffness = chassisMetrics.suspensionStiffness;
   const ruggedness = clamp(spec.ruggednessFocus, 0, 100);
   const wbFactor = (wheelbaseMm - 2000) / 1000;
+  const trackFactor = (trackWidthMm - 1300) / 300; // -0.5 .. +1.0
+  const stiffDelta = (suspensionStiffness - 50) / 50; // -1.0 .. +1.0
 
   const hasFourWheel = hasTechPattern(unlockedTechIds, ['four_wheel']);
   const hasHydraulic = hasTechPattern(unlockedTechIds, ['hydraulic']);
@@ -478,6 +600,8 @@ export function previewComponentDesign(
     suspSafety +
     brakeSafety +
     wbFactor * 3 +
+    trackFactor * 4.2 +
+    stiffDelta * 1.2 +
     ruggedness * 0.05 +
     techMaturity * 0.35;
   const reliability =
@@ -491,6 +615,8 @@ export function previewComponentDesign(
     frameMap.comf +
     suspComf +
     wbFactor * 6 +
+    trackFactor * 1.4 -
+    stiffDelta * 3.5 +
     techMaturity * 0.25 +
     (caps?.chassisRelComfortSkillBonus ?? 0);
   const performance =
@@ -498,18 +624,26 @@ export function previewComponentDesign(
     suspPerf +
     brakePerf -
     wbFactor * 1.2 +
+    trackFactor * 1.5 +
+    stiffDelta * 3.2 +
     eraBonus * 0.15;
   const efficiency =
     frameMap.eff +
     3 -
     wbFactor * 2.5 -
+    trackFactor * 1.4 -
     ruggedness * 0.04;
 
   const unitCostUsd = Math.round(
-    frameMap.cost + suspCost + brakeCost + wbFactor * 28 + ruggedness * 0.28,
+    frameMap.cost +
+      suspCost +
+      brakeCost +
+      wbFactor * 28 +
+      trackFactor * 16 +
+      ruggedness * 0.28,
   );
   const weightKg = Math.round(
-    frameMap.weight + wbFactor * 55 + ruggedness * 0.65,
+    frameMap.weight + wbFactor * 55 + trackFactor * 28 + ruggedness * 0.65,
   );
 
   const complianceTags: string[] = [];
@@ -543,19 +677,23 @@ export function previewComponentDesign(
           : 0),
   );
 
+  const stats: Partial<VehicleAttributes> = {
+    safety: Math.max(1, Number(safety.toFixed(1))),
+    reliability: Math.max(1, Number(reliability.toFixed(1))),
+    comfort: Math.max(1, Number(comfort.toFixed(1))),
+    performance: Math.max(1, Number(performance.toFixed(1))),
+    efficiency: Math.max(1, Number(efficiency.toFixed(1))),
+  };
+
   return {
     unitCostUsd: Math.max(45, unitCostUsd),
     weightKg: Math.max(110, weightKg),
     racHorsepower: 0,
     rdRequiredPoints,
     complianceTags,
-    stats: {
-      safety: Math.max(1, Number(safety.toFixed(1))),
-      reliability: Math.max(1, Number(reliability.toFixed(1))),
-      comfort: Math.max(1, Number(comfort.toFixed(1))),
-      performance: Math.max(1, Number(performance.toFixed(1))),
-      efficiency: Math.max(1, Number(efficiency.toFixed(1))),
-    },
+    stats,
+    eraRatingImpactPct: computeEraRatingImpactPct(stats, era),
+    chassisMetrics,
   };
 }
 
@@ -598,29 +736,39 @@ export function createComponentFromPayload(
     draft.type === 'transmission'
       ? { ...(draft.transmissionSpec ?? defaultTransmissionSpec()) }
       : undefined;
-  if (transmissionSpec && caps) {
-    transmissionSpec.gears = caps.unlockedGears.includes(transmissionSpec.gears)
-      ? transmissionSpec.gears
-      : caps.unlockedGears[caps.unlockedGears.length - 1];
-    transmissionSpec.shiftType = caps.unlockedShiftTypes.includes(transmissionSpec.shiftType)
-      ? transmissionSpec.shiftType
-      : 'sliding_mesh';
+  if (transmissionSpec) {
+    if (caps) {
+      transmissionSpec.gears = caps.unlockedGears.includes(transmissionSpec.gears)
+        ? transmissionSpec.gears
+        : caps.unlockedGears[caps.unlockedGears.length - 1];
+      transmissionSpec.shiftType = caps.unlockedShiftTypes.includes(transmissionSpec.shiftType)
+        ? transmissionSpec.shiftType
+        : 'sliding_mesh';
+    }
+    const transMetrics = computeTransmissionEngineering(transmissionSpec);
+    transmissionSpec.torqueRatingNm = transMetrics.maxTorqueNm;
+    transmissionSpec.driveType = transMetrics.driveType;
   }
 
   let chassisSpec =
     draft.type === 'chassis'
       ? { ...(draft.chassisSpec ?? defaultChassisSpec()) }
       : undefined;
-  if (chassisSpec && caps) {
-    chassisSpec.frameType = caps.unlockedFrameTypes.includes(chassisSpec.frameType)
-      ? chassisSpec.frameType
-      : 'steel_ladder';
-    chassisSpec.suspensionType = caps.unlockedSuspensionTypes.includes(chassisSpec.suspensionType)
-      ? chassisSpec.suspensionType
-      : 'leaf_solid';
-    chassisSpec.brakeType = caps.unlockedBrakeTypes.includes(chassisSpec.brakeType)
-      ? chassisSpec.brakeType
-      : 'rear_mechanical';
+  if (chassisSpec) {
+    if (caps) {
+      chassisSpec.frameType = caps.unlockedFrameTypes.includes(chassisSpec.frameType)
+        ? chassisSpec.frameType
+        : 'steel_ladder';
+      chassisSpec.suspensionType = caps.unlockedSuspensionTypes.includes(chassisSpec.suspensionType)
+        ? chassisSpec.suspensionType
+        : 'leaf_solid';
+      chassisSpec.brakeType = caps.unlockedBrakeTypes.includes(chassisSpec.brakeType)
+        ? chassisSpec.brakeType
+        : 'rear_mechanical';
+    }
+    const chMetrics = computeChassisEngineering(chassisSpec);
+    chassisSpec.trackWidthMm = chMetrics.trackWidthMm;
+    chassisSpec.suspensionStiffness = chMetrics.suspensionStiffness;
   }
 
   return {
@@ -711,6 +859,7 @@ function computeVehicleInternal(
   appliedMaterialQuality: number;
   appliedWorkmanshipQuality: number;
   appliedQaLevel: number;
+  engineeringReport: VehicleEngineeringReport;
 } {
   const caps = company
     ? computeCompanyCapabilities(company, era, currentYear ?? era.startYear)
@@ -924,6 +1073,76 @@ function computeVehicleInternal(
     }
   }
 
+  // Evaluate interconnected vehicle engineering (power-to-weight, bay fitment, gearbox Nm, brakes, layout synergy)
+  const bodyAndTrimRaw: Partial<VehicleAttributes> = {
+    performance: Number(
+      (
+        raw.performance -
+        ((engine?.stats.performance ?? 0) +
+          (transmission?.stats.performance ?? 0) +
+          (chassis?.stats.performance ?? 0))
+      ).toFixed(1),
+    ),
+    comfort: Number(
+      (
+        raw.comfort -
+        ((engine?.stats.comfort ?? 0) +
+          (transmission?.stats.comfort ?? 0) +
+          (chassis?.stats.comfort ?? 0))
+      ).toFixed(1),
+    ),
+    reliability: Number(
+      (
+        raw.reliability -
+        ((engine?.stats.reliability ?? 0) +
+          (transmission?.stats.reliability ?? 0) +
+          (chassis?.stats.reliability ?? 0))
+      ).toFixed(1),
+    ),
+    safety: Number(
+      (
+        raw.safety -
+        ((engine?.stats.safety ?? 0) +
+          (transmission?.stats.safety ?? 0) +
+          (chassis?.stats.safety ?? 0))
+      ).toFixed(1),
+    ),
+    efficiency: Number(
+      (
+        raw.efficiency -
+        ((engine?.stats.efficiency ?? 0) +
+          (transmission?.stats.efficiency ?? 0) +
+          (chassis?.stats.efficiency ?? 0))
+      ).toFixed(1),
+    ),
+    style: Number(
+      (
+        raw.style -
+        ((engine?.stats.style ?? 0) +
+          (transmission?.stats.style ?? 0) +
+          (chassis?.stats.style ?? 0))
+      ).toFixed(1),
+    ),
+  };
+
+  const engineeringReport = evaluateVehicleEngineering({
+    engine,
+    transmission,
+    chassis,
+    bodyStyle,
+    totalWeightKg,
+    era,
+    unlockedTechIds: company?.unlockedTechIds ?? [],
+    bodyAndTrimRaw,
+  });
+
+  raw.performance += engineeringReport.attributeDeltas.performance;
+  raw.comfort += engineeringReport.attributeDeltas.comfort;
+  raw.reliability += engineeringReport.attributeDeltas.reliability;
+  raw.safety += engineeringReport.attributeDeltas.safety;
+  raw.efficiency += engineeringReport.attributeDeltas.efficiency;
+  raw.style += engineeringReport.attributeDeltas.style;
+
   // Apply era-adapted department staff execution factors when company is provided
   if (caps) {
     raw.performance *= caps.deptExecution.powertrain_eng;
@@ -1009,6 +1228,7 @@ function computeVehicleInternal(
     appliedMaterialQuality,
     appliedWorkmanshipQuality,
     appliedQaLevel,
+    engineeringReport,
   };
 }
 
@@ -1181,6 +1401,7 @@ export function previewVehicleModel(
     optionalExtraCostPerUnitUsd: computed.optionalExtraCostPerUnitUsd,
     estimatedMediaReviewRange,
     capabilitySummary,
+    engineeringReport: computed.engineeringReport,
   };
 }
 

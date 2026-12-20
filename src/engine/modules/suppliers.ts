@@ -61,21 +61,26 @@ export function createSupplierComponent(
     weightKg = 75 + cylinders * 22;
     racHorsepower = 0.4 * Math.pow(boreMm / 25.4, 2) * cylinders;
   } else if (mappedType === 'transmission') {
+    const gears: 2 | 3 | 4 = perf >= 20 ? 4 : 3;
     transmissionSpec = {
-      gears: perf >= 20 ? 4 : 3,
+      gears,
       shiftType: offering.grantedComplianceTags.includes('synchromesh') ? 'synchromesh' : 'sliding_mesh',
       ratioFocus: 52,
+      torqueRatingNm: gears === 4 ? 260 : 185,
+      driveType: 'shaft_rwd',
     };
-    weightKg = 45;
+    weightKg = 45 + (gears === 4 ? 12 : 4);
   } else {
     const hasHydraulic = offering.grantedComplianceTags.includes('hydraulic_brakes');
     const hasFourWheel = hasHydraulic || offering.grantedComplianceTags.includes('four_wheel_brakes');
     chassisSpec = {
       frameType: offering.grantedComplianceTags.includes('unibody') ? 'unibody' : 'steel_ladder',
-      wheelbaseMm: 2650,
+      wheelbaseMm: 2750,
+      trackWidthMm: 1425,
       suspensionType: offering.grantedComplianceTags.includes('independent_suspension')
         ? 'coil_independent'
         : 'leaf_solid',
+      suspensionStiffness: 50,
       brakeType: hasHydraulic
         ? 'four_wheel_hydraulic'
         : hasFourWheel
