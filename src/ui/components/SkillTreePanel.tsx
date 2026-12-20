@@ -228,7 +228,7 @@ export const SkillTreePanel: React.FC = () => {
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}
-                  className="h-28 w-full object-cover sm:h-36"
+                  className="mx-auto block h-auto max-h-52 w-full object-contain sm:max-h-60"
                 />
               </div>
               {([1, 2, 3, 4] as const).map((tier) => {
@@ -273,6 +273,19 @@ export const SkillTreePanel: React.FC = () => {
                             }
                             className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5"
                           >
+                            {sk.id === 'skill_wind_tunnel_unibody' && (
+                              <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
+                                <img
+                                  src={`${import.meta.env.BASE_URL}skills/milestone_wind_tunnel.webp`}
+                                  alt="Meilenstein: Windkanal & Stromlinie"
+                                  loading="lazy"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = 'none';
+                                  }}
+                                  className="mx-auto block h-auto max-h-44 w-full object-contain sm:max-h-48"
+                                />
+                              </div>
+                            )}
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0 flex-1">
                                 <div className="font-display text-xs font-bold text-[var(--text-primary)] leading-snug">
@@ -398,7 +411,7 @@ export const SkillTreePanel: React.FC = () => {
                         onError={(e) => {
                           e.currentTarget.style.display = 'none';
                         }}
-                        className="h-28 w-full object-cover sm:h-32"
+                        className="mx-auto block h-auto max-h-48 w-full object-contain sm:max-h-56"
                       />
                     </div>
 

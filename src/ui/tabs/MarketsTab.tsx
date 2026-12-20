@@ -535,6 +535,40 @@ export const MarketsTab: React.FC = () => {
       >
         {selectedEntry && (
           <div className="space-y-4">
+            <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
+              <img
+                src={`${import.meta.env.BASE_URL}markets/${
+                  selectedEntry.region.id === playerCompany.homeRegionId
+                    ? gameState.date.year < 1914
+                      ? 'showroom_1900s.webp'
+                      : gameState.date.year < 1929
+                        ? 'showroom_1920s.webp'
+                        : 'showroom_1930s.webp'
+                    : 'export_harbor.webp'
+                }`}
+                alt={
+                  selectedEntry.region.id === playerCompany.homeRegionId
+                    ? `Showroom ${selectedEntry.name}`
+                    : `Export nach ${selectedEntry.name}`
+                }
+                loading="lazy"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  const fallback = `${import.meta.env.BASE_URL}markets/showroom_1920s.webp`;
+                  if (
+                    selectedEntry.region.id === playerCompany.homeRegionId &&
+                    img.src !== fallback &&
+                    !img.src.endsWith('/markets/showroom_1920s.webp')
+                  ) {
+                    img.src = fallback;
+                  } else {
+                    img.style.display = 'none';
+                  }
+                }}
+                className="mx-auto block h-auto max-h-52 w-full object-contain sm:max-h-60"
+              />
+            </div>
+
             {/* Macro Indicators */}
             <EraCard title="Makro-Kennzahlen" subtitle="Historisch interpolierte Quartalsdaten">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

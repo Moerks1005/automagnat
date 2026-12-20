@@ -24,18 +24,25 @@ const IMAGE_AXIS_LABELS: Record<ImageAxis, string> = {
 function resolveBoardEventImage(eventId: string): string | null {
   switch (eventId) {
     case 'evt_ww1_outbreak_1914':
-    case 'evt_steel_rationing_1916':
-    case 'evt_postwar_reconversion_1919':
       return 'events/ww1_mobilization.webp';
+    case 'evt_rubber_crisis_1910':
+    case 'evt_steel_rationing_1916':
+      return 'events/material_crisis.webp';
+    case 'evt_postwar_reconversion_1919':
+      return 'events/factory_strike.webp';
     case 'evt_consolidation_1926':
     case 'evt_streamline_boom_1933':
     case 'evt_assembly_shift_1913':
       return 'events/roaring_twenties.webp';
     case 'evt_great_depression_1929':
-    case 'evt_banking_crisis_1931':
     case 'evt_panic_1907':
     case 'evt_inflation_1923':
       return 'events/crash_1929.webp';
+    case 'evt_banking_crisis_1931':
+    case 'evt_cond_low_cash':
+      return 'events/bank_loan.webp';
+    case 'evt_cond_recall_crisis':
+      return 'events/recall_scandal.webp';
     default:
       return null;
   }
@@ -121,7 +128,7 @@ export const BoardEventModal: React.FC = () => {
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
-              className="h-36 w-full object-cover sm:h-44"
+              className="mx-auto block h-auto max-h-56 w-full object-contain sm:max-h-64"
             />
           </div>
         )}

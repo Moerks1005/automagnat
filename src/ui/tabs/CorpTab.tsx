@@ -734,6 +734,30 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                     );
                   })}
                 </div>
+                <div className="mt-2.5 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
+                  <img
+                    src={`${import.meta.env.BASE_URL}marketing/${
+                      effectiveBudgets.marketingFocus === 'prestige'
+                        ? 'poster_prestige.webp'
+                        : effectiveBudgets.marketingFocus === 'innovation' ||
+                            effectiveBudgets.marketingFocus === 'sportiness'
+                          ? 'poster_innovation.webp'
+                          : 'poster_reliability.webp'
+                    }`}
+                    alt={`Marketing-Kampagne ${effectiveBudgets.marketingFocus}`}
+                    loading="lazy"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      const fallback = `${import.meta.env.BASE_URL}marketing/poster_value.webp`;
+                      if (img.src !== fallback && !img.src.endsWith('/marketing/poster_value.webp')) {
+                        img.src = fallback;
+                      } else {
+                        img.style.display = 'none';
+                      }
+                    }}
+                    className="mx-auto block h-auto max-h-52 w-full object-contain sm:max-h-60"
+                  />
+                </div>
               </div>
             </div>
           </EraCard>
@@ -938,6 +962,17 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
             title="Laufende Kredite & Notkredite"
             subtitle="Zinslast, Restlaufzeit & Sondertilgung"
           >
+            <div className="mb-3 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
+              <img
+                src={`${import.meta.env.BASE_URL}events/bank_loan.webp`}
+                alt="Bankfinanzierung & Kredite"
+                loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="mx-auto block h-auto max-h-48 w-full object-contain sm:max-h-56"
+              />
+            </div>
             {playerCompany.loans.length === 0 ? (
               <p className="font-ui text-xs text-[var(--text-muted)]">
                 Ihr Unternehmen ist aktuell schuldenfrei.
@@ -1266,10 +1301,19 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                 }
               >
                 <div className="space-y-3">
-                  {mgr && currentArch && (
+                  {mgr && currentArch ? (
                     <div className="rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--bg-elevated)] p-3 space-y-3">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
+                      <div className="flex items-start gap-3">
+                        <img
+                          src={`${import.meta.env.BASE_URL}managers/role_${role}.webp`}
+                          alt={title}
+                          loading="lazy"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                          className="h-16 w-16 shrink-0 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4] object-contain sm:h-20 sm:w-20"
+                        />
+                        <div className="min-w-0 flex-1">
                           <div className="font-ui text-sm font-bold text-[var(--text-primary)]">
                             {currentArch.title}
                           </div>
@@ -1565,6 +1609,21 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                             />
                           </>
                         )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+                      <img
+                        src={`${import.meta.env.BASE_URL}managers/role_${role}.webp`}
+                        alt={title}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                        className="h-14 w-14 shrink-0 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4] object-contain sm:h-16 sm:w-16"
+                      />
+                      <div className="font-ui text-xs text-[var(--text-secondary)]">
+                        Posten aktuell unbesetzt. Wähle unten einen passenden Kandidaten, um diesen Bereich zu automatisieren.
                       </div>
                     </div>
                   )}

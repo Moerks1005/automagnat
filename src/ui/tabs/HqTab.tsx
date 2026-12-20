@@ -513,7 +513,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
                   img.style.display = 'none';
                 }
               }}
-              className="h-32 w-full object-cover sm:h-40"
+              className="mx-auto block h-auto max-h-56 w-full object-contain sm:max-h-64"
             />
           </div>
 

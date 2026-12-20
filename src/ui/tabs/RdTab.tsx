@@ -1678,6 +1678,17 @@ export const RdTab: React.FC = () => {
             subtitle="Verwalten Sie Exklusivität oder verdienen Sie Lizenzgebühren von Wettbewerbern"
             headerRight={<Award className="h-4 w-4 text-[var(--accent-text)]" />}
           >
+            <div className="mb-3 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
+              <img
+                src={`${import.meta.env.BASE_URL}events/patent_certificate.webp`}
+                alt="Patenturkunde & Schutzrechte"
+                loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="mx-auto block h-auto max-h-48 w-full object-contain sm:max-h-56"
+              />
+            </div>
             {ownedPatents.length === 0 ? (
               <p className="font-ui text-xs text-[var(--text-muted)]">
                 Noch keine aktiven eigenen Patente. Erstentwickler patentierbarer Technologien erhalten automatisch Schutzrechte ({currentEra.patentDurationQuarters} Quartale).
@@ -2104,6 +2115,39 @@ export const RdTab: React.FC = () => {
               </div>
             )}
           </div>
+
+          {(() => {
+            const compImgFile =
+              compType === 'chassis'
+                ? chassisSpec.frameType === 'unibody'
+                  ? 'components/chassis_unibody.webp'
+                  : 'components/chassis_ladder.webp'
+                : compType === 'transmission'
+                  ? 'components/transmission_gearbox.webp'
+                  : engineSpec.cylinders >= 8
+                    ? 'components/engine_v8_luxury.webp'
+                    : engineSpec.cylinders >= 6
+                      ? 'components/engine_multi_ohv.webp'
+                      : 'components/engine_inline_sv.webp';
+            return (
+              <div
+                key={compImgFile}
+                className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]"
+              >
+                <img
+                  src={`${import.meta.env.BASE_URL}${compImgFile}`}
+                  alt={`Bauteil-Illustration ${compName}`}
+                  loading="lazy"
+                  onError={(e) => {
+                    if (e.currentTarget.parentElement) {
+                      e.currentTarget.parentElement.style.display = 'none';
+                    }
+                  }}
+                  className="mx-auto block h-auto max-h-48 w-full object-contain sm:max-h-56"
+                />
+              </div>
+            );
+          })()}
 
           {/* Bauteilname */}
           <div>

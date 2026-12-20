@@ -221,7 +221,7 @@ export const AutoFotoMagazineModal: React.FC = () => {
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
-              className="h-36 w-full object-cover sm:h-44"
+              className="mx-auto block h-auto max-h-56 w-full object-contain sm:max-h-64"
             />
           </div>
         </div>
@@ -372,7 +372,7 @@ export const AutoFotoMagazineModal: React.FC = () => {
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
-                className="h-32 w-full object-cover sm:h-40"
+                className="mx-auto block h-auto max-h-52 w-full object-contain sm:max-h-60"
               />
             </div>
 
@@ -655,6 +655,18 @@ export const AutoFotoMagazineModal: React.FC = () => {
         {/* ==================== 4. BESTENLISTE ==================== */}
         {section === 'rankings' && (
           <div className="space-y-2.5">
+            <div className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-primary)] bg-[#F5EFE4]">
+              <img
+                src={`${import.meta.env.BASE_URL}magazine/proving_ground.webp`}
+                alt="Auto Foto Teststrecke und Bestenliste"
+                loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="mx-auto block h-auto max-h-52 w-full object-contain sm:max-h-60"
+              />
+            </div>
+
             <div className="flex flex-wrap gap-1">
               {(['all', 'economy', 'family', 'executive', 'luxury', 'sport', 'utility'] as const).map(
                 (seg) => (

@@ -651,19 +651,25 @@ export const ProductionTab: React.FC = () => {
               }
             >
               <div className="space-y-2.5">
-                {/* Factory Tier Illustration */}
+                {/* Factory Tier / Construction Illustration */}
                 <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
                   <img
                     src={`${import.meta.env.BASE_URL}factories/${
-                      fac.tier === 'workshop'
-                        ? 'tier_workshop.webp'
-                        : fac.tier === 'batch_line'
-                          ? 'tier_batch_line.webp'
-                          : fac.tier === 'automated_line'
-                            ? 'tier_mega_plant.webp'
-                            : 'tier_assembly_line.webp'
+                      fac.status === 'building' || fac.status === 'retooling'
+                        ? 'state_construction.webp'
+                        : fac.tier === 'workshop'
+                          ? 'tier_workshop.webp'
+                          : fac.tier === 'batch_line'
+                            ? 'tier_batch_line.webp'
+                            : fac.tier === 'automated_line'
+                              ? 'tier_mega_plant.webp'
+                              : 'tier_assembly_line.webp'
                     }`}
-                    alt={tierCfg.name}
+                    alt={
+                      fac.status === 'building' || fac.status === 'retooling'
+                        ? `${tierCfg.name} (Bau / Umrüstung)`
+                        : tierCfg.name
+                    }
                     loading="lazy"
                     onError={(e) => {
                       const img = e.currentTarget;
@@ -674,7 +680,7 @@ export const ProductionTab: React.FC = () => {
                         img.style.display = 'none';
                       }
                     }}
-                    className="h-28 w-full object-cover sm:h-36"
+                    className="mx-auto block h-auto max-h-52 w-full object-contain sm:max-h-60"
                   />
                 </div>
 
