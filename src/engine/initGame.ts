@@ -168,7 +168,7 @@ export function createAiCompanyFromManufacturer(
         strokeMm: isLuxury ? 110 : isMass ? 90 : 100,
         displacementCc: isLuxury ? 2925 : isMass ? 860 : 1108,
         valvetrain: year >= 1915 && mfr.personality.innovation > 0.6 ? 'ohv' : 'sv',
-        cooling: isMass && year < 1908 ? 'air' : 'water',
+        cooling: year >= 1902 && !(isMass && year < 1908) ? 'water' : 'air',
         ignition: year >= 1914 ? 'battery_coil' : 'magneto',
         hasElectricStarter: year >= 1914,
         powerFocus: isLuxury ? 62 : isMass ? 36 : 48,

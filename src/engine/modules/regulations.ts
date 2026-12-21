@@ -56,6 +56,16 @@ function collectModelComplianceTags(
     }
   }
 
+  if (model.bodyMaterial === 'all_steel') {
+    tags.add('all_steel_body');
+  }
+  if (
+    model.paintFinish === 'two_tone_lacquer' ||
+    model.paintFinish === 'coachbuilt_gloss'
+  ) {
+    tags.add('modern_paint');
+  }
+
   for (const techId of model.subsystemTechIds) {
     const tech = dataset.technologies.find((t) => t.id === techId);
     if (!tech) continue;

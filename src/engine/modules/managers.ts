@@ -2,6 +2,7 @@ import type { BuyerSegment, EraDefinition, StaticGameDataset } from '../types/da
 import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
 import type { ManagerActionLog } from '../types/report';
 import { applyFaceliftToModel } from './rd';
+import { isVehicleEquipmentTech } from './techApplication';
 
 function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDefinition {
   const exact = dataset.eras.find((e) => year >= e.startYear && year <= e.endYear);
@@ -29,6 +30,9 @@ function getMissingComplianceTagsForModel(
 ): Set<string> {
   const tags = new Set<string>();
   if (model.bodyMaterial === 'all_steel') tags.add('all_steel_body');
+  if (model.paintFinish === 'two_tone_lacquer' || model.paintFinish === 'coachbuilt_gloss') {
+    tags.add('modern_paint');
+  }
   for (const cId of [model.engineId, model.transmissionId, model.chassisId]) {
     const comp = company.components.find((c) => c.id === cId);
     if (!comp) continue;
@@ -267,6 +271,7 @@ export function executeManagers(
             if (autoComplianceFacelift && !manualOverrideKeys.has(`facelift:${model.id}`)) {
               const unlockedHelperTech = dataset.technologies.find(
                 (t) =>
+                  isVehicleEquipmentTech(t.id) &&
                   company.unlockedTechIds.includes(t.id) &&
                   t.complianceTags.some((ct) => missing.includes(ct)) &&
                   !model.subsystemTechIds.includes(t.id)

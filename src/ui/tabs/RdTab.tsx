@@ -43,6 +43,7 @@ import {
   canUnlockSkill,
   computeCompanyCapabilities,
 } from '../../engine/modules/skillsWorkforce';
+import { isVehicleEquipmentTech } from '../../engine/modules/techApplication';
 import type {
   PlayerCommand,
   StartComponentRdPayload,
@@ -217,9 +218,11 @@ export const RdTab: React.FC = () => {
     strokeMm: 115,
     displacementCc: 1336,
     valvetrain: 'sv',
-    cooling: 'water',
+    cooling: 'air',
     ignition: 'magneto',
     hasElectricStarter: false,
+    hasHighCompression: false,
+    hasSupercharger: false,
     powerFocus: 45,
     durabilityFocus: 60,
     costFocus: 50,
@@ -460,6 +463,16 @@ export const RdTab: React.FC = () => {
         compType === 'engine'
           ? {
               ...engineSpec,
+              cooling:
+                companyCaps && !companyCaps.unlockedCoolings.includes(engineSpec.cooling)
+                  ? 'air'
+                  : engineSpec.cooling,
+              hasHighCompression: Boolean(
+                companyCaps?.unlockedHighCompression && engineSpec.hasHighCompression
+              ),
+              hasSupercharger: Boolean(
+                companyCaps?.unlockedSupercharger && engineSpec.hasSupercharger
+              ),
               displacementCc: Math.round(
                 (Math.PI / 4) *
                   Math.pow(engineSpec.boreMm / 10, 2) *
@@ -531,7 +544,7 @@ export const RdTab: React.FC = () => {
     setPaintFinish(model.paintFinish ?? 'standard_color');
     setVisualVariantIndex(model.visualVariantIndex ?? 1);
     setExtraFeatures(model.extraFeatures ? [...model.extraFeatures] : []);
-    setSubsystemTechIds([...model.subsystemTechIds]);
+    setSubsystemTechIds(model.subsystemTechIds.filter(isVehicleEquipmentTech));
     setSupplierKitIds([...model.supplierKitIds]);
     setInitialPriceUsd(
       model.regionalPrices[playerCompany.homeRegionId] ??
@@ -569,7 +582,7 @@ export const RdTab: React.FC = () => {
     setPaintFinish(parent.paintFinish ?? 'standard_color');
     setVisualVariantIndex(parent.visualVariantIndex ?? 1);
     setExtraFeatures(parent.extraFeatures ? [...parent.extraFeatures] : []);
-    setSubsystemTechIds([...parent.subsystemTechIds]);
+    setSubsystemTechIds(parent.subsystemTechIds.filter(isVehicleEquipmentTech));
     setSupplierKitIds([...parent.supplierKitIds]);
     const baseHomePrice =
       parent.regionalPrices[playerCompany.homeRegionId] ?? Math.round(parent.unitCostUsd * 1.35);
@@ -2334,31 +2347,48 @@ export const RdTab: React.FC = () => {
                     <div className="grid grid-cols-2 gap-1">
                       {(
                         [
-                          { id: 'water', label: 'Wasser' },
-                          { id: 'air', label: 'Luft' },
+                          { id: 'air', label: 'Luft', hint: '' },
+                          {
+                            id: 'water',
+                            label: 'Wasser',
+                            hint: 'Benötigt Forschung: Wabenkühler & Wasserumlaufkühlung (ab 1900 erforschbar)',
+                          },
                         ] as const
-                      ).map((cool) => (
-                        <button
-                          key={cool.id}
-                          type="button"
-                          onClick={() =>
-                            setEngineSpec((s) => ({ ...s, cooling: cool.id }))
-                          }
-                          className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                            engineSpec.cooling === cool.id
-                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {cool.label}
-                        </button>
-                      ))}
+                      ).map((cool) => {
+                        const unlocked = companyCaps
+                          ? companyCaps.unlockedCoolings.includes(cool.id)
+                          : true;
+                        return (
+                          <button
+                            key={cool.id}
+                            type="button"
+                            disabled={!unlocked}
+                            title={!unlocked ? cool.hint : undefined}
+                            onClick={() =>
+                              setEngineSpec((s) => ({ ...s, cooling: cool.id }))
+                            }
+                            className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                              engineSpec.cooling === cool.id && unlocked
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                            <span>{cool.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
                   <div>
-                    <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                      Zündung
+                    <div className="font-ui mb-1 flex items-center justify-between gap-1 text-xs font-semibold text-[var(--text-primary)]">
+                      <span>Zündung</span>
+                      {playerCompany.unlockedTechIds.includes('tech_magneto_ignition') && (
+                        <span className="font-ui text-[10px] font-semibold text-[var(--status-green-text)]">
+                          Hochspannung aktiv
+                        </span>
+                      )}
                     </div>
                     <div className="grid grid-cols-2 gap-1">
                       {(
@@ -2398,45 +2428,130 @@ export const RdTab: React.FC = () => {
                   </div>
                 </div>
 
+                {playerCompany.unlockedTechIds.includes('tech_small_bore_long_stroke') &&
+                  engineSpec.strokeMm / Math.max(1, engineSpec.boreMm) >= 1.2 && (
+                    <div className="rounded-[var(--radius-control)] border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-2.5 py-1.5 font-ui text-[11px] font-semibold text-[var(--status-green-text)]">
+                      Langhuber-Steueroptimierung aktiv (+Effizienz, +Zuverlässigkeit & RAC-Vorteil)
+                    </div>
+                  )}
+
                 {(() => {
                   const starterUnlocked = companyCaps
                     ? companyCaps.unlockedElectricStarter
                     : true;
+                  const highCompUnlocked = companyCaps
+                    ? companyCaps.unlockedHighCompression
+                    : true;
+                  const superchargerUnlocked = companyCaps
+                    ? companyCaps.unlockedSupercharger
+                    : true;
                   return (
-                    <label
-                      title={
-                        !starterUnlocked
-                          ? 'Benötigt Forschung: Elektrischer Anlasser (ab 1908 erforschbar)'
-                          : undefined
-                      }
-                      className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs ${
-                        starterUnlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5 font-ui font-semibold text-[var(--text-primary)]">
-                        {!starterUnlocked && <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
-                        <span>
-                          Elektrischer Anlasser (E-Starter)
-                          {!starterUnlocked && (
-                            <span className="ml-1 font-normal text-[10px] text-[var(--text-muted)]">
-                              (Forschung benötigt)
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                      <input
-                        type="checkbox"
-                        disabled={!starterUnlocked}
-                        checked={starterUnlocked && engineSpec.hasElectricStarter}
-                        onChange={(e) =>
-                          setEngineSpec((s) => ({
-                            ...s,
-                            hasElectricStarter: e.target.checked,
-                          }))
+                    <div className="flex flex-col gap-1.5">
+                      <label
+                        title={
+                          !starterUnlocked
+                            ? 'Benötigt Forschung: Elektrischer Anlasser (ab 1908 erforschbar)'
+                            : undefined
                         }
-                        className="h-5 w-5 accent-[var(--accent-primary)] cursor-pointer disabled:cursor-not-allowed"
-                      />
-                    </label>
+                        className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs ${
+                          starterUnlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 font-ui font-semibold text-[var(--text-primary)]">
+                          {!starterUnlocked && <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
+                          <span>
+                            Elektrischer Anlasser (E-Starter)
+                            {!starterUnlocked && (
+                              <span className="ml-1 font-normal text-[10px] text-[var(--text-muted)]">
+                                (Forschung benötigt)
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                        <input
+                          type="checkbox"
+                          disabled={!starterUnlocked}
+                          checked={starterUnlocked && engineSpec.hasElectricStarter}
+                          onChange={(e) =>
+                            setEngineSpec((s) => ({
+                              ...s,
+                              hasElectricStarter: e.target.checked,
+                            }))
+                          }
+                          className="h-5 w-5 accent-[var(--accent-primary)] cursor-pointer disabled:cursor-not-allowed"
+                        />
+                      </label>
+
+                      <label
+                        title={
+                          !highCompUnlocked
+                            ? 'Benötigt Forschung: Hochverdichtender Zylinderkopf (ab 1919 erforschbar)'
+                            : undefined
+                        }
+                        className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs ${
+                          highCompUnlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 font-ui font-semibold text-[var(--text-primary)]">
+                          {!highCompUnlocked && <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
+                          <span>
+                            Hochverdichtender Zylinderkopf (+10 % PS, +Effizienz, +$22)
+                            {!highCompUnlocked && (
+                              <span className="ml-1 font-normal text-[10px] text-[var(--text-muted)]">
+                                (ab 1919 erforschbar)
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                        <input
+                          type="checkbox"
+                          disabled={!highCompUnlocked}
+                          checked={highCompUnlocked && Boolean(engineSpec.hasHighCompression)}
+                          onChange={(e) =>
+                            setEngineSpec((s) => ({
+                              ...s,
+                              hasHighCompression: e.target.checked,
+                            }))
+                          }
+                          className="h-5 w-5 accent-[var(--accent-primary)] cursor-pointer disabled:cursor-not-allowed"
+                        />
+                      </label>
+
+                      <label
+                        title={
+                          !superchargerUnlocked
+                            ? 'Benötigt Forschung: Mechanischer Kompressor (ab 1921 erforschbar)'
+                            : undefined
+                        }
+                        className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs ${
+                          superchargerUnlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 font-ui font-semibold text-[var(--text-primary)]">
+                          {!superchargerUnlocked && <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
+                          <span>
+                            Mechanischer Kompressor (+24 % PS, +20 % Nm, +18 kg, +$75)
+                            {!superchargerUnlocked && (
+                              <span className="ml-1 font-normal text-[10px] text-[var(--text-muted)]">
+                                (ab 1921 erforschbar)
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                        <input
+                          type="checkbox"
+                          disabled={!superchargerUnlocked}
+                          checked={superchargerUnlocked && Boolean(engineSpec.hasSupercharger)}
+                          onChange={(e) =>
+                            setEngineSpec((s) => ({
+                              ...s,
+                              hasSupercharger: e.target.checked,
+                            }))
+                          }
+                          className="h-5 w-5 accent-[var(--accent-primary)] cursor-pointer disabled:cursor-not-allowed"
+                        />
+                      </label>
+                    </div>
                   );
                 })()}
 
@@ -3948,56 +4063,66 @@ export const RdTab: React.FC = () => {
             </span>
           </button>
 
-          {/* Erforschte Subsystem-Technologien */}
+          {/* Fahrzeug-Ausstattung aus Forschung */}
           <div>
-            <div className="font-ui mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
-              <span>Eigene Subsystem-Technologien</span>
-              <span className="font-mono-num text-[11px] text-[var(--text-muted)]">
-                {subsystemTechIds.length} gewählt
-              </span>
-            </div>
-            {playerCompany.unlockedTechIds.length === 0 ? (
-              <p className="font-ui rounded border border-dashed border-[var(--border-subtle)] p-2 text-[11px] text-[var(--text-muted)]">
-                Noch keine Subsystem-Techs erforscht (siehe Tab „Technik“). Alternativ können Sie unten Zulieferer-Kits einbauen.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                {playerCompany.unlockedTechIds.map((techId) => {
-                  const tech = TECH_MAP.get(techId);
-                  if (!tech) return null;
-                  const checked = subsystemTechIds.includes(techId);
-                  return (
-                    <button
-                      key={techId}
-                      type="button"
-                      onClick={() =>
-                        setSubsystemTechIds((prev) =>
-                          checked
-                            ? prev.filter((id) => id !== techId)
-                            : [...prev, techId]
-                        )
-                      }
-                      className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left text-xs cursor-pointer ${
-                        checked
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] font-semibold text-[var(--text-primary)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate">{tech.name}</div>
-                        <div className="font-mono-num text-[10px] text-[var(--text-muted)]">
-                          {formatCurrency(tech.unitCostDeltaUsd, { signed: true })} ·{' '}
-                          {tech.complianceTags.map(formatComplianceTag).join(', ')}
-                        </div>
-                      </div>
-                      {checked && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            {(() => {
+              const equipmentTechIds = playerCompany.unlockedTechIds.filter(isVehicleEquipmentTech);
+              return (
+                <>
+                  <div className="font-ui mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
+                    <span>Fahrzeug-Ausstattung aus Forschung</span>
+                    <span className="font-mono-num text-[11px] text-[var(--text-muted)]">
+                      {subsystemTechIds.filter(isVehicleEquipmentTech).length} gewählt
+                    </span>
+                  </div>
+                  {equipmentTechIds.length === 0 ? (
+                    <p className="font-ui rounded border border-dashed border-[var(--border-subtle)] p-2 text-[11px] text-[var(--text-muted)]">
+                      Noch keine Fahrzeug-Ausstattungs-Technologien erforscht (z. B. Elektr. Scheinwerfer, Cord-Reifen, Sicherheitsglas). Alternativ können Sie unten Zulieferer-Kits einbauen.
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-1.5">
+                      {equipmentTechIds.map((techId) => {
+                        const tech = TECH_MAP.get(techId);
+                        if (!tech) return null;
+                        const checked = subsystemTechIds.includes(techId);
+                        return (
+                          <button
+                            key={techId}
+                            type="button"
+                            onClick={() =>
+                              setSubsystemTechIds((prev) =>
+                                checked
+                                  ? prev.filter((id) => id !== techId)
+                                  : [...prev, techId]
+                              )
+                            }
+                            className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left text-xs cursor-pointer ${
+                              checked
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] font-semibold text-[var(--text-primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate">{tech.name}</div>
+                              <div className="font-mono-num text-[10px] text-[var(--text-muted)]">
+                                {formatCurrency(tech.unitCostDeltaUsd, { signed: true })} ·{' '}
+                                {tech.complianceTags.map(formatComplianceTag).join(', ')}
+                              </div>
+                            </div>
+                            {checked && (
+                              <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p className="mt-1.5 font-ui text-[10px] leading-snug text-[var(--text-muted)]">
+                    Motor-, Getriebe-, Chassis-, Karosserie- und Werks-Technologien wirken direkt in den jeweiligen Baukästen bzw. automatisch in der Fertigung.
+                  </p>
+                </>
+              );
+            })()}
           </div>
 
           {/* Zulieferer-Einbau-Kits */}

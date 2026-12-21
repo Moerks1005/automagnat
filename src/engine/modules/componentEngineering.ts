@@ -193,8 +193,12 @@ export function computeEngineEngineering(
   const valvetrainTorqueMult =
     spec.valvetrain === 'ohc' ? 1.12 : spec.valvetrain === 'ohv' ? 1.08 : 1.0;
 
-  const hasSupercharger = unlockedTechIds.some((id) => id.includes('supercharger'));
-  const superchargerMult = hasSupercharger ? 1.14 : 1.0;
+  const hasSupercharger = Boolean(spec.hasSupercharger);
+  const hasHighCompression = Boolean(spec.hasHighCompression);
+  const superchargerPsMult = hasSupercharger ? 1.24 : 1.0;
+  const superchargerTorqueMult = hasSupercharger ? 1.20 : 1.0;
+  const highCompressionPsMult = hasHighCompression ? 1.10 : 1.0;
+  const highCompressionTorqueMult = hasHighCompression ? 1.08 : 1.0;
 
   const powerFocus = clamp(spec.powerFocus, 0, 100);
   const shortStrokePsMult = clamp(1 + (1.02 - strokeToBoreRatio) * 0.24, 0.85, 1.18);
@@ -210,7 +214,8 @@ export function computeEngineEngineering(
         10.5 *
         eraTechFactor *
         valvetrainPowerMult *
-        superchargerMult *
+        superchargerPsMult *
+        highCompressionPsMult *
         (0.72 + 0.56 * (powerFocus / 100)) *
         shortStrokePsMult *
         layoutPsMult,
@@ -224,7 +229,8 @@ export function computeEngineEngineering(
         44 *
         (0.86 + Math.min(0.45, eraYears * 0.01)) *
         valvetrainTorqueMult *
-        superchargerMult *
+        superchargerTorqueMult *
+        highCompressionTorqueMult *
         (0.86 + 0.24 * (powerFocus / 100)) *
         longStrokeTorqueMult *
         layoutTorqueMult,

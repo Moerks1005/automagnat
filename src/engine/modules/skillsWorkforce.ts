@@ -56,8 +56,11 @@ export interface CompanyCapabilities {
   unlockedCylinders: Array<1 | 2 | 4 | 6 | 8>;
   unlockedLayouts: Array<'inline' | 'v' | 'boxer'>;
   unlockedValvetrains: Array<'sv' | 'ohv' | 'ohc'>;
+  unlockedCoolings: Array<'air' | 'water'>;
   unlockedIgnitions: Array<'magneto' | 'battery_coil'>;
   unlockedElectricStarter: boolean;
+  unlockedHighCompression: boolean;
+  unlockedSupercharger: boolean;
   unlockedGears: Array<2 | 3 | 4>;
   unlockedShiftTypes: Array<'sliding_mesh' | 'planetary' | 'synchromesh'>;
   unlockedDriveTypes: Array<'chain' | 'shaft_rwd' | 'fwd'>;
@@ -141,11 +144,18 @@ export function computeCompanyCapabilities(
     unlockedValvetrains.push('ohc');
   }
 
+  const unlockedCoolings: Array<'air' | 'water'> = ['air'];
+  if (hasTech('tech_water_cooling')) {
+    unlockedCoolings.push('water');
+  }
+
   const unlockedIgnitions: Array<'magneto' | 'battery_coil'> = ['magneto'];
   if (hasTech('tech_electric_starter') || hasSkill('skill_precision_valvetrain')) {
     unlockedIgnitions.push('battery_coil');
   }
   const unlockedElectricStarter = hasTech('tech_electric_starter');
+  const unlockedHighCompression = hasTech('tech_high_compression_head');
+  const unlockedSupercharger = hasTech('tech_supercharger');
 
   const unlockedGears: Array<2 | 3 | 4> = [2];
   if (hasTech('tech_sliding_mesh_3spd') || hasSkill('skill_synchro_drivetrain')) {
@@ -235,6 +245,7 @@ export function computeCompanyCapabilities(
   let productionCostMultiplier = 1.0;
   if (hasSkill('skill_handcraft_jigs')) productionCostMultiplier *= 0.97;
   if (hasSkill('skill_interchangeable_parts')) productionCostMultiplier *= 0.96;
+  if (hasTech('tech_assembly_line_methods')) productionCostMultiplier *= 0.92;
 
   const flowAssemblyBonusMultiplier = hasSkill('skill_flow_assembly') ? 0.93 : 1.0;
 
@@ -273,8 +284,11 @@ export function computeCompanyCapabilities(
     unlockedCylinders,
     unlockedLayouts,
     unlockedValvetrains,
+    unlockedCoolings,
     unlockedIgnitions,
     unlockedElectricStarter,
+    unlockedHighCompression,
+    unlockedSupercharger,
     unlockedGears,
     unlockedShiftTypes,
     unlockedDriveTypes,

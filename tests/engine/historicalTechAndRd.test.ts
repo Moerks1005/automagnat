@@ -22,8 +22,11 @@ describe('Historical Accuracy (1900), 3-Year Early Research & Competitor Inventi
     expect(caps.unlockedCylinders).toEqual([1, 2]);
     expect(caps.unlockedLayouts).toEqual(['inline']);
     expect(caps.unlockedValvetrains).toEqual(['sv']);
+    expect(caps.unlockedCoolings).toEqual(['air']);
     expect(caps.unlockedIgnitions).toEqual(['magneto']);
     expect(caps.unlockedElectricStarter).toBe(false);
+    expect(caps.unlockedHighCompression).toBe(false);
+    expect(caps.unlockedSupercharger).toBe(false);
     expect(caps.unlockedGears).toEqual([2]);
     expect(caps.unlockedShiftTypes).toEqual(['sliding_mesh']);
     expect(caps.unlockedDriveTypes).toEqual(['chain']);
@@ -195,5 +198,115 @@ describe('Historical Accuracy (1900), 3-Year Early Research & Competitor Inventi
     expect(v8OhcEngine.rdRequiredPoints).toBeGreaterThanOrEqual(
       basicEngine.rdRequiredPoints * 2
     );
+  });
+
+  it('routes technologies to their realistic layer (component builder, company production, or vehicle equipment)', async () => {
+    const { isVehicleEquipmentTech, getTechApplicationInfo } = await import(
+      '../../src/engine/modules/techApplication'
+    );
+
+    // Component/body/company techs MUST NOT appear as vehicle equipment checkboxes
+    expect(isVehicleEquipmentTech('tech_sliding_mesh_3spd')).toBe(false);
+    expect(isVehicleEquipmentTech('tech_water_cooling')).toBe(false);
+    expect(isVehicleEquipmentTech('tech_all_steel_body')).toBe(false);
+    expect(isVehicleEquipmentTech('tech_assembly_line_methods')).toBe(false);
+    expect(isVehicleEquipmentTech('tech_supercharger')).toBe(false);
+    expect(isVehicleEquipmentTech('tech_high_compression_head')).toBe(false);
+    expect(getTechApplicationInfo('tech_sliding_mesh_3spd').scope).toBe('transmission_component');
+    expect(getTechApplicationInfo('tech_water_cooling').scope).toBe('engine_component');
+
+    // Genuine vehicle equipment techs MUST be selectable in Step 3
+    expect(isVehicleEquipmentTech('tech_electric_headlights')).toBe(true);
+    expect(isVehicleEquipmentTech('tech_safety_glass')).toBe(true);
+    expect(isVehicleEquipmentTech('tech_pneumatic_cord_tires')).toBe(true);
+
+    // Verify water cooling, high compression, supercharger, and assembly line effects
+    const state = createInitialGameState(
+      {
+        companyName: 'Kompressor Motoren AG',
+        homeRegionId: 'central_europe',
+        difficulty: 'realistic',
+        seed: 4205,
+      },
+      STATIC_DATASET
+    );
+    const era1925 = getEraForYear(1925);
+    const baseCompany = structuredClone(state.playerCompany);
+    const baseCaps = computeCompanyCapabilities(baseCompany, era1925, 1925);
+
+    const unlockedCompany = structuredClone(state.playerCompany);
+    unlockedCompany.unlockedTechIds.push(
+      'tech_water_cooling',
+      'tech_high_compression_head',
+      'tech_supercharger',
+      'tech_assembly_line_methods'
+    );
+    const unlockedCaps = computeCompanyCapabilities(unlockedCompany, era1925, 1925);
+    expect(unlockedCaps.unlockedCoolings).toContain('water');
+    expect(unlockedCaps.unlockedHighCompression).toBe(true);
+    expect(unlockedCaps.unlockedSupercharger).toBe(true);
+    expect(unlockedCaps.productionCostMultiplier).toBeLessThan(baseCaps.productionCostMultiplier);
+
+    const naEngine = previewComponentDesign(
+      {
+        name: 'Saugmotor',
+        type: 'engine',
+        engineSpec: {
+          cylinders: 2,
+          layout: 'inline',
+          boreMm: 82,
+          strokeMm: 100,
+          displacementCc: 1056,
+          valvetrain: 'sv',
+          cooling: 'water',
+          ignition: 'magneto',
+          hasElectricStarter: false,
+          hasHighCompression: false,
+          hasSupercharger: false,
+          powerFocus: 50,
+          durabilityFocus: 50,
+          costFocus: 50,
+        },
+      },
+      era1925,
+      unlockedCompany.unlockedTechIds,
+      unlockedCompany,
+      1925
+    );
+
+    const boostedEngine = previewComponentDesign(
+      {
+        name: 'Kompressor + Hochverdichtung',
+        type: 'engine',
+        engineSpec: {
+          cylinders: 2,
+          layout: 'inline',
+          boreMm: 82,
+          strokeMm: 100,
+          displacementCc: 1056,
+          valvetrain: 'sv',
+          cooling: 'water',
+          ignition: 'magneto',
+          hasElectricStarter: false,
+          hasHighCompression: true,
+          hasSupercharger: true,
+          powerFocus: 50,
+          durabilityFocus: 50,
+          costFocus: 50,
+        },
+      },
+      era1925,
+      unlockedCompany.unlockedTechIds,
+      unlockedCompany,
+      1925
+    );
+
+    expect(boostedEngine.engineMetrics!.horsepowerPs).toBeGreaterThan(
+      naEngine.engineMetrics!.horsepowerPs * 1.3
+    );
+    expect(boostedEngine.complianceTags).toContain('high_compression');
+    expect(boostedEngine.complianceTags).toContain('supercharger');
+    expect(boostedEngine.unitCostUsd).toBeGreaterThan(naEngine.unitCostUsd);
+    expect(boostedEngine.weightKg).toBeGreaterThan(naEngine.weightKg);
   });
 });

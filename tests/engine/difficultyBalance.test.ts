@@ -575,7 +575,7 @@ function runRegulationIgnorerBot(homeRegionId: string, seed = 1003): BotRunSumma
             cutCornersActive: true,
             subsystemTechIds: [],
             supplierKitIds: [],
-            initialPriceUsd: 890,
+            initialPriceUsd: 820,
             enabledRegionIds: [homeRegionId, 'uk_ireland', 'us_northeast', 'france_benelux'],
           },
         });
@@ -1190,14 +1190,16 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
     const latestTrans = readyTrans[0];
     const latestChas = readyChassis[0];
 
-    const availableTechSubsystems = player.unlockedTechIds.filter((tId) => {
-      const t = STATIC_DATASET.technologies.find((d) => d.id === tId);
-      return (
-        t &&
-        t.subsystemSlot !== 'transmission' &&
-        (t.subsystemSlot === 'safety' || t.subsystemSlot === 'body' || t.complianceTags.length > 0)
-      );
-    });
+    const availableTechSubsystems = player.unlockedTechIds.filter((tId) =>
+      [
+        'tech_pneumatic_cord_tires',
+        'tech_electric_headlights',
+        'tech_bumpers_wipers',
+        'tech_balloon_tires',
+        'tech_safety_glass',
+        'tech_streamline_aero',
+      ].includes(tId)
+    );
     const bodyMaterial = player.unlockedTechIds.includes('tech_all_steel_body')
       ? 'all_steel'
       : 'wood_steel';

@@ -7,6 +7,7 @@ import {
 } from '../../data/skills';
 import { FACTORY_TIERS, createAiCompanyFromManufacturer } from '../initGame';
 import { randomChance } from '../prng';
+import { isVehicleEquipmentTech } from './techApplication';
 import type {
   BodyStyleDefinition,
   BuyerSegment,
@@ -797,9 +798,11 @@ export function runAiQuarterDecisions(
               strokeMm,
               displacementCc: Math.round((Math.PI / 4) * Math.pow(boreMm / 10, 2) * (strokeMm / 10) * cyl),
               valvetrain,
-              cooling: 'water',
+              cooling: unlocked.includes('tech_water_cooling') ? 'water' : 'air',
               ignition: year >= 1916 ? 'battery_coil' : 'magneto',
               hasElectricStarter: unlocked.includes('tech_electric_starter') || year >= 1916,
+              hasHighCompression: unlocked.includes('tech_high_compression_head'),
+              hasSupercharger: unlocked.includes('tech_supercharger') && (isLuxury || personality.innovation >= 0.7),
               powerFocus: isLuxury ? 65 : isMass ? 40 : 52,
               durabilityFocus: 60,
               costFocus: isMass ? 70 : 35,
@@ -959,10 +962,9 @@ export function runAiQuarterDecisions(
             ai.cashUsd >= 110000);
 
         const compliantKitIds = findComplianceSupplierKits(ai, neededRegTags, dataset, year);
-        const subsystemTechIds = ai.unlockedTechIds.filter((tId) => {
-          const tech = dataset.technologies.find((t) => t.id === tId);
-          return tech && (tech.subsystemSlot === 'safety' || tech.subsystemSlot === 'body' || tech.complianceTags.length > 0);
-        });
+        const subsystemTechIds = ai.unlockedTechIds.filter((tId) =>
+          isVehicleEquipmentTech(tId)
+        );
         const bodyMaterial =
           ai.unlockedTechIds.includes('tech_all_steel_body') || year >= 1922
             ? 'all_steel'

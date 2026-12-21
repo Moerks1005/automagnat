@@ -119,6 +119,30 @@ export function settlePatentRoyalties(
         }
 
         let usesTech = model.subsystemTechIds.includes(patent.techId);
+        if (!usesTech && patent.techId === 'tech_all_steel_body' && model.bodyMaterial === 'all_steel') {
+          usesTech = true;
+        }
+        if (
+          !usesTech &&
+          patent.techId === 'tech_cellulose_lacquer' &&
+          (model.paintFinish === 'two_tone_lacquer' || model.paintFinish === 'coachbuilt_gloss')
+        ) {
+          usesTech = true;
+        }
+        if (
+          !usesTech &&
+          patent.techId === 'tech_assembly_line_methods' &&
+          licensee.unlockedTechIds.includes('tech_assembly_line_methods')
+        ) {
+          usesTech = true;
+        }
+        if (
+          !usesTech &&
+          patent.techId === 'tech_modular_variants' &&
+          Boolean(model.parentModelId)
+        ) {
+          usesTech = true;
+        }
         if (!usesTech && techTags.size > 0) {
           const componentIds = [model.engineId, model.transmissionId, model.chassisId];
           usesTech = componentIds.some((compId) => {

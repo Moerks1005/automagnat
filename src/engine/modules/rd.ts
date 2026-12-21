@@ -13,6 +13,7 @@ import {
 } from './componentEngineering';
 import { estimateModelMediaReviewRange } from './mediaReview';
 import { computeCompanyCapabilities } from './skillsWorkforce';
+import { isVehicleEquipmentTech } from './techApplication';
 import type {
   BodyStyleDefinition,
   CommodityId,
@@ -84,9 +85,11 @@ function defaultEngineSpec(): EngineSpec {
     strokeMm: 95,
     displacementCc: 1003,
     valvetrain: 'sv',
-    cooling: 'water',
+    cooling: 'air',
     ignition: 'magneto',
     hasElectricStarter: false,
+    hasHighCompression: false,
+    hasSupercharger: false,
     powerFocus: 45,
     durabilityFocus: 55,
     costFocus: 45,
@@ -95,19 +98,19 @@ function defaultEngineSpec(): EngineSpec {
 
 function defaultTransmissionSpec(): TransmissionSpec {
   return {
-    gears: 3,
+    gears: 2,
     shiftType: 'sliding_mesh',
     ratioFocus: 50,
-    torqueRatingNm: 140,
-    driveType: 'shaft_rwd',
+    torqueRatingNm: 150,
+    driveType: 'chain',
   };
 }
 
 function defaultChassisSpec(): ChassisSpec {
   return {
-    frameType: 'steel_ladder',
-    wheelbaseMm: 2450,
-    trackWidthMm: 1325,
+    frameType: 'wood_ladder',
+    wheelbaseMm: 2350,
+    trackWidthMm: 1320,
     suspensionType: 'leaf_solid',
     suspensionStiffness: 50,
     brakeType: 'rear_mechanical',
@@ -147,10 +150,15 @@ export function previewComponentDesign(
           valvetrain: caps.unlockedValvetrains.includes(rawInput.valvetrain)
             ? rawInput.valvetrain
             : 'sv',
+          cooling: caps.unlockedCoolings.includes(rawInput.cooling)
+            ? rawInput.cooling
+            : 'air',
           ignition: caps.unlockedIgnitions.includes(rawInput.ignition)
             ? rawInput.ignition
             : 'magneto',
           hasElectricStarter: caps.unlockedElectricStarter ? rawInput.hasElectricStarter : false,
+          hasHighCompression: caps.unlockedHighCompression ? Boolean(rawInput.hasHighCompression) : false,
+          hasSupercharger: caps.unlockedSupercharger ? Boolean(rawInput.hasSupercharger) : false,
         }
       : rawInput;
     const boreMm = clamp(rawSpec.boreMm, 45, 150);
@@ -168,11 +176,15 @@ export function previewComponentDesign(
     const costFocus = clamp(rawSpec.costFocus, 0, 100);
 
     const hasOhv = hasTechPattern(unlockedTechIds, ['ohv']);
-    const hasOhc = hasTechPattern(unlockedTechIds, ['ohc', 'supercharger']);
+    const hasOhc = hasTechPattern(unlockedTechIds, ['ohc']);
     const hasWater = hasTechPattern(unlockedTechIds, ['water_cool']);
     const hasMagneto = hasTechPattern(unlockedTechIds, ['magneto']);
     const hasStarter = hasTechPattern(unlockedTechIds, ['starter']);
-    const hasSupercharger = hasTechPattern(unlockedTechIds, ['supercharger']);
+    const hasLongStrokeTech =
+      hasTechPattern(unlockedTechIds, ['small_bore_long_stroke']) &&
+      engineMetrics.strokeToBoreRatio >= 1.2;
+    const hasHighCompression = Boolean(rawSpec.hasHighCompression);
+    const hasSupercharger = Boolean(rawSpec.hasSupercharger);
 
     const valvetrainPerfMult =
       rawSpec.valvetrain === 'ohc'
@@ -240,17 +252,17 @@ export function previewComponentDesign(
           : 0.4;
 
     const coolingCost =
-      rawSpec.cooling === 'water' ? (hasWater ? 14 : 22) : -12;
-    const coolingWeight = rawSpec.cooling === 'water' ? 20 : -14;
+      rawSpec.cooling === 'water' ? (hasWater ? 18 : 26) : 0;
+    const coolingWeight = rawSpec.cooling === 'water' ? 24 : 0;
     const airCoolingMaxLiters = rawSpec.layout === 'boxer' ? 3.2 : 2.2;
     const coolingRel =
       rawSpec.cooling === 'water'
         ? hasWater
-          ? 6
+          ? 7
           : 2
         : dispLiters > airCoolingMaxLiters
           ? -6
-          : 0.5;
+          : 2;
 
     const ignitionCost = rawSpec.ignition === 'battery_coil' ? 12 : 0;
     const ignitionRel =
@@ -264,6 +276,22 @@ export function previewComponentDesign(
     const starterSafety = rawSpec.hasElectricStarter ? 5 : 0;
     const starterRel = rawSpec.hasElectricStarter ? (hasStarter ? 3 : -2) : 0;
 
+    const highCompPerf = hasHighCompression ? 10 : 0;
+    const highCompEff = hasHighCompression ? 7 : 0;
+    const highCompCost = hasHighCompression ? 22 : 0;
+    const highCompRd = hasHighCompression ? 35 : 0;
+
+    const superchargerPerf = hasSupercharger ? 16 : 0;
+    const superchargerStyle = hasSupercharger ? 5 : 0;
+    const superchargerRel = hasSupercharger ? -3 : 0;
+    const superchargerEff = hasSupercharger ? -2.5 : 0;
+    const superchargerWeight = hasSupercharger ? 18 : 0;
+    const superchargerCost = hasSupercharger ? 75 : 0;
+    const superchargerRd = hasSupercharger ? 65 : 0;
+
+    const longStrokeBonusEff = hasLongStrokeTech ? 5 : 0;
+    const longStrokeBonusRel = hasLongStrokeTech ? 3 : 0;
+
     // Realistic heavier block weight scaling with displacement & cylinders
     const weightKg = Math.round(
       (52 +
@@ -272,7 +300,8 @@ export function previewComponentDesign(
         durabilityFocus * 0.32 -
         costFocus * 0.12 +
         coolingWeight +
-        starterWeight) *
+        starterWeight +
+        superchargerWeight) *
         layoutWeightMult,
     );
 
@@ -280,7 +309,8 @@ export function previewComponentDesign(
       ((5.5 + cylinders * 1.45 + Math.sqrt(dispLiters) * 4.2) *
         valvetrainPerfMult *
         (0.75 + 0.48 * (powerFocus / 100)) +
-        (hasSupercharger ? 5 : 0) +
+        highCompPerf +
+        superchargerPerf +
         layoutPerf +
         strokePerfDelta +
         ignitionPerf +
@@ -294,6 +324,9 @@ export function previewComponentDesign(
         dispLiters * 3.1 -
         (powerFocus / 100) * 8.5 +
         (rawSpec.valvetrain === 'ohv' ? 3 : rawSpec.valvetrain === 'ohc' ? 2 : 0) +
+        highCompEff +
+        superchargerEff +
+        longStrokeBonusEff +
         strokeEffDelta +
         costFocus * 0.03 +
         techMaturity * 0.25) *
@@ -310,6 +343,8 @@ export function previewComponentDesign(
       coolingRel +
       ignitionRel +
       starterRel +
+      superchargerRel +
+      longStrokeBonusRel +
       techMaturity * 0.4;
 
     const comfort =
@@ -332,6 +367,8 @@ export function previewComponentDesign(
         coolingCost +
         ignitionCost +
         starterCost +
+        highCompCost +
+        superchargerCost +
         powerFocus * 0.35 +
         durabilityFocus * 0.32) *
       layoutCostMult *
@@ -341,6 +378,11 @@ export function previewComponentDesign(
     const complianceTags: string[] = [];
     if (rawSpec.cooling === 'water') {
       complianceTags.push('water_cooling');
+    }
+    if (rawSpec.layout === 'boxer') {
+      complianceTags.push('boxer_engine');
+    } else if (rawSpec.layout === 'v') {
+      complianceTags.push('v_engine');
     }
     if (rawSpec.valvetrain === 'ohv') {
       complianceTags.push('ohv_engine');
@@ -353,6 +395,15 @@ export function previewComponentDesign(
     if (rawSpec.ignition === 'battery_coil' || hasMagneto) {
       complianceTags.push('electric_ignition');
     }
+    if (hasHighCompression) {
+      complianceTags.push('high_compression');
+    }
+    if (hasSupercharger) {
+      complianceTags.push('supercharger');
+    }
+    if (hasLongStrokeTech) {
+      complianceTags.push('rac_tax_optimized');
+    }
 
     const rdRequiredPoints = Math.round(
       (95 +
@@ -360,18 +411,21 @@ export function previewComponentDesign(
         (rawSpec.layout === 'v' ? 45 : rawSpec.layout === 'boxer' ? 35 : 0) +
         (rawSpec.valvetrain === 'ohc' ? 95 : rawSpec.valvetrain === 'ohv' ? 50 : 0) +
         (rawSpec.hasElectricStarter ? 32 : 0) +
+        highCompRd +
+        superchargerRd +
         powerFocus * 0.3 +
         durabilityFocus * 0.25) *
         1.25,
     );
 
+    const totalStyle = layoutStyle + superchargerStyle;
     const stats: Partial<VehicleAttributes> = {
       performance: Math.max(1, Number(performance.toFixed(1))),
       efficiency: Math.max(1, Number(efficiency.toFixed(1))),
       reliability: Math.max(1, Number(reliability.toFixed(1))),
       comfort: Math.max(0, Number(comfort.toFixed(1))),
       safety: Math.max(0, Number(safety.toFixed(1))),
-      ...(layoutStyle > 0 ? { style: Number(layoutStyle.toFixed(1)) } : {}),
+      ...(totalStyle > 0 ? { style: Number(totalStyle.toFixed(1)) } : {}),
     };
 
     return {
@@ -500,11 +554,19 @@ export function previewComponentDesign(
     if (gears >= 3) {
       complianceTags.push('three_speed_gearbox');
     }
+    if (gears >= 4) {
+      complianceTags.push('overdrive');
+    }
+    if (spec.shiftType === 'planetary') {
+      complianceTags.push('planetary_gearbox');
+    }
     if (spec.shiftType === 'synchromesh') {
       complianceTags.push('synchromesh');
     }
     if (transMetrics.driveType === 'shaft_rwd') {
       complianceTags.push('shaft_drive');
+    } else if (transMetrics.driveType === 'fwd') {
+      complianceTags.push('front_wheel_drive');
     }
 
     const stats: Partial<VehicleAttributes> = {
@@ -733,10 +795,15 @@ export function createComponentFromPayload(
       base.valvetrain = caps.unlockedValvetrains.includes(base.valvetrain)
         ? base.valvetrain
         : 'sv';
+      base.cooling = caps.unlockedCoolings.includes(base.cooling)
+        ? base.cooling
+        : 'air';
       base.ignition = caps.unlockedIgnitions.includes(base.ignition)
         ? base.ignition
         : 'magneto';
       base.hasElectricStarter = caps.unlockedElectricStarter ? base.hasElectricStarter : false;
+      base.hasHighCompression = caps.unlockedHighCompression ? Boolean(base.hasHighCompression) : false;
+      base.hasSupercharger = caps.unlockedSupercharger ? Boolean(base.hasSupercharger) : false;
     }
     base.displacementCc = Math.round(
       (Math.PI / 4) *
@@ -1015,7 +1082,11 @@ function computeVehicleInternal(
 
   // Paint finish (neutral when 'standard_color')
   const paintMeta = PAINT_FINISH_META[appliedPaintFinish] ?? PAINT_FINISH_META.standard_color;
-  raw.style += paintMeta.styleDelta;
+  const hasCelluloseLacquer =
+    (company?.unlockedTechIds.includes('tech_cellulose_lacquer') ?? false) &&
+    (appliedPaintFinish === 'two_tone_lacquer' || appliedPaintFinish === 'coachbuilt_gloss');
+  const paintCostUsd = Math.max(0, paintMeta.costUsd + (hasCelluloseLacquer ? -8 : 0));
+  raw.style += paintMeta.styleDelta + (hasCelluloseLacquer ? 4 : 0);
   raw.reliability += paintMeta.reliabilityDelta;
 
   // Body style aerodynamics & era relevance
@@ -1029,9 +1100,10 @@ function computeVehicleInternal(
     raw.style += popAtEra * 16 + (isAllSteel ? 3 : 0);
   }
 
-  // Installed subsystem technologies
+  // Installed vehicle equipment technologies (component/body/company techs apply at their own layer)
   let techCostDelta = 0;
   for (const techId of params.subsystemTechIds) {
+    if (!isVehicleEquipmentTech(techId)) continue;
     const tech = dataset.technologies.find((t) => t.id === techId);
     if (!tech) continue;
     techCostDelta += tech.unitCostDeltaUsd;
@@ -1222,7 +1294,7 @@ function computeVehicleInternal(
       bodyAssemblyCost +
       materialBaseCost +
       interiorMap.cost +
-      paintMeta.costUsd +
+      paintCostUsd +
       extraStandardCostDelta +
       techCostDelta +
       kitCostDelta) *
@@ -1302,7 +1374,7 @@ export function previewVehicleModel(
       tuningFocus,
       paintFinish,
       extraFeatures,
-      subsystemTechIds: draft.subsystemTechIds,
+      subsystemTechIds: draft.subsystemTechIds.filter(isVehicleEquipmentTech),
       supplierKitIds: draft.supplierKitIds,
       platformSharingDiscountPct,
     },
@@ -1314,6 +1386,7 @@ export function previewVehicleModel(
     currentYear,
   );
 
+  const filteredEquipmentTechIds = draft.subsystemTechIds.filter(isVehicleEquipmentTech);
   const qualityRdExtra = Math.round(
     Math.max(0, computed.appliedMaterialQuality - 65) * 0.3 +
       Math.max(0, computed.appliedWorkmanshipQuality - 65) * 0.3,
@@ -1327,7 +1400,7 @@ export function previewVehicleModel(
         ? 32
         : 0) +
     (computed.appliedBodyMaterial === 'all_steel' ? 40 : 0) +
-    draft.subsystemTechIds.length * 18 +
+    filteredEquipmentTechIds.length * 18 +
     extraFeatures.length * 6 +
     qualityRdExtra;
 
@@ -1367,7 +1440,7 @@ export function previewVehicleModel(
       extraFeatures,
       optionalExtraRevenuePerUnitUsd: computed.optionalExtraRevenuePerUnitUsd,
       optionalExtraCostPerUnitUsd: computed.optionalExtraCostPerUnitUsd,
-      subsystemTechIds: [...draft.subsystemTechIds],
+      subsystemTechIds: [...filteredEquipmentTechIds],
       supplierKitIds: [...draft.supplierKitIds],
       status: 'in_rd',
       rdProgress: 0,
@@ -1499,7 +1572,7 @@ export function createVehicleModelFromPayload(
       tuningFocus: draft.tuningFocus ?? 'balanced',
       paintFinish: draft.paintFinish ?? 'standard_color',
       extraFeatures: draft.extraFeatures ? [...draft.extraFeatures] : [],
-      subsystemTechIds: draft.subsystemTechIds,
+      subsystemTechIds: draft.subsystemTechIds.filter(isVehicleEquipmentTech),
       supplierKitIds: draft.supplierKitIds,
       platformSharingDiscountPct,
     },
@@ -1511,6 +1584,7 @@ export function createVehicleModelFromPayload(
     currentYear,
   );
 
+  const filteredEquipmentTechIds = draft.subsystemTechIds.filter(isVehicleEquipmentTech);
   const extraFeatures = draft.extraFeatures ? [...draft.extraFeatures] : [];
   const qualityRdExtra = Math.round(
     Math.max(0, computed.appliedMaterialQuality - 65) * 0.3 +
@@ -1525,7 +1599,7 @@ export function createVehicleModelFromPayload(
         ? 32
         : 0) +
     (computed.appliedBodyMaterial === 'all_steel' ? 40 : 0) +
-    draft.subsystemTechIds.length * 18 +
+    filteredEquipmentTechIds.length * 18 +
     extraFeatures.length * 6 +
     qualityRdExtra;
   const rdRequiredPoints = Math.max(
@@ -1561,7 +1635,7 @@ export function createVehicleModelFromPayload(
     extraFeatures,
     optionalExtraRevenuePerUnitUsd: computed.optionalExtraRevenuePerUnitUsd,
     optionalExtraCostPerUnitUsd: computed.optionalExtraCostPerUnitUsd,
-    subsystemTechIds: [...draft.subsystemTechIds],
+    subsystemTechIds: [...filteredEquipmentTechIds],
     supplierKitIds: [...draft.supplierKitIds],
     status: 'in_rd',
     rdProgress: 0,
@@ -1701,7 +1775,10 @@ export function applyFaceliftToModel(
     extraFeatures: payload.extraFeatures
       ? [...payload.extraFeatures]
       : [...(model.extraFeatures ?? [])],
-    subsystemTechIds: payload.subsystemTechIds ? [...payload.subsystemTechIds] : [...model.subsystemTechIds],
+    subsystemTechIds: (payload.subsystemTechIds
+      ? [...payload.subsystemTechIds]
+      : [...model.subsystemTechIds]
+    ).filter(isVehicleEquipmentTech),
     supplierKitIds: payload.supplierKitIds ? [...payload.supplierKitIds] : [...model.supplierKitIds],
     regionalPrices: { ...model.regionalPrices },
     regionalSalesEnabled: { ...model.regionalSalesEnabled },

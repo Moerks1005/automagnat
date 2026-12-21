@@ -10,6 +10,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { MANUFACTURER_MAP, STATIC_DATASET, TECH_MAP } from '../../data/index';
+import { getTechApplicationInfo } from '../../engine/modules/techApplication';
 import type { TechnologyDefinition } from '../../engine/types/dataSchemas';
 import type { GameState } from '../../engine/types/gameState';
 import { resolveManufacturerName } from '../../storage/namePackService';
@@ -618,6 +619,20 @@ export const TechTreeCanvas: React.FC<TechTreeCanvasProps> = ({
           <p className="font-ui text-[11px] text-[var(--text-secondary)] leading-snug">
             {selectedTech.description}
           </p>
+
+          {(() => {
+            const appInfo = getTechApplicationInfo(selectedTech.id);
+            return (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-[11px]">
+                <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-ui font-bold text-[var(--accent-text)]">
+                  Wirkort: {appInfo.badgeLabel}
+                </span>
+                <span className="font-ui text-[var(--text-secondary)]">
+                  {appInfo.usageHint}
+                </span>
+              </div>
+            );
+          })()}
 
           <div className="flex flex-wrap gap-1.5 text-[10px] font-mono-num">
             {Object.entries(selectedTech.attributeEffects).map(([k, v]) => (

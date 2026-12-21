@@ -28,6 +28,8 @@ export interface EngineSpec {
   cooling: 'air' | 'water';
   ignition: 'magneto' | 'battery_coil';
   hasElectricStarter: boolean;
+  hasHighCompression?: boolean;
+  hasSupercharger?: boolean;
   powerFocus: number;      // 0..100
   durabilityFocus: number; // 0..100
   costFocus: number;       // 0..100
