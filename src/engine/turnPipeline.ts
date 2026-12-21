@@ -581,7 +581,7 @@ function applyPlayerCommandsInternal(
         const tech = dataset.technologies.find((t) => t.id === cmd.payload.techId);
         if (
           tech &&
-          tech.historicalYear <= state.date.year &&
+          tech.historicalYear - 3 <= state.date.year &&
           !player.unlockedTechIds.includes(tech.id) &&
           tech.prerequisites.every((p) => player.unlockedTechIds.includes(p))
         ) {
@@ -1024,6 +1024,56 @@ export function stepQuarter(
         const techName = dataset.technologies.find((t) => t.id === techId)?.name ?? techId;
         patentNews.push(`Patent angemeldet (${ai.name ?? ai.id}): „${techName}“.`);
       }
+    }
+  }
+
+  // Historical Competitor Invention: if nobody unlocked a technology by Q4 of its historicalYear,
+  // an innovative active AI competitor introduces it on historical schedule (and patents it if eligible).
+  const activeRivals = nextState.aiCompanies.filter((ai) => {
+    const mfr = dataset.manufacturers.find((m) => m.id === ai.id);
+    return !mfr || mfr.foundedYear <= simYear;
+  });
+  if (activeRivals.length > 0) {
+    for (const tech of dataset.technologies) {
+      if (tech.historicalYear > 1935) continue;
+      const reachedHistoricalRelease =
+        simYear > tech.historicalYear ||
+        (simYear === tech.historicalYear && simQuarter === 4);
+      if (!reachedHistoricalRelease) continue;
+
+      const alreadyInvented =
+        nextState.playerCompany.unlockedTechIds.includes(tech.id) ||
+        nextState.aiCompanies.some((c) => c.unlockedTechIds.includes(tech.id));
+      if (alreadyInvented) continue;
+
+      // Deterministic selection of an innovative rival based on tech.id hash + innovation personality
+      let hash = 0;
+      for (let i = 0; i < tech.id.length; i += 1) {
+        hash = (hash * 31 + tech.id.charCodeAt(i)) >>> 0;
+      }
+      const sortedRivals = [...activeRivals].sort((a, b) => {
+        const mA = dataset.manufacturers.find((m) => m.id === a.id)?.personality.innovation ?? 0.5;
+        const mB = dataset.manufacturers.find((m) => m.id === b.id)?.personality.innovation ?? 0.5;
+        return mB - mA || a.id.localeCompare(b.id);
+      });
+      const topPool = sortedRivals.slice(0, Math.min(4, sortedRivals.length));
+      const inventor = topPool[hash % topPool.length];
+      if (!inventor) continue;
+
+      // Unlock prerequisites on inventor if needed so tree remains coherent
+      for (const prereq of tech.prerequisites) {
+        if (!inventor.unlockedTechIds.includes(prereq)) {
+          inventor.unlockedTechIds.push(prereq);
+        }
+      }
+      inventor.unlockedTechIds.push(tech.id);
+      const granted = grantPatentIfEligible(tech.id, inventor.id, nextState, currentEra, dataset);
+      const inventorName = inventor.name ?? inventor.id;
+      patentNews.push(
+        granted
+          ? `Historische Erfindung (${simYear}): ${inventorName} bringt „${tech.name}“ auf den Markt und sichert sich das Patent!`
+          : `Historische Erfindung (${simYear}): ${inventorName} führt „${tech.name}“ erfolgreich im Markt ein.`
+      );
     }
   }
 

@@ -979,12 +979,12 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
 
     let targetRd = hasFacelift
       ? player.cashUsd > 90000
-        ? 11000
-        : 5500
+        ? 14000
+        : 6500
       : activeTechOrRd
         ? player.cashUsd > 140000
-          ? 6500
-          : 3800
+          ? 9500
+          : 4800
         : 1200;
     let targetMkt = player.cashUsd > 120000 ? 3200 : 1500;
     if (inCrisis || player.cashUsd < 35000) {
@@ -1048,7 +1048,6 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
       const priorityTechs = [
         'tech_magneto_ignition',
         'tech_water_cooling',
-        'tech_pressed_steel_frame',
         'tech_electric_headlights',
         'tech_safety_glass',
         'tech_all_steel_body',
@@ -1061,7 +1060,7 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
         const def = STATIC_DATASET.technologies.find((t) => t.id === tId);
         if (
           def &&
-          def.historicalYear <= year &&
+          def.historicalYear - 3 <= year &&
           !player.unlockedTechIds.includes(tId) &&
           def.prerequisites.every((p) => player.unlockedTechIds.includes(p))
         ) {
@@ -1122,6 +1121,22 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
           },
         },
       });
+      if (player.unlockedTechIds.includes('tech_sliding_mesh_3spd') && year <= 1915) {
+        cmds.push({
+          type: 'startComponentRd',
+          payload: {
+            name: `Volks-Getriebe 3G ${year}`,
+            type: 'transmission',
+            transmissionSpec: {
+              gears: 3,
+              shiftType: 'sliding_mesh',
+              ratioFocus: 52,
+              torqueRatingNm: 155,
+              driveType: player.unlockedTechIds.includes('tech_shaft_drive') ? 'shaft_rwd' : 'chain',
+            },
+          },
+        });
+      }
       if (year >= 1924) {
         cmds.push({
           type: 'buySupplierComponent',
@@ -1129,6 +1144,33 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
             supplierId: 'sup_continental',
             offeringId: 'conti_balloon_chassis_1924',
             customName: `Conti Ballon ${year}`,
+          },
+        });
+      }
+    }
+
+    if (
+      year >= 1906 &&
+      player.cashUsd > 25000 &&
+      !player.components.some((c) => c.type === 'transmission' && (c.transmissionSpec?.gears ?? 2) >= 3)
+    ) {
+      const modernTransSup = STATIC_DATASET.suppliers.find(
+        (s) =>
+          s.foundedYear <= year &&
+          s.catalogOfferings.some(
+            (o) => o.componentType === 'transmission' && o.availableFromYear <= year
+          )
+      );
+      const modernTransOff = modernTransSup?.catalogOfferings.find(
+        (o) => o.componentType === 'transmission' && o.availableFromYear <= year
+      );
+      if (modernTransSup && modernTransOff) {
+        cmds.push({
+          type: 'buySupplierComponent',
+          payload: {
+            supplierId: modernTransSup.id,
+            offeringId: modernTransOff.offeringId,
+            customName: `Modern-Getriebe ${year}`,
           },
         });
       }
@@ -1150,7 +1192,11 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
 
     const availableTechSubsystems = player.unlockedTechIds.filter((tId) => {
       const t = STATIC_DATASET.technologies.find((d) => d.id === tId);
-      return t && (t.subsystemSlot === 'safety' || t.subsystemSlot === 'body' || t.complianceTags.length > 0);
+      return (
+        t &&
+        t.subsystemSlot !== 'transmission' &&
+        (t.subsystemSlot === 'safety' || t.subsystemSlot === 'body' || t.complianceTags.length > 0)
+      );
     });
     const bodyMaterial = player.unlockedTechIds.includes('tech_all_steel_body')
       ? 'all_steel'
@@ -1214,7 +1260,15 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
           },
         });
       } else {
+        const hasActiveSedan = activeModels.some((m) => m.bodyStyleId === 'sedan');
+        const legacyTruck = hasActiveSedan
+          ? activeModels.find((m) => m.bodyStyleId === 'light_truck')
+          : undefined;
+        if (legacyTruck && activeModels.length > 1) {
+          cmds.push({ type: 'discontinueModel', payload: { modelId: legacyTruck.id } });
+        }
         const needsFacelift = activeModels.find((m) => {
+          if (legacyTruck && m.id === legacyTruck.id) return false;
           const hasUnmet = Object.entries(m.complianceByRegion).some(
             ([rId, c]) => m.regionalSalesEnabled[rId] && c.status !== 'compliant'
           );
@@ -1237,7 +1291,9 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
             bodyDef?.obsoleteAfterYear !== undefined && year > bodyDef.obsoleteAfterYear;
 
           if (isObsolete || (year >= 1922 && needsFacelift.bodyStyleId === 'phaeton')) {
-            cmds.push({ type: 'discontinueModel', payload: { modelId: needsFacelift.id } });
+            if (activeModels.length > 1) {
+              cmds.push({ type: 'discontinueModel', payload: { modelId: needsFacelift.id } });
+            }
             modelSerial += 1;
             cmds.push({
               type: 'startModelDesign',
@@ -1270,6 +1326,7 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
               payload: {
                 modelId: needsFacelift.id,
                 engineId: latestEng.id,
+                transmissionId: latestTrans.id,
                 chassisId: latestChas.id,
                 bodyMaterial,
                 subsystemTechIds: availableTechSubsystems,
@@ -1339,9 +1396,9 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
       if (
         year >= 1914 &&
         !hasAssembly &&
-        totalLastSold >= 180 &&
+        totalLastSold >= 220 &&
         utilization >= 0.72 &&
-        player.cashUsd >= FACTORY_TIERS.assembly_line.buildCostUsd + 180000
+        player.cashUsd >= FACTORY_TIERS.assembly_line.buildCostUsd + 450000
       ) {
         cmds.push({
           type: 'upgradeFactory',
@@ -1368,7 +1425,18 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
         const fac = player.factories[idx];
         if (fac.status !== 'active') continue;
         const currentlyAssignedActive = activeModels.find((m) => m.id === fac.assignedModelId);
-        const assigned = currentlyAssignedActive ?? activeModels[idx % activeModels.length];
+        const preferredPassenger = activeModels.find(
+          (m) => m.bodyStyleId !== 'light_truck' && m.id !== currentlyAssignedActive?.id
+        );
+        const assigned =
+          currentlyAssignedActive &&
+          !(
+            currentlyAssignedActive.bodyStyleId === 'light_truck' &&
+            currentlyAssignedActive.lastQuarterUnitsSold < 15 &&
+            preferredPassenger
+          )
+            ? currentlyAssignedActive
+            : preferredPassenger ?? activeModels[idx % activeModels.length];
         if (fac.assignedModelId !== assigned.id) {
           cmds.push({
             type: 'assignFactoryModel',
@@ -1385,7 +1453,7 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
         if (assigned.lastQuarterUnitsSold === 0 && stock === 0) {
           targetUnits = Math.min(fac.capacityPerQuarter, Math.round(fac.capacityPerQuarter * 0.45));
         } else {
-          const safetyMult = inCrisis ? 0.75 : 1.1;
+          const safetyMult = inCrisis ? 0.75 : stock === 0 ? 1.3 : 1.1;
           const desiredStock = Math.round(assigned.lastQuarterUnitsSold * safetyMult);
           targetUnits = Math.max(0, Math.min(fac.capacityPerQuarter, desiredStock - stock));
         }

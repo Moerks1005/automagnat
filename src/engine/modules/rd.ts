@@ -147,6 +147,10 @@ export function previewComponentDesign(
           valvetrain: caps.unlockedValvetrains.includes(rawInput.valvetrain)
             ? rawInput.valvetrain
             : 'sv',
+          ignition: caps.unlockedIgnitions.includes(rawInput.ignition)
+            ? rawInput.ignition
+            : 'magneto',
+          hasElectricStarter: caps.unlockedElectricStarter ? rawInput.hasElectricStarter : false,
         }
       : rawInput;
     const boreMm = clamp(rawSpec.boreMm, 45, 150);
@@ -351,13 +355,14 @@ export function previewComponentDesign(
     }
 
     const rdRequiredPoints = Math.round(
-      100 +
-        cylinders * 14 +
-        (rawSpec.layout === 'v' ? 22 : rawSpec.layout === 'boxer' ? 18 : 0) +
-        (rawSpec.valvetrain === 'ohc' ? 55 : rawSpec.valvetrain === 'ohv' ? 28 : 0) +
-        (rawSpec.hasElectricStarter ? 20 : 0) +
-        powerFocus * 0.25 +
-        durabilityFocus * 0.2,
+      (95 +
+        cylinders * 22 +
+        (rawSpec.layout === 'v' ? 45 : rawSpec.layout === 'boxer' ? 35 : 0) +
+        (rawSpec.valvetrain === 'ohc' ? 95 : rawSpec.valvetrain === 'ohv' ? 50 : 0) +
+        (rawSpec.hasElectricStarter ? 32 : 0) +
+        powerFocus * 0.3 +
+        durabilityFocus * 0.25) *
+        1.25,
     );
 
     const stats: Partial<VehicleAttributes> = {
@@ -392,6 +397,10 @@ export function previewComponentDesign(
           shiftType: caps.unlockedShiftTypes.includes(rawTrans.shiftType)
             ? rawTrans.shiftType
             : 'sliding_mesh',
+          driveType:
+            rawTrans.driveType && caps.unlockedDriveTypes.includes(rawTrans.driveType)
+              ? rawTrans.driveType
+              : caps.unlockedDriveTypes[caps.unlockedDriveTypes.length - 1],
         }
       : rawTrans;
     const gears = spec.gears;
@@ -400,10 +409,10 @@ export function previewComponentDesign(
     const transMetrics = computeTransmissionEngineering(spec);
     const torqueDelta = transMetrics.maxTorqueNm - 155;
 
-    const drivePerf = transMetrics.driveType === 'fwd' ? 1.5 : transMetrics.driveType === 'chain' ? -1.0 : 0.5;
-    const driveEff = transMetrics.driveType === 'fwd' ? 2.2 : transMetrics.driveType === 'chain' ? -2.0 : 0.5;
-    const driveRel = transMetrics.driveType === 'shaft_rwd' ? 2.0 : transMetrics.driveType === 'chain' ? -2.0 : 0;
-    const driveComf = transMetrics.driveType === 'chain' ? -3.5 : transMetrics.driveType === 'fwd' ? 2.0 : 1.5;
+    const drivePerf = transMetrics.driveType === 'fwd' ? 1.5 : transMetrics.driveType === 'shaft_rwd' ? 0.5 : 0;
+    const driveEff = transMetrics.driveType === 'fwd' ? 2.5 : transMetrics.driveType === 'shaft_rwd' ? 1.0 : 0;
+    const driveRel = transMetrics.driveType === 'shaft_rwd' ? 2.5 : transMetrics.driveType === 'fwd' ? 0.5 : 0;
+    const driveComf = transMetrics.driveType === 'fwd' ? 2.5 : transMetrics.driveType === 'shaft_rwd' ? 2.5 : 0;
     const driveSafety = transMetrics.driveType === 'fwd' ? 4.0 : 0;
     const driveCost = transMetrics.driveType === 'fwd' ? 24 : transMetrics.driveType === 'chain' ? -10 : 0;
     const driveWeight = transMetrics.driveType === 'fwd' ? -8 : transMetrics.driveType === 'chain' ? -4 : 0;
@@ -479,11 +488,12 @@ export function previewComponentDesign(
       ),
     );
     const rdRequiredPoints = Math.round(
-      90 +
-        gears * 16 +
-        (spec.shiftType === 'synchromesh' ? 45 : spec.shiftType === 'planetary' ? 18 : 0) +
-        Math.max(0, torqueDelta * 0.1) +
-        driveRd,
+      (85 +
+        gears * 22 +
+        (spec.shiftType === 'synchromesh' ? 75 : spec.shiftType === 'planetary' ? 32 : 0) +
+        Math.max(0, torqueDelta * 0.14) +
+        driveRd) *
+        1.25,
     );
 
     const complianceTags: string[] = [];
@@ -524,7 +534,7 @@ export function previewComponentDesign(
         ...rawChassis,
         frameType: caps.unlockedFrameTypes.includes(rawChassis.frameType)
           ? rawChassis.frameType
-          : 'steel_ladder',
+          : caps.unlockedFrameTypes[0] ?? 'wood_ladder',
         suspensionType: caps.unlockedSuspensionTypes.includes(rawChassis.suspensionType)
           ? rawChassis.suspensionType
           : 'leaf_solid',
@@ -667,14 +677,15 @@ export function previewComponentDesign(
   }
 
   const rdRequiredPoints = Math.round(
-    95 +
-      (spec.frameType === 'unibody' ? 75 : spec.frameType === 'backbone' ? 35 : 10) +
-      (spec.suspensionType === 'coil_independent' ? 38 : 0) +
+    (90 +
+      (spec.frameType === 'unibody' ? 110 : spec.frameType === 'backbone' ? 55 : spec.frameType === 'steel_ladder' ? 25 : 8) +
+      (spec.suspensionType === 'coil_independent' ? 55 : 0) +
       (spec.brakeType === 'four_wheel_hydraulic'
-        ? 45
+        ? 65
         : spec.brakeType === 'four_wheel_mechanical'
-          ? 20
-          : 0),
+          ? 32
+          : 0)) *
+      1.25,
   );
 
   const stats: Partial<VehicleAttributes> = {
@@ -722,6 +733,10 @@ export function createComponentFromPayload(
       base.valvetrain = caps.unlockedValvetrains.includes(base.valvetrain)
         ? base.valvetrain
         : 'sv';
+      base.ignition = caps.unlockedIgnitions.includes(base.ignition)
+        ? base.ignition
+        : 'magneto';
+      base.hasElectricStarter = caps.unlockedElectricStarter ? base.hasElectricStarter : false;
     }
     base.displacementCc = Math.round(
       (Math.PI / 4) *
@@ -744,6 +759,10 @@ export function createComponentFromPayload(
       transmissionSpec.shiftType = caps.unlockedShiftTypes.includes(transmissionSpec.shiftType)
         ? transmissionSpec.shiftType
         : 'sliding_mesh';
+      transmissionSpec.driveType =
+        transmissionSpec.driveType && caps.unlockedDriveTypes.includes(transmissionSpec.driveType)
+          ? transmissionSpec.driveType
+          : caps.unlockedDriveTypes[caps.unlockedDriveTypes.length - 1];
     }
     const transMetrics = computeTransmissionEngineering(transmissionSpec);
     transmissionSpec.torqueRatingNm = transMetrics.maxTorqueNm;
@@ -758,7 +777,7 @@ export function createComponentFromPayload(
     if (caps) {
       chassisSpec.frameType = caps.unlockedFrameTypes.includes(chassisSpec.frameType)
         ? chassisSpec.frameType
-        : 'steel_ladder';
+        : caps.unlockedFrameTypes[0] ?? 'wood_ladder';
       chassisSpec.suspensionType = caps.unlockedSuspensionTypes.includes(chassisSpec.suspensionType)
         ? chassisSpec.suspensionType
         : 'leaf_solid';
@@ -1300,20 +1319,20 @@ export function previewVehicleModel(
       Math.max(0, computed.appliedWorkmanshipQuality - 65) * 0.3,
   );
   const baseModelRd =
-    185 +
-    ((computed.bodyStyle?.costMultiplier ?? 1) > 1.1 ? 35 : 15) +
+    210 +
+    ((computed.bodyStyle?.costMultiplier ?? 1) > 1.1 ? 55 : 25) +
     (computed.appliedInteriorLevel === 'luxury'
-      ? 40
+      ? 65
       : computed.appliedInteriorLevel === 'comfort'
-        ? 20
+        ? 32
         : 0) +
-    (computed.appliedBodyMaterial === 'all_steel' ? 25 : 0) +
-    draft.subsystemTechIds.length * 14 +
-    extraFeatures.length * 4 +
+    (computed.appliedBodyMaterial === 'all_steel' ? 40 : 0) +
+    draft.subsystemTechIds.length * 18 +
+    extraFeatures.length * 6 +
     qualityRdExtra;
 
   const rdRequiredPoints = Math.max(
-    60,
+    110,
     Math.round(baseModelRd * (1 - platformSharingDiscountPct / 100)),
   );
 
@@ -1498,19 +1517,19 @@ export function createVehicleModelFromPayload(
       Math.max(0, computed.appliedWorkmanshipQuality - 65) * 0.3,
   );
   const baseModelRd =
-    185 +
-    ((computed.bodyStyle?.costMultiplier ?? 1) > 1.1 ? 35 : 15) +
+    210 +
+    ((computed.bodyStyle?.costMultiplier ?? 1) > 1.1 ? 55 : 25) +
     (computed.appliedInteriorLevel === 'luxury'
-      ? 40
+      ? 65
       : computed.appliedInteriorLevel === 'comfort'
-        ? 20
+        ? 32
         : 0) +
-    (computed.appliedBodyMaterial === 'all_steel' ? 25 : 0) +
-    draft.subsystemTechIds.length * 14 +
-    extraFeatures.length * 4 +
+    (computed.appliedBodyMaterial === 'all_steel' ? 40 : 0) +
+    draft.subsystemTechIds.length * 18 +
+    extraFeatures.length * 6 +
     qualityRdExtra;
   const rdRequiredPoints = Math.max(
-    60,
+    110,
     Math.round(baseModelRd * (1 - platformSharingDiscountPct / 100)),
   );
 

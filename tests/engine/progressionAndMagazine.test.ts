@@ -74,11 +74,16 @@ describe('Skill-Tree, Fachkräfte, Testnoten-Schätzung & Auto Foto Magazin', ()
     const era1900 = getEraForYear(1900);
     const caps = computeCompanyCapabilities(start.playerCompany, era1900, 1900);
 
-    // Day-1 restrictions
+    // Day-1 restrictions (historically accurate 1900 pioneer baseline)
     expect(caps.unlockedCylinders).toEqual([1, 2]);
     expect(caps.unlockedLayouts).toEqual(['inline']);
     expect(caps.unlockedValvetrains).toEqual(['sv']);
-    expect(caps.unlockedGears).toEqual([2, 3]);
+    expect(caps.unlockedIgnitions).toEqual(['magneto']);
+    expect(caps.unlockedElectricStarter).toBe(false);
+    expect(caps.unlockedGears).toEqual([2]);
+    expect(caps.unlockedShiftTypes).toEqual(['sliding_mesh']);
+    expect(caps.unlockedDriveTypes).toEqual(['chain']);
+    expect(caps.unlockedFrameTypes).toEqual(['wood_ladder']);
     expect(caps.unlockedBodyMaterials).toEqual(['wood_steel']);
     expect(caps.unlockedInteriors).toEqual(['basic', 'standard']);
     expect(caps.unlockedPaintFinishes).toEqual(['basic_black', 'standard_color']);

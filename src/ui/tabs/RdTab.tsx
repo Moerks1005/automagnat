@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Clock,
   Cog,
-  Cpu,
   FlaskConical,
   GitBranch,
   Hammer,
@@ -52,7 +51,6 @@ import type {
 import type {
   EraThemeId,
   ImageAxis,
-  SubsystemSlot,
 } from '../../engine/types/dataSchemas';
 import type {
   BodyMaterial,
@@ -86,6 +84,7 @@ import {
 import { ModelSalesMarketingSheet } from '../components/ModelSalesMarketingSheet';
 import { RadarChart } from '../components/RadarChart';
 import { SkillTreePanel } from '../components/SkillTreePanel';
+import { TechTreeCanvas } from '../components/TechTreeCanvas';
 import {
   EraCard,
   SegmentedTabs,
@@ -101,11 +100,15 @@ const COMPLIANCE_TAG_LABELS: Record<string, string> = {
   water_cooling: 'Wasserkühlung',
   ohv_engine: 'OHV-Ventile',
   ohc_engine: 'OHC-Nockenwelle',
+  boxer_engine: 'Boxermotor',
+  v_engine: 'V-Motor',
   electric_starter: 'E-Anlasser',
   electric_ignition: 'Elektr. Zündung',
   three_speed_gearbox: '3+-Gang-Getriebe',
+  planetary_gearbox: 'Planetengetriebe',
   synchromesh: 'Synchrongetriebe',
   overdrive: 'Overdrive-Schnellgang',
+  front_wheel_drive: 'Frontantrieb',
   steel_ladder_frame: 'Stahlrahmen',
   four_wheel_brakes: 'Vierradbremsen',
   hydraulic_brakes: 'Hydraulikbremsen',
@@ -158,17 +161,6 @@ const INTERIOR_OPTIONS: Array<{
   { id: 'luxury', label: 'Luxus', costHint: '+$310' },
 ];
 
-const SLOT_LABELS: Record<SubsystemSlot, string> = {
-  engine: 'Motor',
-  transmission: 'Getriebe',
-  chassis: 'Chassis',
-  body: 'Karosserie',
-  safety: 'Sicherheit',
-  emissions: 'Abgas',
-  electronics: 'Elektronik',
-  ev_battery: 'E-Antrieb',
-};
-
 const EMPTY_ATTRIBUTES: VehicleAttributes = {
   performance: 20,
   comfort: 20,
@@ -212,6 +204,7 @@ export const RdTab: React.FC = () => {
   const activePack = useNamePackStore((s) => s.activePack);
   const rdSubTab = useUiStore((s) => s.rdSubTab);
   const setRdSubTab = useUiStore((s) => s.setRdSubTab);
+  const setActiveTab = useUiStore((s) => s.setActiveTab);
 
   // Component Designer Sheet State
   const [compSheetOpen, setCompSheetOpen] = useState(false);
@@ -232,16 +225,16 @@ export const RdTab: React.FC = () => {
     costFocus: 50,
   });
   const [transSpec, setTransSpec] = useState<TransmissionSpec>({
-    gears: 3,
+    gears: 2,
     shiftType: 'sliding_mesh',
     ratioFocus: 50,
-    torqueRatingNm: 140,
-    driveType: 'shaft_rwd',
+    torqueRatingNm: 150,
+    driveType: 'chain',
   });
   const [chassisSpec, setChassisSpec] = useState<ChassisSpec>({
-    frameType: 'steel_ladder',
-    wheelbaseMm: 2500,
-    trackWidthMm: 1350,
+    frameType: 'wood_ladder',
+    wheelbaseMm: 2350,
+    trackWidthMm: 1320,
     suspensionType: 'leaf_solid',
     suspensionStiffness: 50,
     brakeType: 'rear_mechanical',
@@ -251,6 +244,7 @@ export const RdTab: React.FC = () => {
 
   // Model, Variant & Facelift Configurator Sheet State
   const [modelSheetOpen, setModelSheetOpen] = useState(false);
+  const [modelStep, setModelStep] = useState<1 | 2 | 3 | 4>(1);
   const [editingModel, setEditingModel] = useState<VehicleModel | null>(null);
   const [variantParentModel, setVariantParentModel] = useState<VehicleModel | null>(null);
   const [variantLabel, setVariantLabel] = useState('Sport');
@@ -293,7 +287,6 @@ export const RdTab: React.FC = () => {
     : { rdBudgetUsd: 3500, marketingBudgetUsd: 1500, marketingFocus: 'reliability' as ImageAxis };
 
   const [rdBudgetDraft, setRdBudgetDraft] = useState(queuedBudgets.rdBudgetUsd);
-  const [techFilter, setTechFilter] = useState<'available' | 'all' | 'unlocked'>('available');
   const [patentPolicyDrafts, setPatentPolicyDrafts] = useState<
     Record<string, { policy: 'exclusive' | 'open_license' | 'regional_exclusive'; royalty: number }>
   >({});
@@ -515,6 +508,7 @@ export const RdTab: React.FC = () => {
     setSupplierKitIds([]);
     setInitialPriceUsd(780);
     setEnabledRegionIds([playerCompany.homeRegionId]);
+    setModelStep(1);
     setModelSheetOpen(true);
   };
 
@@ -548,6 +542,7 @@ export const RdTab: React.FC = () => {
         .filter(([, enabled]) => enabled)
         .map(([id]) => id)
     );
+    setModelStep(1);
     setModelSheetOpen(true);
   };
 
@@ -583,6 +578,7 @@ export const RdTab: React.FC = () => {
       .filter(([, on]) => on)
       .map(([id]) => id);
     setEnabledRegionIds(enabled.length > 0 ? enabled : [playerCompany.homeRegionId]);
+    setModelStep(1);
     setModelSheetOpen(true);
   };
 
@@ -815,13 +811,13 @@ export const RdTab: React.FC = () => {
           },
           {
             value: 'components',
-            label: 'Teile',
+            label: 'Bauteile',
             badge: playerCompany.components.length,
           },
           {
-            value: 'skills',
-            label: 'Kompetenz',
-            badge: unlockableSkillCount > 0 ? unlockableSkillCount : undefined,
+            value: 'patents',
+            label: 'Forschung',
+            badge: playerCompany.activeTechProject ? 'Aktiv' : undefined,
           },
           {
             value: 'suppliers',
@@ -830,9 +826,9 @@ export const RdTab: React.FC = () => {
               .length,
           },
           {
-            value: 'patents',
-            label: 'Technik',
-            badge: playerCompany.activeTechProject ? 'F&E' : undefined,
+            value: 'skills',
+            label: 'Personal',
+            badge: unlockableSkillCount > 0 ? unlockableSkillCount : undefined,
           },
         ]}
       />
@@ -1124,6 +1120,17 @@ export const RdTab: React.FC = () => {
 
                           {model.status !== 'discontinued' && (
                             <div className="flex flex-wrap gap-2 pt-1">
+                              {model.status === 'active' &&
+                                !playerCompany.factories.some((f) => f.assignedModelId === model.id) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveTab('production')}
+                                    className="era-btn era-btn-primary w-full text-xs"
+                                  >
+                                    <Hammer className="h-3.5 w-3.5" />
+                                    <span>Im Werk zur Produktion zuweisen →</span>
+                                  </button>
+                                )}
                               {model.status !== 'in_rd' && (
                                 <button
                                   type="button"
@@ -1707,23 +1714,31 @@ export const RdTab: React.FC = () => {
             </EraCard>
           )}
 
+          {/* Grafischer Forschungsbaum */}
+          <TechTreeCanvas
+            gameState={gameState}
+            estimatedRdPointsPerQ={estimatedRdPointsPerQ}
+          />
+
           {/* Eigene Patente */}
           <EraCard
             title={`Eigene Patente (${ownedPatents.length})`}
             subtitle="Verwalten Sie Exklusivität oder verdienen Sie Lizenzgebühren von Wettbewerbern"
             headerRight={<Award className="h-4 w-4 text-[var(--accent-text)]" />}
           >
-            <div className="mb-3 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
-              <img
-                src={`${import.meta.env.BASE_URL}events/patent_certificate.webp`}
-                alt="Patenturkunde & Schutzrechte"
-                loading="lazy"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-                className="mx-auto block h-auto max-h-48 w-full object-contain sm:max-h-56"
-              />
-            </div>
+            {ownedPatents.length > 0 && (
+              <div className="mb-3 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
+                <img
+                  src={`${import.meta.env.BASE_URL}events/patent_certificate.webp`}
+                  alt="Patenturkunde & Schutzrechte"
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                  className="mx-auto block h-auto max-h-40 w-full object-contain"
+                />
+              </div>
+            )}
             {ownedPatents.length === 0 ? (
               <p className="font-ui text-xs text-[var(--text-muted)]">
                 Noch keine aktiven eigenen Patente. Erstentwickler patentierbarer Technologien erhalten automatisch Schutzrechte ({currentEra.patentDurationQuarters} Quartale).
@@ -1924,150 +1939,6 @@ export const RdTab: React.FC = () => {
               </div>
             </EraCard>
           )}
-
-          {/* Technologie-Katalog */}
-          <EraCard
-            title="Technologie-Forschung"
-            subtitle={`Erforschen Sie historische Innovationen (ab Jahr ${currentYear})`}
-            headerRight={<Cpu className="h-4 w-4 text-[var(--accent-text)]" />}
-          >
-            <div className="flex flex-col gap-2.5">
-              <div className="grid grid-cols-3 gap-1">
-                {(
-                  [
-                    { id: 'available', label: 'Erforschbar' },
-                    { id: 'all', label: 'Alle (bis 1935)' },
-                    { id: 'unlocked', label: `Erforscht (${playerCompany.unlockedTechIds.length})` },
-                  ] as const
-                ).map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setTechFilter(f.id)}
-                    className={`min-h-[44px] rounded-[var(--radius-control)] border px-2 text-xs font-ui font-semibold cursor-pointer ${
-                      techFilter === f.id
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-col gap-2">
-                {STATIC_DATASET.technologies
-                  .filter((t) => {
-                    if (techFilter === 'unlocked') {
-                      return playerCompany.unlockedTechIds.includes(t.id);
-                    }
-                    if (techFilter === 'available') {
-                      return (
-                        t.historicalYear <= currentYear &&
-                        !playerCompany.unlockedTechIds.includes(t.id)
-                      );
-                    }
-                    return t.historicalYear <= 1935;
-                  })
-                  .map((tech) => {
-                    const isUnlocked = playerCompany.unlockedTechIds.includes(tech.id);
-                    const isActiveProject =
-                      playerCompany.activeTechProject?.techId === tech.id;
-                    const isQueued =
-                      queuedTechCmd?.type === 'startTechResearch' &&
-                      queuedTechCmd.payload.techId === tech.id;
-                    const prereqsMet = tech.prerequisites.every((p) =>
-                      playerCompany.unlockedTechIds.includes(p)
-                    );
-                    const exclusiveBlocked = gameState.patents.some(
-                      (p) =>
-                        p.techId === tech.id &&
-                        p.ownerCompanyId !== playerCompany.id &&
-                        p.expiresQuarter > gameState.date.totalQuartersElapsed &&
-                        p.policy === 'exclusive'
-                    );
-                    const canStart =
-                      tech.historicalYear <= currentYear &&
-                      !isUnlocked &&
-                      prereqsMet &&
-                      !exclusiveBlocked &&
-                      !isQueued;
-
-                    return (
-                      <div
-                        key={tech.id}
-                        className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-display text-sm font-bold text-[var(--text-primary)]">
-                                {tech.name}
-                              </span>
-                              {tech.patentable && (
-                                <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent-text)]">
-                                  Patentierbar
-                                </span>
-                              )}
-                            </div>
-                            <div className="font-ui mt-0.5 text-[11px] text-[var(--text-muted)]">
-                              {SLOT_LABELS[tech.subsystemSlot]} · ab {tech.historicalYear} ·{' '}
-                              {tech.rdPointsCost} F&E-Pkt. · Kosten/Fzg.{' '}
-                              {formatCurrency(tech.unitCostDeltaUsd, { signed: true })}
-                            </div>
-                          </div>
-
-                          {isUnlocked && (
-                            <TrafficBadge status="green" label="Erforscht" size="sm" />
-                          )}
-                        </div>
-
-                        <p className="font-ui text-[11px] text-[var(--text-secondary)]">
-                          {tech.description}
-                        </p>
-
-                        {tech.prerequisites.length > 0 && !isUnlocked && (
-                          <div className="font-ui text-[11px] text-[var(--text-muted)]">
-                            Voraussetzung:{' '}
-                            {tech.prerequisites
-                              .map((p) => TECH_MAP.get(p)?.name ?? p)
-                              .join(', ')}
-                          </div>
-                        )}
-
-                        {!isUnlocked && (
-                          <button
-                            type="button"
-                            disabled={!canStart}
-                            onClick={() =>
-                              queueCommand({
-                                type: 'startTechResearch',
-                                payload: { techId: tech.id },
-                              })
-                            }
-                            className={`era-btn w-full text-xs ${
-                              canStart ? 'era-btn-primary' : 'era-btn-secondary'
-                            }`}
-                          >
-                            {isQueued
-                              ? 'Forschung vorgemerkt'
-                              : isActiveProject
-                                ? 'Wird derzeit erforscht'
-                                : exclusiveBlocked
-                                  ? 'Durch exklusives Konkurrenzpatent blockiert'
-                                  : tech.historicalYear > currentYear
-                                    ? `Historisch erst ab ${tech.historicalYear}`
-                                    : !prereqsMet
-                                      ? 'Voraussetzung fehlt'
-                                      : `Forschung starten (${tech.rdPointsCost} Pkt.)`}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-          </EraCard>
         </div>
       )}
 
@@ -2492,45 +2363,82 @@ export const RdTab: React.FC = () => {
                     <div className="grid grid-cols-2 gap-1">
                       {(
                         [
-                          { id: 'magneto', label: 'Magnet' },
-                          { id: 'battery_coil', label: 'Spule' },
+                          { id: 'magneto', label: 'Magnet', hint: '' },
+                          {
+                            id: 'battery_coil',
+                            label: 'Spule',
+                            hint: 'Benötigt Forschung: Elektrischer Anlasser (ab 1908 erforschbar)',
+                          },
                         ] as const
-                      ).map((ign) => (
-                        <button
-                          key={ign.id}
-                          type="button"
-                          onClick={() =>
-                            setEngineSpec((s) => ({ ...s, ignition: ign.id }))
-                          }
-                          className={`min-h-[44px] rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                            engineSpec.ignition === ign.id
-                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {ign.label}
-                        </button>
-                      ))}
+                      ).map((ign) => {
+                        const unlocked = companyCaps
+                          ? companyCaps.unlockedIgnitions.includes(ign.id)
+                          : true;
+                        return (
+                          <button
+                            key={ign.id}
+                            type="button"
+                            disabled={!unlocked}
+                            title={!unlocked ? ign.hint : undefined}
+                            onClick={() =>
+                              setEngineSpec((s) => ({ ...s, ignition: ign.id }))
+                            }
+                            className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                              engineSpec.ignition === ign.id && unlocked
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                            <span>{ign.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
 
-                <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
-                  <span className="font-ui font-semibold text-[var(--text-primary)]">
-                    Elektrischer Anlasser (E-Starter)
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={engineSpec.hasElectricStarter}
-                    onChange={(e) =>
-                      setEngineSpec((s) => ({
-                        ...s,
-                        hasElectricStarter: e.target.checked,
-                      }))
-                    }
-                    className="h-5 w-5 accent-[var(--accent-primary)] cursor-pointer"
-                  />
-                </label>
+                {(() => {
+                  const starterUnlocked = companyCaps
+                    ? companyCaps.unlockedElectricStarter
+                    : true;
+                  return (
+                    <label
+                      title={
+                        !starterUnlocked
+                          ? 'Benötigt Forschung: Elektrischer Anlasser (ab 1908 erforschbar)'
+                          : undefined
+                      }
+                      className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs ${
+                        starterUnlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 font-ui font-semibold text-[var(--text-primary)]">
+                        {!starterUnlocked && <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
+                        <span>
+                          Elektrischer Anlasser (E-Starter)
+                          {!starterUnlocked && (
+                            <span className="ml-1 font-normal text-[10px] text-[var(--text-muted)]">
+                              (Forschung benötigt)
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        disabled={!starterUnlocked}
+                        checked={starterUnlocked && engineSpec.hasElectricStarter}
+                        onChange={(e) =>
+                          setEngineSpec((s) => ({
+                            ...s,
+                            hasElectricStarter: e.target.checked,
+                          }))
+                        }
+                        className="h-5 w-5 accent-[var(--accent-primary)] cursor-pointer disabled:cursor-not-allowed"
+                      />
+                    </label>
+                  );
+                })()}
 
                 <SliderField
                   label="Leistungs-Fokus"
@@ -2580,12 +2488,16 @@ export const RdTab: React.FC = () => {
                       const unlocked = companyCaps
                         ? companyCaps.unlockedGears.includes(g)
                         : true;
+                      const lockHint =
+                        g === 3
+                          ? 'Benötigt Forschung: 3-Gang-Schubradgetriebe (ab 1900 erforschbar)'
+                          : 'Benötigt: Hochleistungs-Metallurgie oder Overdrive';
                       return (
                         <button
                           key={g}
                           type="button"
                           disabled={!unlocked}
-                          title={!unlocked ? 'Benötigt: Hochleistungs-Metallurgie oder Overdrive' : undefined}
+                          title={!unlocked ? lockHint : undefined}
                           onClick={() => setTransSpec((s) => ({ ...s, gears: g }))}
                           className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-mono-num text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
                             transSpec.gears === g && unlocked
@@ -2608,9 +2520,17 @@ export const RdTab: React.FC = () => {
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
-                        { id: 'sliding_mesh', label: 'Schubrad' },
-                        { id: 'planetary', label: 'Planeten' },
-                        { id: 'synchromesh', label: 'Synchron' },
+                        { id: 'sliding_mesh', label: 'Schubrad', hint: '' },
+                        {
+                          id: 'planetary',
+                          label: 'Planeten',
+                          hint: 'Benötigt Forschung: Planetengetriebe (ab 1905 erforschbar)',
+                        },
+                        {
+                          id: 'synchromesh',
+                          label: 'Synchron',
+                          hint: 'Benötigt Forschung: Synchrongetriebe oder Kompetenz',
+                        },
                       ] as const
                     ).map((st) => {
                       const unlocked = companyCaps
@@ -2621,7 +2541,7 @@ export const RdTab: React.FC = () => {
                           key={st.id}
                           type="button"
                           disabled={!unlocked}
-                          title={!unlocked ? 'Benötigt: Feinverzahnung & Synchron-Antrieb' : undefined}
+                          title={!unlocked ? st.hint : undefined}
                           onClick={() => setTransSpec((s) => ({ ...s, shiftType: st.id }))}
                           className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
                             transSpec.shiftType === st.id && unlocked
@@ -2644,29 +2564,45 @@ export const RdTab: React.FC = () => {
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
-                        { id: 'chain', label: 'Kette' },
-                        { id: 'shaft_rwd', label: 'Kardan (Heck)' },
-                        { id: 'fwd', label: 'Frontantrieb' },
+                        { id: 'chain', label: 'Kette', hint: '' },
+                        {
+                          id: 'shaft_rwd',
+                          label: 'Kardan (Heck)',
+                          hint: 'Benötigt Forschung: Kardanwellenantrieb (ab 1901 erforschbar)',
+                        },
+                        {
+                          id: 'fwd',
+                          label: 'Frontantrieb',
+                          hint: 'Benötigt Forschung: Frontantrieb (ab 1927 erforschbar)',
+                        },
                       ] as const
-                    ).map((dt) => (
-                      <button
-                        key={dt.id}
-                        type="button"
-                        onClick={() => setTransSpec((s) => ({ ...s, driveType: dt.id }))}
-                        className={`flex min-h-[44px] items-center justify-center rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer ${
-                          (transSpec.driveType ?? 'shaft_rwd') === dt.id
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {dt.label}
-                      </button>
-                    ))}
+                    ).map((dt) => {
+                      const unlocked = companyCaps
+                        ? companyCaps.unlockedDriveTypes.includes(dt.id)
+                        : true;
+                      return (
+                        <button
+                          key={dt.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={!unlocked ? dt.hint : undefined}
+                          onClick={() => setTransSpec((s) => ({ ...s, driveType: dt.id }))}
+                          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] border font-ui text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                            (transSpec.driveType ?? 'chain') === dt.id && unlocked
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="h-3 w-3 shrink-0" />}
+                          <span>{dt.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                   <p className="mt-1 font-ui text-[11px] text-[var(--text-muted)]">
-                    {(transSpec.driveType ?? 'shaft_rwd') === 'chain'
-                      ? 'Kettenantrieb: günstig & verträgt +12 % mehr Drehmoment (Nutzfahrzeuge), aber lauter & verschleißanfälliger.'
-                      : (transSpec.driveType ?? 'shaft_rwd') === 'fwd'
+                    {(transSpec.driveType ?? 'chain') === 'chain'
+                      ? 'Kettenantrieb (1900 Pionier-Standard): günstig & verträgt +12 % mehr Drehmoment, aber lauter & verschleißanfälliger.'
+                      : (transSpec.driveType ?? 'chain') === 'fwd'
                         ? 'Frontantrieb: spart Gewicht (-8 kg) & erhöht Traktion/Sicherheit, aber teurer in Bau & Entwicklung.'
                         : 'Kardanwelle (Heck): sauber, zuverlässig, komfortabel und erfüllt Kardan-Normen.'}
                   </p>
@@ -2674,7 +2610,7 @@ export const RdTab: React.FC = () => {
 
                 <SliderField
                   label="Drehmoment-Auslegung (Belastbarkeit)"
-                  value={transSpec.torqueRatingNm ?? 140}
+                  value={transSpec.torqueRatingNm ?? 150}
                   min={50}
                   max={450}
                   step={10}
@@ -2741,10 +2677,22 @@ export const RdTab: React.FC = () => {
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
-                        { id: 'wood_ladder', label: 'Holz-Leiterrahmen' },
-                        { id: 'steel_ladder', label: 'Stahl-Leiterrahmen' },
-                        { id: 'backbone', label: 'Zentralrohrrahmen' },
-                        { id: 'unibody', label: 'Selbsttragend' },
+                        { id: 'wood_ladder', label: 'Holz-Leiterrahmen', hint: '' },
+                        {
+                          id: 'steel_ladder',
+                          label: 'Stahl-Leiterrahmen',
+                          hint: 'Benötigt Forschung: Gepresster Stahl-Leiterrahmen (ab 1900 erforschbar)',
+                        },
+                        {
+                          id: 'backbone',
+                          label: 'Zentralrohrrahmen',
+                          hint: 'Im Tab „Personal & Kompetenz“ (Fahrwerk & Design) freischalten',
+                        },
+                        {
+                          id: 'unibody',
+                          label: 'Selbsttragend',
+                          hint: 'Benötigt Forschung: Selbsttragende Karosserie (ab 1931 erforschbar)',
+                        },
                       ] as const
                     ).map((ft) => {
                       const unlocked = companyCaps
@@ -2755,7 +2703,7 @@ export const RdTab: React.FC = () => {
                           key={ft.id}
                           type="button"
                           disabled={!unlocked}
-                          title={!unlocked ? 'Im Tab „Kompetenz“ (Fahrwerk & Design) freischalten' : undefined}
+                          title={!unlocked ? ft.hint : undefined}
                           onClick={() =>
                             setChassisSpec((s) => ({ ...s, frameType: ft.id }))
                           }
@@ -2928,33 +2876,59 @@ export const RdTab: React.FC = () => {
         }
         footer={(() => {
           const fitBlocked = modelPreview?.engineeringReport?.engineFitment.fits === false;
+          const nextStepLabels: Record<1 | 2 | 3, string> = {
+            1: 'Weiter: Antrieb & Technik →',
+            2: 'Weiter: Qualität & Extras →',
+            3: 'Weiter: Preis & Märkte →',
+          };
           return (
-            <button
-              type="button"
-              disabled={!selectedEngineId || !selectedTransId || !selectedChassisId || fitBlocked}
-              onClick={handleSubmitModelSheet}
-              className="era-btn era-btn-primary w-full min-h-[48px]"
-            >
-              {fitBlocked ? (
-                <AlertTriangle className="h-4 w-4" />
-              ) : (
-                <Cog className="h-4 w-4" />
+            <div className="flex items-center gap-2">
+              {modelStep > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setModelStep((s) => Math.max(1, s - 1) as 1 | 2 | 3 | 4)}
+                  className="era-btn era-btn-secondary min-h-[48px] px-4 text-xs"
+                >
+                  ← Zurück
+                </button>
               )}
-              <span>
-                {fitBlocked
-                  ? 'Motorblock passt nicht ins gewählte Chassis'
-                  : editingModel
-                    ? 'Facelift in Auftrag geben'
-                    : variantParentModel
-                      ? 'Modellvariante entwickeln'
-                      : 'Modell-Entwicklung starten'}
-              </span>
-            </button>
+              {modelStep < 4 ? (
+                <button
+                  type="button"
+                  onClick={() => setModelStep((s) => Math.min(4, s + 1) as 1 | 2 | 3 | 4)}
+                  className="era-btn era-btn-primary min-h-[48px] flex-1 text-xs"
+                >
+                  {nextStepLabels[modelStep as 1 | 2 | 3]}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!selectedEngineId || !selectedTransId || !selectedChassisId || fitBlocked}
+                  onClick={handleSubmitModelSheet}
+                  className="era-btn era-btn-primary min-h-[48px] flex-1 text-xs"
+                >
+                  {fitBlocked ? (
+                    <AlertTriangle className="h-4 w-4" />
+                  ) : (
+                    <Cog className="h-4 w-4" />
+                  )}
+                  <span>
+                    {fitBlocked
+                      ? 'Motorblock passt nicht (Schritt 2 prüfen)'
+                      : editingModel
+                        ? 'Facelift in Auftrag geben'
+                        : variantParentModel
+                          ? 'Modellvariante entwickeln'
+                          : 'Modell-Entwicklung starten'}
+                  </span>
+                </button>
+              )}
+            </div>
           );
         })()}
       >
         <div className="flex flex-col gap-3.5">
-          {/* Fixierter Sticky-Header: Silhouette + RadarChart + Stückkosten/Marge/Sicherheit/Plattform/Presse */}
+          {/* Fixierter Sticky-Header: Silhouette + RadarChart + Stückkosten/Marge + 4-Schritte-Leiste */}
           <div
             style={{
               backgroundColor: 'var(--bg-elevated)',
@@ -3039,10 +3013,58 @@ export const RdTab: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {/* 4-Schritte-Navigation */}
+            {(() => {
+              const fitBlocked = modelPreview?.engineeringReport?.engineFitment.fits === false;
+              const hasRegWarn = configuratorRegWarnings.length > 0;
+              const steps: Array<{ id: 1 | 2 | 3 | 4; label: string; alert?: 'red' | 'yellow' }> = [
+                { id: 1, label: '1. Basis' },
+                { id: 2, label: '2. Technik', alert: fitBlocked ? 'red' : undefined },
+                { id: 3, label: '3. Extras' },
+                {
+                  id: 4,
+                  label: '4. Markt',
+                  alert: hasRegWarn
+                    ? configuratorRegWarnings.some((w) => w.isBan)
+                      ? 'red'
+                      : 'yellow'
+                    : undefined,
+                },
+              ];
+              return (
+                <div className="mt-2 grid grid-cols-4 gap-1">
+                  {steps.map((st) => {
+                    const active = modelStep === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setModelStep(st.id)}
+                        className={`relative flex min-h-[36px] items-center justify-center gap-1 rounded-[var(--radius-control)] border px-1.5 text-[11px] font-ui font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        <span className="truncate">{st.label}</span>
+                        {st.alert && (
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              st.alert === 'red' ? 'bg-red-500' : 'bg-amber-400'
+                            }`}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Live-Compliance-Warnung */}
-          {configuratorRegWarnings.length > 0 && (
+          {modelStep === 4 && configuratorRegWarnings.length > 0 && (
             <div
               style={{
                 backgroundColor: configuratorRegWarnings.some((w) => w.isBan)
@@ -3072,7 +3094,7 @@ export const RdTab: React.FC = () => {
           )}
 
           {/* Auto-Foto Prognose-Spannen für jedes Kriterium */}
-          {modelPreview?.estimatedMediaReviewRange && (
+          {modelStep === 4 && modelPreview?.estimatedMediaReviewRange && (
             <MediaReviewEstimateCard
               estimate={modelPreview.estimatedMediaReviewRange}
               compact
@@ -3080,7 +3102,7 @@ export const RdTab: React.FC = () => {
           )}
 
           {/* Personal- & Kompetenz-Einfluss */}
-          {modelPreview?.capabilitySummary && (
+          {modelStep === 4 && modelPreview?.capabilitySummary && (
             <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
@@ -3131,6 +3153,8 @@ export const RdTab: React.FC = () => {
           )}
 
           {/* Karosserie-Designvariante (1–10) */}
+          {modelStep === 1 && (
+          <>
           <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-ui text-xs font-semibold text-[var(--text-primary)]">
@@ -3276,7 +3300,12 @@ export const RdTab: React.FC = () => {
             </>
           )}
 
+          </>
+          )}
+
           {/* Plattform-Komponenten: Motor, Getriebe, Chassis */}
+          {modelStep === 2 && (
+          <>
           <div className="grid grid-cols-1 gap-2.5">
             <div>
               <label
@@ -3518,8 +3547,11 @@ export const RdTab: React.FC = () => {
               </div>
             );
           })()}
+          </>
+          )}
 
           {/* Preis-Slider */}
+          {modelStep === 4 && (
           <SliderField
             label={editingModel ? 'Heimatmarkt-Listenpreis' : 'Start-Verkaufspreis'}
             value={initialPriceUsd}
@@ -3532,8 +3564,10 @@ export const RdTab: React.FC = () => {
             rightLabel="Luxus-Marge"
             hint={`Empfohlener Richtpreis (ca. +35 %): ${formatCurrency(Math.round(previewUnitCost * 1.35))}`}
           />
+          )}
 
           {/* Innenraum */}
+          {modelStep === 3 && (
           <div>
             <div className="font-ui mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
               <span>Innenausstattung</span>
@@ -3588,8 +3622,10 @@ export const RdTab: React.FC = () => {
               })}
             </div>
           </div>
+          )}
 
           {/* Karosseriematerial */}
+          {modelStep === 1 && (
           <div>
             <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
               Karosserie-Bauweise
@@ -3639,9 +3675,10 @@ export const RdTab: React.FC = () => {
               })()}
             </div>
           </div>
+          )}
 
           {/* Material- & Verarbeitungsqualität */}
-          {(() => {
+          {modelStep === 3 && (() => {
             const maxMat = companyCaps?.maxMaterialQuality ?? 100;
             const maxWork = companyCaps?.maxWorkmanshipQuality ?? 100;
             return (
@@ -3700,6 +3737,7 @@ export const RdTab: React.FC = () => {
           })()}
 
           {/* Abstimmung / Tuning-Fokus */}
+          {modelStep === 2 && (
           <div>
             <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
               Fahrwerks- & Motorabstimmung
@@ -3730,8 +3768,10 @@ export const RdTab: React.FC = () => {
               })}
             </div>
           </div>
+          )}
 
           {/* Lackierung & Finish */}
+          {modelStep === 1 && (
           <div>
             <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
               Lackierung & Oberflächenfinish
@@ -3780,8 +3820,11 @@ export const RdTab: React.FC = () => {
               })}
             </div>
           </div>
+          )}
 
           {/* Zusatzfunktionen (Serie kostenlos oder gegen Aufpreis) */}
+          {modelStep === 3 && (
+          <>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-ui text-xs font-semibold text-[var(--text-primary)]">
@@ -4005,9 +4048,11 @@ export const RdTab: React.FC = () => {
               })}
             </div>
           </div>
+          </>
+          )}
 
           {/* Zielregionen (bei Neuentwurf) */}
-          {!editingModel && (
+          {modelStep === 4 && !editingModel && (
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
                 <span className="font-ui text-xs font-semibold text-[var(--text-primary)]">

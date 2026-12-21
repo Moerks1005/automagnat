@@ -56,8 +56,11 @@ export interface CompanyCapabilities {
   unlockedCylinders: Array<1 | 2 | 4 | 6 | 8>;
   unlockedLayouts: Array<'inline' | 'v' | 'boxer'>;
   unlockedValvetrains: Array<'sv' | 'ohv' | 'ohc'>;
+  unlockedIgnitions: Array<'magneto' | 'battery_coil'>;
+  unlockedElectricStarter: boolean;
   unlockedGears: Array<2 | 3 | 4>;
   unlockedShiftTypes: Array<'sliding_mesh' | 'planetary' | 'synchromesh'>;
+  unlockedDriveTypes: Array<'chain' | 'shaft_rwd' | 'fwd'>;
   unlockedFrameTypes: Array<'wood_ladder' | 'steel_ladder' | 'backbone' | 'unibody'>;
   unlockedSuspensionTypes: Array<'leaf_solid' | 'coil_independent'>;
   unlockedBrakeTypes: Array<
@@ -116,15 +119,18 @@ export function computeCompanyCapabilities(
   if (hasSkill('skill_quality_assurance_lab')) maxQaLevel += 0.2;
   maxQaLevel = clamp(Number(maxQaLevel.toFixed(2)), 0.9, 1.5);
 
-  // Unlocked component specs
+  // Unlocked component specs — historically grounded 1900 pioneer baseline
   const unlockedCylinders: Array<1 | 2 | 4 | 6 | 8> = [1, 2];
   if (hasSkill('skill_multi_cylinder_casting')) unlockedCylinders.push(4);
   if (hasSkill('skill_six_cylinder_balancing')) unlockedCylinders.push(6);
   if (hasSkill('skill_high_rev_metallurgy')) unlockedCylinders.push(8);
 
   const unlockedLayouts: Array<'inline' | 'v' | 'boxer'> = ['inline'];
-  if (hasSkill('skill_six_cylinder_balancing')) {
-    unlockedLayouts.push('v', 'boxer');
+  if (hasTech('tech_boxer_engine') || hasSkill('skill_six_cylinder_balancing')) {
+    unlockedLayouts.push('boxer');
+  }
+  if (hasTech('tech_v_engine') || hasSkill('skill_six_cylinder_balancing')) {
+    unlockedLayouts.push('v');
   }
 
   const unlockedValvetrains: Array<'sv' | 'ohv' | 'ohc'> = ['sv'];
@@ -135,23 +141,44 @@ export function computeCompanyCapabilities(
     unlockedValvetrains.push('ohc');
   }
 
-  const unlockedGears: Array<2 | 3 | 4> = [2, 3];
+  const unlockedIgnitions: Array<'magneto' | 'battery_coil'> = ['magneto'];
+  if (hasTech('tech_electric_starter') || hasSkill('skill_precision_valvetrain')) {
+    unlockedIgnitions.push('battery_coil');
+  }
+  const unlockedElectricStarter = hasTech('tech_electric_starter');
+
+  const unlockedGears: Array<2 | 3 | 4> = [2];
+  if (hasTech('tech_sliding_mesh_3spd') || hasSkill('skill_synchro_drivetrain')) {
+    unlockedGears.push(3);
+  }
   if (hasSkill('skill_high_rev_metallurgy') || hasTech('tech_overdrive_4spd')) {
     unlockedGears.push(4);
   }
 
   const unlockedShiftTypes: Array<'sliding_mesh' | 'planetary' | 'synchromesh'> = [
     'sliding_mesh',
-    'planetary',
   ];
+  if (hasTech('tech_planetary_gearbox') || hasSkill('skill_flow_assembly')) {
+    unlockedShiftTypes.push('planetary');
+  }
   if (hasSkill('skill_synchro_drivetrain') || hasTech('tech_synchromesh_gearbox')) {
     unlockedShiftTypes.push('synchromesh');
   }
 
+  const unlockedDriveTypes: Array<'chain' | 'shaft_rwd' | 'fwd'> = ['chain'];
+  if (hasTech('tech_shaft_drive') || hasSkill('skill_synchro_drivetrain')) {
+    unlockedDriveTypes.push('shaft_rwd');
+  }
+  if (hasTech('tech_front_wheel_drive')) {
+    unlockedDriveTypes.push('fwd');
+  }
+
   const unlockedFrameTypes: Array<'wood_ladder' | 'steel_ladder' | 'backbone' | 'unibody'> = [
     'wood_ladder',
-    'steel_ladder',
   ];
+  if (hasTech('tech_pressed_steel_frame') || hasSkill('skill_chassis_metallurgy')) {
+    unlockedFrameTypes.push('steel_ladder');
+  }
   if (hasSkill('skill_chassis_metallurgy')) unlockedFrameTypes.push('backbone');
   if (hasSkill('skill_wind_tunnel_unibody') || hasTech('tech_unibody_construction')) {
     unlockedFrameTypes.push('unibody');
@@ -246,8 +273,11 @@ export function computeCompanyCapabilities(
     unlockedCylinders,
     unlockedLayouts,
     unlockedValvetrains,
+    unlockedIgnitions,
+    unlockedElectricStarter,
     unlockedGears,
     unlockedShiftTypes,
+    unlockedDriveTypes,
     unlockedFrameTypes,
     unlockedSuspensionTypes,
     unlockedBrakeTypes,

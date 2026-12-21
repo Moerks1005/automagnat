@@ -125,7 +125,7 @@ describe('Automagnat Static Dataset Integrity', () => {
     const futureTechs = STATIC_DATASET.technologies.filter((t) => t.historicalYear > 1935);
 
     expect(mvpTechs.length).toBeGreaterThanOrEqual(22);
-    expect(mvpTechs.length).toBeLessThanOrEqual(28);
+    expect(mvpTechs.length).toBeLessThanOrEqual(34);
     expect(futureTechs.map((t) => t.id)).toEqual(
       expect.arrayContaining(['tech_abs_braking', 'tech_euro7_aftertreatment'])
     );

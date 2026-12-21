@@ -95,9 +95,9 @@ export const FACTORY_TIERS: Record<FactoryTierId, FactoryTierConfig> = {
 };
 
 const PLAYER_STARTING_CASH: Record<DifficultyPreset, number> = {
-  realistic: 85000,
-  hardcore: 65000,
-  pioneer: 115000,
+  realistic: 120000,
+  hardcore: 90000,
+  pioneer: 150000,
 };
 
 function createEmptyInventoryByRegion(
@@ -189,9 +189,10 @@ export function createAiCompanyFromManufacturer(
       name: `${mfr.shortName} ${isLuxury ? '3-Gang' : '2-Gang'} Getriebe`,
       type: 'transmission',
       transmissionSpec: {
-        gears: isLuxury || year >= 1910 ? 3 : 2,
+        gears: year >= 1903 ? 3 : 2,
         shiftType: isMass && year >= 1908 ? 'planetary' : 'sliding_mesh',
         ratioFocus: isLuxury ? 60 : 45,
+        driveType: year >= 1904 ? 'shaft_rwd' : 'chain',
       },
     },
     era,

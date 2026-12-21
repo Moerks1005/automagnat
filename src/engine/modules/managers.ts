@@ -314,7 +314,7 @@ export function executeManagers(
 
       const candidates = dataset.technologies.filter(
         (t) =>
-          t.historicalYear <= state.date.year &&
+          t.historicalYear - 3 <= state.date.year &&
           !unlockedSet.has(t.id) &&
           !patentedExclusiveSet.has(t.id) &&
           era.unlockedSubsystems.includes(t.subsystemSlot) &&

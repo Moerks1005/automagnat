@@ -284,7 +284,7 @@ export function computeEngineEngineering(
 }
 
 export function getDefaultTransmissionTorqueNm(spec: TransmissionSpec): number {
-  const gearBase = spec.gears === 2 ? 95 : spec.gears === 3 ? 155 : 265;
+  const gearBase = spec.gears === 2 ? 150 : spec.gears === 3 ? 165 : 265;
   const shiftBonus = spec.shiftType === 'synchromesh' ? 35 : spec.shiftType === 'planetary' ? 10 : 0;
   return gearBase + shiftBonus;
 }
