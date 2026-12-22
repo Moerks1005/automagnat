@@ -20,7 +20,7 @@ function roundLikeAnEstimate(value: number): number {
 
 function formatUnitsRange(range: ForecastRange): string {
   return range.low === range.high
-    ? `genau ${formatNumber(range.low)}`
+    ? formatNumber(range.low)
     : `${formatNumber(range.low)} bis ${formatNumber(range.high)}`;
 }
 
@@ -35,6 +35,9 @@ function formatMoneyRange(range: ForecastRange): string {
 function describeLimit(point: ModelSalesForecastPoint): string | null {
   if (point.bottleneck === 'dealers') {
     return 'Mehr schaffen Ihre Händler nicht. Ein höherer Preis kostet deshalb kaum Verkäufe.';
+  }
+  if (point.bottleneck === 'stock' && point.soldUnits.high === 0) {
+    return `Es gibt noch keine Autos zu verkaufen, bei diesem Preis kämen aber ${formatUnitsRange(point.interestedUnits)} Interessenten. Weisen Sie das Modell unter Produktion einem Werk zu.`;
   }
   if (point.bottleneck === 'stock') {
     return 'Mehr Autos sind nicht da. Ein höherer Preis kostet deshalb kaum Verkäufe.';
