@@ -1,7 +1,4 @@
-import { STATIC_DATASET, getEraForYear } from '../data/index';
-import { createInitialGameState } from '../engine/initGame';
-import { previewComponentDesign, previewVehicleModel } from '../engine/modules/rd';
-import { stepQuarter } from '../engine/turnPipeline';
+import type { ModelSalesForecast, ModelSalesForecastRequest } from '../engine/modules/forecast';
 import type {
   NewGameConfig,
   PlayerCommand,
@@ -10,6 +7,7 @@ import type {
 } from '../engine/types/commands';
 import type { GameState } from '../engine/types/gameState';
 import type { QuarterReport } from '../engine/types/report';
+import { executeWorkerRequestSync } from './executeRequest';
 import type {
   ComponentPreviewResult,
   VehiclePreviewResult,
@@ -20,65 +18,6 @@ import type {
 interface PendingRequest {
   resolve: (value: WorkerResponse) => void;
   reject: (reason: Error) => void;
-}
-
-function executeFallbackSync(request: WorkerRequest): WorkerResponse {
-  try {
-    switch (request.type) {
-      case 'INIT_GAME': {
-        const state = createInitialGameState(request.payload, STATIC_DATASET);
-        return { id: request.id, type: 'INIT_GAME_RESULT', payload: { state } };
-      }
-      case 'STEP_QUARTER': {
-        const { nextState, report } = stepQuarter(
-          request.payload.state,
-          request.payload.commands,
-          STATIC_DATASET
-        );
-        return {
-          id: request.id,
-          type: 'STEP_QUARTER_RESULT',
-          payload: { state: nextState, report },
-        };
-      }
-      case 'PREVIEW_COMPONENT': {
-        const { state, draft } = request.payload;
-        const era = getEraForYear(state.date.year);
-        const result = previewComponentDesign(
-          draft,
-          era,
-          state.playerCompany.unlockedTechIds
-        );
-        return { id: request.id, type: 'PREVIEW_COMPONENT_RESULT', payload: result };
-      }
-      case 'PREVIEW_VEHICLE': {
-        const { state, draft } = request.payload;
-        const era = getEraForYear(state.date.year);
-        const result = previewVehicleModel(
-          draft,
-          state.playerCompany.components,
-          era,
-          STATIC_DATASET,
-          state.commodityPrices,
-          state.playerCompany.models,
-          {
-            year: state.date.year,
-            quarter: state.date.quarter,
-            homeRegionId: state.playerCompany.homeRegionId,
-            regionStates: state.regionStates,
-            company: state.playerCompany,
-          }
-        );
-        return { id: request.id, type: 'PREVIEW_VEHICLE_RESULT', payload: result };
-      }
-    }
-  } catch (err) {
-    return {
-      id: request.id,
-      type: 'ERROR',
-      error: err instanceof Error ? err.message : String(err),
-    };
-  }
 }
 
 export class SimWorkerClient {
@@ -129,7 +68,7 @@ export class SimWorkerClient {
   private dispatch(request: WorkerRequest): Promise<WorkerResponse> {
     const worker = this.ensureWorker();
     if (!worker) {
-      const response = executeFallbackSync(request);
+      const response = executeWorkerRequestSync(request);
       if (response.type === 'ERROR') {
         return Promise.reject(new Error(response.error));
       }
@@ -169,6 +108,18 @@ export class SimWorkerClient {
       payload: { state, commands },
     });
     if (res.type !== 'STEP_QUARTER_RESULT') {
+      throw new Error(`Unexpected response type: ${res.type}`);
+    }
+    return res.payload;
+  }
+
+  async forecastModelSales(request: ModelSalesForecastRequest): Promise<ModelSalesForecast> {
+    const res = await this.dispatch({
+      id: this.nextId(),
+      type: 'FORECAST_MODEL_SALES',
+      payload: request,
+    });
+    if (res.type !== 'FORECAST_MODEL_SALES_RESULT') {
       throw new Error(`Unexpected response type: ${res.type}`);
     }
     return res.payload;

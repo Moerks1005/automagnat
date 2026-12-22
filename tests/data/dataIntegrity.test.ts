@@ -168,7 +168,7 @@ describe('Automagnat Static Dataset Integrity', () => {
     }
   });
 
-  it('verifies events, manufacturers (incl. Daimler-Benz merger), suppliers, and 12 manager archetypes', () => {
+  it('verifies events, manufacturers (incl. Dahlheimer-Behrend merger), suppliers, and 12 manager archetypes', () => {
     expect(STATIC_DATASET.events.length).toBeGreaterThanOrEqual(12);
     expect(
       STATIC_DATASET.events.some(
@@ -196,7 +196,7 @@ describe('Automagnat Static Dataset Integrity', () => {
       year: 1926,
       quarter: 2,
       mergeWithId: 'mfr_benz',
-      resultingName: 'Daimler-Benz AG',
+      resultingName: 'Dahlheimer-Behrend AG',
     });
     for (const mfr of STATIC_DATASET.manufacturers) {
       expect(REGION_MAP.has(mfr.homeRegionId)).toBe(true);

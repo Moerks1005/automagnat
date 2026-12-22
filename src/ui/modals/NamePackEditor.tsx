@@ -99,7 +99,7 @@ function normalizeDraftForSave(draft: NamePack): NamePack {
 
   return {
     packId: draft.packId.trim(),
-    packName: draft.packName.trim() || 'Eigenes Name-Pack',
+    packName: draft.packName.trim() || 'Eigenes Namenspaket',
     author: draft.author.trim() || 'Spieler',
     version: draft.version.trim() || '1.0.0',
     overrides: {
@@ -161,7 +161,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
     const source = basePack ?? draft;
     const baseLabel =
       source.packId === HISTORICAL_ORIGINALS_PACK_ID
-        ? 'Eigenes Name-Pack'
+        ? 'Eigenes Namenspaket'
         : `${source.packName} (Kopie)`;
     const template = createCustomPackTemplate(baseLabel, 'Spieler');
     template.overrides = buildEditableDraftFromPack(source).overrides;
@@ -181,7 +181,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
       return;
     }
     if (!draft.packName.trim()) {
-      setStatusMessage({ tone: 'bad', text: 'Bitte einen Namen für das Name-Pack eingeben.' });
+      setStatusMessage({ tone: 'bad', text: 'Bitte einen Namen für das Namenspaket eingeben.' });
       return;
     }
 
@@ -194,7 +194,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
       setSelectedPackId(saved.packId);
       setStatusMessage({
         tone: 'good',
-        text: `„${saved.packName}“ in IndexedDB gespeichert und aktiviert.`,
+        text: `„${saved.packName}“ gespeichert und aktiviert.`,
       });
     } catch (err) {
       setStatusMessage({
@@ -214,7 +214,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
     await selectPack(draft.packId);
     setStatusMessage({
       tone: 'good',
-      text: `Name-Pack „${draft.packName}“ ist jetzt aktiv.`,
+      text: `Namenspaket „${draft.packName}“ ist jetzt aktiv.`,
     });
   };
 
@@ -233,7 +233,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
     setDraft(buildEditableDraftFromPack(HISTORICAL_ORIGINALS_PACK));
     setStatusMessage({
       tone: 'good',
-      text: 'Benutzerdefiniertes Name-Pack gelöscht.',
+      text: 'Benutzerdefiniertes Namenspaket gelöscht.',
     });
   };
 
@@ -249,7 +249,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    setStatusMessage({ tone: 'good', text: 'JSON-Datei heruntergeladen.' });
+    setStatusMessage({ tone: 'good', text: 'Datei heruntergeladen.' });
   };
 
   const handleCopyJson = async () => {
@@ -268,7 +268,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
 
   const handleImportJsonText = async () => {
     if (!importJsonText.trim()) {
-      setStatusMessage({ tone: 'bad', text: 'Bitte zuerst gültiges Name-Pack-JSON einfügen.' });
+      setStatusMessage({ tone: 'bad', text: 'Bitte zuerst gültiges Namenspaket einfügen.' });
       return;
     }
     try {
@@ -284,7 +284,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
     } catch (err) {
       setStatusMessage({
         tone: 'bad',
-        text: err instanceof Error ? err.message : 'JSON-Import fehlgeschlagen.',
+        text: err instanceof Error ? err.message : 'Die Datei konnte nicht gelesen werden.',
       });
     }
   };
@@ -450,8 +450,8 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
     <BottomSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Name-Pack-Editor"
-      subtitle="KI-Marken, Zulieferer & Regionen personalisieren — kompatibel mit jedem Spielstand"
+      title="Namen bearbeiten"
+      subtitle="Rivalen, Zulieferer & Regionen personalisieren — kompatibel mit jedem Spielstand"
       footer={footer}
     >
       <div className="space-y-4">
@@ -540,13 +540,13 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
                 className="era-btn era-btn-secondary flex-1 text-xs"
               >
                 <Download className="h-4 w-4" />
-                <span>JSON-Export</span>
+                <span>Als Datei speichern</span>
               </button>
               <button
                 type="button"
                 onClick={() => void handleCopyJson()}
                 className="era-btn era-btn-secondary text-xs"
-                aria-label="JSON kopieren"
+                aria-label="Als Text kopieren"
               >
                 {copiedJson ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 <span>{copiedJson ? 'Kopiert' : 'Kopieren'}</span>
@@ -557,7 +557,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
                 className="era-btn era-btn-secondary flex-1 text-xs"
               >
                 <Upload className="h-4 w-4" />
-                <span>JSON-Import</span>
+                <span>Aus Datei laden</span>
               </button>
             </div>
 
@@ -565,7 +565,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
               <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-ui text-xs font-bold text-[var(--text-primary)]">
-                    Name-Pack JSON importieren
+                    Namenspaket laden
                   </span>
                   <button
                     type="button"
@@ -596,7 +596,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
                   className="era-btn era-btn-primary w-full text-xs"
                 >
                   <Upload className="h-4 w-4" />
-                  <span>JSON validieren & importieren</span>
+                  <span>Prüfen und laden</span>
                 </button>
               </div>
             )}
@@ -607,7 +607,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
         <EraCard title="Paket-Metadaten">
           {isBuiltInReadOnly && (
             <p className="mb-3 rounded-[var(--radius-control)] border border-[var(--status-yellow-border)] bg-[var(--status-yellow-bg)] px-3 py-2 font-ui text-xs text-[var(--status-yellow-text)]">
-              „Historische Originale“ ist das schreibgeschützte Standard-Paket. Klonen Sie es
+              „Automagnat-Standard“ lässt sich nicht ändern. Kopieren Sie es
               unten, um eigene Namen zu speichern.
             </p>
           )}
@@ -695,7 +695,7 @@ export const NamePackEditor: React.FC<NamePackEditorProps> = ({ open, onOpenChan
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Einträge filtern..."
-              aria-label="Name-Pack-Einträge filtern"
+              aria-label="Namen filtern"
               className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] pl-9 pr-3 font-ui text-sm text-[var(--text-primary)]"
             />
           </div>

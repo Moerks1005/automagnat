@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { STATIC_DATASET } from '../data/index';
 import type { NamePack } from '../engine/types/dataSchemas';
 import { db } from './db';
 
@@ -6,40 +7,21 @@ export const HISTORICAL_ORIGINALS_PACK_ID = 'historical_originals';
 const ACTIVE_NAME_PACK_KEY = 'activeNamePackId';
 
 export const HISTORICAL_ORIGINALS_PACK: NamePack = {
+  // The id predates the renaming of all brands and stays for existing saves
   packId: HISTORICAL_ORIGINALS_PACK_ID,
-  packName: 'Historische Originale',
+  packName: 'Automagnat-Standard',
   author: 'Automagnat Archiv',
-  version: '1.0.0',
+  version: '2.0.0',
   overrides: {
-    manufacturers: {
-      mfr_benz: { name: 'Benz & Cie.', shortName: 'BENZ', brandColor: '#1E3A5F' },
-      mfr_daimler: { name: 'Daimler-Motoren-Gesellschaft', shortName: 'DMG', brandColor: '#2B4C7E' },
-      mfr_ford: { name: 'Ford Motor Company', shortName: 'FORD', brandColor: '#003478' },
-      mfr_gm: { name: 'General Motors', shortName: 'GM', brandColor: '#1B4D3E' },
-      mfr_cadillac: { name: 'Cadillac', shortName: 'CAD', brandColor: '#7A2E2E' },
-      mfr_renault: { name: 'Renault Frères', shortName: 'REN', brandColor: '#B58900' },
-      mfr_peugeot: { name: 'Automobiles Peugeot', shortName: 'PEU', brandColor: '#244A75' },
-      mfr_fiat: { name: 'F.I.A.T.', shortName: 'FIAT', brandColor: '#8B2635' },
-      mfr_opel: { name: 'Adam Opel KG', shortName: 'OPEL', brandColor: '#A6631B' },
-      mfr_austin: { name: 'Austin Motor Company', shortName: 'AUS', brandColor: '#2E5A44' },
-      mfr_rolls_royce: { name: 'Rolls-Royce Ltd.', shortName: 'R-R', brandColor: '#3A3A3C' },
-      mfr_packard: { name: 'Packard Motor Car Co.', shortName: 'PACK', brandColor: '#5C3A21' },
-      mfr_skoda: { name: 'Laurin & Klement / Škoda', shortName: 'L&K', brandColor: '#2D6A4F' },
-      mfr_dodge: { name: 'Dodge Brothers', shortName: 'DODGE', brandColor: '#4A5568' },
-      mfr_citroen: { name: 'Automobiles Citroën', shortName: 'CIT', brandColor: '#9C6615' },
-      mfr_chrysler: { name: 'Chrysler Corporation', shortName: 'CHRY', brandColor: '#2B547E' },
-    },
-    suppliers: {
-      sup_bosch: { name: 'Robert Bosch GmbH' },
-      sup_continental: { name: 'Continental AG' },
-      sup_michelin: { name: 'Michelin & Cie' },
-      sup_delco: { name: 'Delco (Dayton Engineering)' },
-      sup_budd: { name: 'Edward G. Budd Mfg. Co.' },
-      sup_zf: { name: 'Zahnradfabrik Friedrichshafen (ZF)' },
-      sup_lucas: { name: 'Joseph Lucas Ltd.' },
-      sup_bendix: { name: 'Bendix Corporation' },
-      sup_borgwarner: { name: 'Borg-Warner Corporation' },
-    },
+    manufacturers: Object.fromEntries(
+      STATIC_DATASET.manufacturers.map((m) => [
+        m.id,
+        { name: m.defaultName, shortName: m.shortName, brandColor: m.brandColor },
+      ])
+    ),
+    suppliers: Object.fromEntries(
+      STATIC_DATASET.suppliers.map((sup) => [sup.id, { name: sup.defaultName }])
+    ),
     regions: {
       us_northeast: { name: 'US-Ostküste' },
       us_midwest: { name: 'US-Mittlerer Westen' },
@@ -96,6 +78,8 @@ export function resolveManufacturerName(
   fallback: string
 ): string {
   const override = pack?.overrides?.manufacturers?.[id]?.name;
+  // The standard name is no override: a brand renamed by a merger keeps its new name
+  if (override === HISTORICAL_ORIGINALS_PACK.overrides.manufacturers[id]?.name) return fallback;
   return override && override.trim().length > 0 ? override : fallback;
 }
 
@@ -141,7 +125,7 @@ export function parseAndValidateNamePack(input: string | unknown): NamePack {
     try {
       raw = JSON.parse(input);
     } catch {
-      throw new Error('Ungültiges JSON im Name-Pack.');
+      throw new Error('Ungültiges JSON im Namenspaket.');
     }
   } else {
     raw = input;
@@ -150,7 +134,7 @@ export function parseAndValidateNamePack(input: string | unknown): NamePack {
   const parsed = NamePackSchema.safeParse(raw);
   if (!parsed.success) {
     throw new Error(
-      `Name-Pack ungültig: ${parsed.error.issues[0]?.message ?? 'Unbekannter Validierungsfehler'}`
+      `Namenspaket ungültig: ${parsed.error.issues[0]?.message ?? 'Unbekannter Validierungsfehler'}`
     );
   }
   return parsed.data;
@@ -173,7 +157,7 @@ export function createCustomPackTemplate(
 
   return {
     packId: `custom_${slug}_${Date.now().toString(36)}`,
-    packName: packName.trim() || 'Eigenes Name-Pack',
+    packName: packName.trim() || 'Eigenes Namenspaket',
     author,
     version: '1.0.0',
     overrides: {
@@ -188,7 +172,8 @@ export function createCustomPackTemplate(
 
 export async function ensureDefaultNamePacks(): Promise<void> {
   const existing = await db.namePacks.get(HISTORICAL_ORIGINALS_PACK_ID);
-  if (!existing) {
+  // The default pack ships with the game: replace copies stored by older versions
+  if (!existing || existing.pack.version !== HISTORICAL_ORIGINALS_PACK.version) {
     await db.namePacks.put({
       packId: HISTORICAL_ORIGINALS_PACK.packId,
       packName: HISTORICAL_ORIGINALS_PACK.packName,
@@ -227,7 +212,7 @@ export async function saveNamePack(pack: NamePack): Promise<NamePack> {
 
 export async function deleteNamePack(packId: string): Promise<void> {
   if (packId === HISTORICAL_ORIGINALS_PACK_ID) {
-    throw new Error('Das Standard-Paket „Historische Originale“ kann nicht gelöscht werden.');
+    throw new Error('Das Standard-Paket „Automagnat-Standard“ kann nicht gelöscht werden.');
   }
   await db.transaction('rw', db.namePacks, db.settings, async () => {
     await db.namePacks.delete(packId);

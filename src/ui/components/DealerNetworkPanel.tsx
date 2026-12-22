@@ -378,7 +378,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
           icon={<Building2 className="h-3 w-3" />}
         />
         <StatPill
-          label="Händlernetz / Q"
+          label="Kosten pro Quartal"
           value={formatCurrency(totalQuarterlyDealerCost, { compact: true })}
           tone={totalQuarterlyDealerCost > 15000 ? 'warn' : 'default'}
         />
@@ -439,7 +439,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
                   </p>
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 font-mono-num text-[11px]">
                     <span className="text-[var(--text-secondary)]">
-                      ~{formatCurrency(est.totalCostUsd)}/Q
+                      ~{formatCurrency(est.totalCostUsd)} pro Quartal
                     </span>
                     {cfg.reliabilityImageBoostPerQ > 0 ? (
                       <span className="font-bold text-[var(--status-green-text)]">
@@ -528,7 +528,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
       {/* Selected Region Detailed Management */}
       <EraCard
         title={`${activeRegionName} — Händlernetz & Service`}
-        subtitle={`Markt: ${formatNumber(activeRegionState?.totalMarketSizeUnits ?? 0)} Fzg/Q · Kaufkraft ${formatCurrency(activeMacro.gdpPerCapitaUsd)}${hasActiveFactory ? ' · Eigenes Werk aktiv' : ''}`}
+        subtitle={`Markt: ${formatNumber(activeRegionState?.totalMarketSizeUnits ?? 0)} Autos pro Quartal · Kaufkraft ${formatCurrency(activeMacro.gdpPerCapitaUsd)}${hasActiveFactory ? ' · Eigenes Werk aktiv' : ''}`}
         variant="accent"
       >
         <div className="space-y-4">
@@ -541,11 +541,11 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
             />
             <StatPill
               label="Kapazität"
-              value={activeThroughputCap > 0 ? `max. ${formatNumber(activeThroughputCap)}/Q` : '0/Q'}
+              value={activeThroughputCap > 0 ? `max. ${formatNumber(activeThroughputCap)}` : '0'}
             />
             <StatPill
               label="Filialkosten"
-              value={`${formatCurrency(activeQuarterCost)}/Q`}
+              value={`${formatCurrency(activeQuarterCost)}`}
             />
             <StatPill
               label="Bekanntheit"
@@ -619,7 +619,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
                         )}
                       </div>
                       <span className="font-mono-num text-xs font-bold text-[var(--accent-text)]">
-                        {reachPct} % · max. {formatNumber(cap)} Fzg/Q
+                        {reachPct} % · max. {formatNumber(cap)} Autos pro Quartal
                       </span>
                     </div>
                     <p className="mt-1 font-ui text-[11px] leading-snug text-[var(--text-muted)]">
@@ -627,7 +627,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 font-mono-num text-[11px]">
                       <span className="text-[var(--text-secondary)]">
-                        Betrieb: {formatCurrency(qCost)}/Q
+                        Betrieb: {formatCurrency(qCost)} pro Quartal
                       </span>
                       {tierId !== savedNet.tier ? (
                         <span className="font-semibold text-[var(--text-primary)]">
@@ -686,7 +686,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
                         {cfg.description}
                       </p>
                       <div className="mt-1.5 font-mono-num text-[10px] font-semibold text-[var(--text-secondary)]">
-                        +{formatCurrency(extraQCost)}/Q
+                        +{formatCurrency(extraQCost)} pro Quartal
                         {upgCost > 0 && lvl > savedNet.serviceLevel
                           ? ` · Ausbau ${formatCurrency(upgCost)}`
                           : ''}
@@ -756,7 +756,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
                         )}
                       </div>
                       <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
-                        Kosten {formatCurrency(model.unitCostUsd)} · Lager {formatNumber(stock)} Stk ·
+                        Kosten {formatCurrency(model.unitCostUsd)} · Lager {formatNumber(stock)} Stück ·
                         Marge{' '}
                         <span
                           className={
@@ -900,7 +900,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
                         {meta?.label ?? camp.focus}
                       </div>
                       <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
-                        {formatCurrency(camp.quarterlyBudgetUsd)}/Q · noch {camp.quartersRemaining}/
+                        {formatCurrency(camp.quarterlyBudgetUsd)} pro Quartal · noch {camp.quartersRemaining}/
                         {camp.quartersTotal} Q
                       </div>
                     </div>
@@ -934,7 +934,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
                         Vorgemerkt: {meta?.label ?? cmd.payload.focus}
                       </div>
                       <div className="font-mono-num text-[11px]">
-                        {formatCurrency(cmd.payload.quarterlyBudgetUsd)}/Q ·{' '}
+                        {formatCurrency(cmd.payload.quarterlyBudgetUsd)} pro Quartal ·{' '}
                         {cmd.payload.durationQuarters} Q
                       </div>
                     </div>
@@ -991,7 +991,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
               step={100}
               value={campBudget}
               onChange={setCampBudget}
-              formatValue={(v) => `${formatCurrency(v)}/Q`}
+              formatValue={(v) => `${formatCurrency(v)}`}
               leftLabel={formatCurrency(selectedCampMeta.minBudgetUsd)}
               rightLabel={formatCurrency(selectedCampMeta.maxBudgetUsd)}
             />

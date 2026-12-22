@@ -27,7 +27,7 @@ const CATEGORY_ROWS: Array<{
 }> = [
   { id: 'engine', label: 'Motor', match: (t) => t.category === 'engine' },
   { id: 'transmission', label: 'Getriebe', match: (t) => t.category === 'transmission' },
-  { id: 'chassis', label: 'Chassis', match: (t) => t.category === 'chassis' },
+  { id: 'chassis', label: 'Fahrgestell', match: (t) => t.category === 'chassis' },
   { id: 'body', label: 'Karosserie', match: (t) => t.category === 'body' },
   {
     id: 'safety',
@@ -582,8 +582,8 @@ export const TechTreeCanvas: React.FC<TechTreeCanvasProps> = ({
                 )}
               </div>
               <div className="font-mono-num mt-0.5 text-[11px] text-[var(--text-muted)]">
-                Historisch {selectedTech.historicalYear} · Aufwand {selectedTech.rdPointsCost} F&E-Pkt. (~
-                {Math.max(1, Math.ceil(selectedTech.rdPointsCost / Math.max(40, estimatedRdPointsPerQ)))} Q) · Kosten/Fzg.{' '}
+                Historisch {selectedTech.historicalYear} · Aufwand {selectedTech.rdPointsCost} Entwicklungspunkte (~
+                {Math.max(1, Math.ceil(selectedTech.rdPointsCost / Math.max(40, estimatedRdPointsPerQ)))} Q) · Kosten pro Auto{' '}
                 {formatCurrency(selectedTech.unitCostDeltaUsd, { signed: true })}
               </div>
             </div>
@@ -662,7 +662,7 @@ export const TechTreeCanvas: React.FC<TechTreeCanvasProps> = ({
               Patentinhaber: <strong>{resolveMfr(selectedPatent.ownerCompanyId)}</strong> ·{' '}
               {selectedPatent.policy === 'exclusive'
                 ? 'Exklusiv gesperrt (keine Lizenzvergabe)'
-                : `Lizenzierbar für ${formatCurrency(selectedPatent.royaltyPerUnitUsd)}/Fzg.`}
+                : `Lizenzierbar für ${formatCurrency(selectedPatent.royaltyPerUnitUsd)} pro Auto`}
             </div>
           )}
 
@@ -707,7 +707,7 @@ export const TechTreeCanvas: React.FC<TechTreeCanvasProps> = ({
                   className="era-btn era-btn-secondary text-xs"
                 >
                   <Award className="h-4 w-4" />
-                  <span>Lizenz ({formatCurrency(selectedPatent.royaltyPerUnitUsd)}/Fzg.)</span>
+                  <span>Lizenz ({formatCurrency(selectedPatent.royaltyPerUnitUsd)} pro Auto)</span>
                 </button>
               )}
             </div>

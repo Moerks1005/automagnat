@@ -57,7 +57,7 @@ export const SKILL_BRANCHES: SkillBranchMeta[] = [
     id: 'organization',
     label: 'Personal, Forschung & Versuch',
     shortLabel: 'Personal',
-    description: 'Ausbildung, qualifizierte Fachkräfte, Prüfstand, Teststrecke & F&E-Tempo.',
+    description: 'Ausbildung, qualifizierte Fachkräfte, Prüfstand, Teststrecke & Entwicklungstempo.',
   },
 ];
 
@@ -140,7 +140,7 @@ export const SKILLS: SkillDefinition[] = [
   },
   {
     id: 'skill_modern_tolerance_control',
-    name: 'Feinmesstechnik & Serien-QS',
+    name: 'Feinmesstechnik & Serien-Prüfung',
     description:
       'Endmaße, Lehrdorne und systematische Stichproben bringen Verarbeitungsqualität auf Weltklasseniveau.',
     branch: 'manufacturing',
@@ -151,7 +151,7 @@ export const SKILLS: SkillDefinition[] = [
     cashCostUsd: 36000,
     effectsSummary: [
       'Verarbeitungs-Limit → 100',
-      'QS-Limit +15 %',
+      'Obergrenze der Prüfung +15 %',
       '−25 % Rückruf-Risiko',
     ],
   },
@@ -354,7 +354,7 @@ export const SKILLS: SkillDefinition[] = [
     cashCostUsd: 16000,
     effectsSummary: [
       'Schaltet Personal-Stufe 3 (Meister & Diplom-Ing.) frei',
-      '+10 % F&E-Geschwindigkeit',
+      '+10 % Entwicklungstempo',
     ],
   },
   {
@@ -370,7 +370,7 @@ export const SKILLS: SkillDefinition[] = [
     cashCostUsd: 20000,
     effectsSummary: [
       'Schätz-Range gesamt −45 % schmaler',
-      'QS-Limit +20 %',
+      'Obergrenze der Prüfung +20 %',
       'Bessere Test-Ausreißer-Balance',
     ],
   },
@@ -387,7 +387,7 @@ export const SKILLS: SkillDefinition[] = [
     cashCostUsd: 36000,
     effectsSummary: [
       'Schaltet Personal-Stufe 4 (Weltklasse-Chefkonstrukteure) frei',
-      '+15 % F&E-Tempo · +15 % KP-Gewinn',
+      '+15 % Entwicklungstempo · +15 % KP-Gewinn',
     ],
   },
 ];
@@ -429,9 +429,9 @@ export const STAFF_DEPARTMENTS: StaffDepartmentMeta[] = [
   {
     id: 'testing_qa',
     label: 'Versuchs- & Prüfingenieure',
-    shortLabel: 'Versuch & QS',
+    shortLabel: 'Prüfung',
     description: 'Sicherheitserprobung, Endabnahme und Genauigkeit der Auto-Foto-Testprognose.',
-    governedStatsLabel: 'Sicherheit · QS-Limit · Prognose-Genauigkeit',
+    governedStatsLabel: 'Sicherheit · Obergrenze der Prüfung · Prognose-Genauigkeit',
   },
 ];
 

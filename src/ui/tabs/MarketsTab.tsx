@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
+  ChevronRight,
   Factory,
   Fuel,
   Gauge,
@@ -97,6 +98,8 @@ function computeModelRefPrice(model: VehicleModel, gdpPerCapitaUsd: number): num
   return Math.max(380, Math.round(gdpPerCapitaUsd * avgMult));
 }
 
+const COLLAPSED_REGION_COUNT = 6;
+
 export const MarketsTab: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const pendingCommands = useGameStore((s) => s.pendingCommands);
@@ -109,7 +112,8 @@ export const MarketsTab: React.FC = () => {
   const setShowAnnualTop10Modal = useUiStore((s) => s.setShowAnnualTop10Modal);
   const activePack = useNamePackStore((s) => s.activePack);
 
-  const [mapMode, setMapMode] = useState<WorldMapMode>('compliance');
+  const [mapMode, setMapMode] = useState<WorldMapMode>('share');
+  const [showAllRegions, setShowAllRegions] = useState(false);
   const [sortKey, setSortKey] = useState<RegionSortKey>('demand');
   const [sortAsc, setSortAsc] = useState<boolean>(false);
 
@@ -247,7 +251,7 @@ export const MarketsTab: React.FC = () => {
           complianceLabel = 'Verbot';
         } else if (hasPenalized) {
           complianceStatus = 'yellow';
-          complianceLabel = 'Strafsteuer';
+          complianceLabel = 'sonst Abgabe';
         } else {
           complianceStatus = 'green';
           complianceLabel = enabledModels.length > 0 ? 'Zugelassen' : 'Konform';
@@ -372,7 +376,7 @@ export const MarketsTab: React.FC = () => {
             onChange={setMarketsSubTab}
             options={[
               { value: 'regions', label: 'Weltkarte' },
-              { value: 'dealerships', label: 'Händlernetz & Garantie' },
+              { value: 'dealerships', label: 'Händler' },
               { value: 'models', label: 'Konkurrenz' },
             ]}
           />
@@ -421,7 +425,7 @@ export const MarketsTab: React.FC = () => {
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
-            Alle 14 Weltregionen
+            Regionen
           </h2>
           <button
             type="button"
@@ -454,84 +458,67 @@ export const MarketsTab: React.FC = () => {
           })}
         </div>
 
-        <div className="space-y-2.5">
-          {sortedEntries.map((entry) => {
-            const upcomingCount = entry.regionRegs.filter(
-              (r) => r.status === 'announced'
-            ).length;
+        <div className="era-card divide-y divide-[var(--border-subtle)] overflow-hidden p-0">
+          {(showAllRegions ? sortedEntries : sortedEntries.slice(0, COLLAPSED_REGION_COUNT)).map(
+            (entry) => {
+              const upcomingCount = entry.regionRegs.filter(
+                (r) => r.status === 'announced'
+              ).length;
+              const facts = [
+                `${formatNumber(entry.rState?.totalMarketSizeUnits ?? 0)} Autos pro Quartal gefragt`,
+                `${entry.sharePct.toFixed(1).replace('.', ',')} % der Nachfrage bedient`,
+                `Händlernetz ${entry.dealerPct} %`,
+                ...(entry.hasFactory ? ['eigenes Werk'] : []),
+                ...(entry.stockTotal > 0 ? [`${formatNumber(entry.stockTotal)} auf Lager`] : []),
+              ];
 
-            return (
-              <EraCard
-                key={entry.region.id}
-                onClick={() => setSelectedRegionId(entry.region.id)}
-                title={entry.name}
-                subtitle={`${entry.region.currencyLabel} · Markt: ${formatNumber(
-                  entry.rState?.totalMarketSizeUnits ?? 0
-                )} Fzg/Q${entry.hasFactory ? ' · Eigenes Werk' : ''}`}
-                headerRight={
-                  <TrafficBadge
-                    status={entry.complianceStatus}
-                    label={entry.complianceLabel}
-                    size="sm"
-                  />
-                }
-              >
-                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                  <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5">
-                    <div className="font-ui text-[10px] uppercase text-[var(--text-muted)]">
-                      Kaufkraft
-                    </div>
-                    <div className="font-mono-num font-bold text-[var(--text-primary)]">
-                      {formatCurrency(entry.macro.gdpPerCapitaUsd)}
-                    </div>
-                  </div>
-                  <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5">
-                    <div className="font-ui text-[10px] uppercase text-[var(--text-muted)]">
-                      Straßen
-                    </div>
-                    <div className="font-mono-num font-bold text-[var(--text-primary)]">
-                      {Math.round(entry.macro.roadQuality * 100)} %
-                    </div>
-                  </div>
-                  <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5">
-                    <div className="font-ui text-[10px] uppercase text-[var(--text-muted)]">
-                      Händlernetz
-                    </div>
-                    <div className="font-mono-num font-bold text-[var(--text-primary)] truncate">
-                      {entry.dealerTierLabel} ({entry.dealerPct}%)
-                    </div>
-                  </div>
-                  <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5">
-                    <div className="font-ui text-[10px] uppercase text-[var(--text-muted)]">
-                      Bekanntheit / Anteil
-                    </div>
-                    <div className="font-mono-num font-bold text-[var(--accent-text)]">
-                      {entry.awarenessPct} % · {entry.sharePct.toFixed(1).replace('.', ',')} %
-                    </div>
-                  </div>
-                </div>
-
-                {(upcomingCount > 0 || entry.stockTotal > 0) && (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-ui text-[var(--text-muted)]">
-                    {upcomingCount > 0 ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-[var(--status-yellow-text)]">
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                        {upcomingCount} angekündigte Regulierung(en)
+              return (
+                <button
+                  key={entry.region.id}
+                  type="button"
+                  onClick={() => setSelectedRegionId(entry.region.id)}
+                  className="flex min-h-[56px] w-full items-center gap-2 px-3 py-2 text-left"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-display text-sm font-bold text-[var(--text-primary)]">
+                        {entry.name}
                       </span>
-                    ) : (
-                      <span />
-                    )}
-                    {entry.stockTotal > 0 && (
-                      <span className="font-mono-num">
-                        Lagerbestand: {formatNumber(entry.stockTotal)} Stk
+                      {entry.complianceStatus !== 'green' && (
+                        <TrafficBadge
+                          status={entry.complianceStatus}
+                          label={entry.complianceLabel}
+                          size="sm"
+                        />
+                      )}
+                    </span>
+                    <span className="mt-0.5 block font-ui text-xs leading-snug text-[var(--text-secondary)]">
+                      {facts.join(' · ')}
+                    </span>
+                    {upcomingCount > 0 && (
+                      <span className="mt-0.5 flex items-center gap-1 font-ui text-xs font-semibold text-[var(--status-yellow-text)]">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        {upcomingCount === 1
+                          ? 'Neues Gesetz angekündigt'
+                          : `${upcomingCount} neue Gesetze angekündigt`}
                       </span>
                     )}
-                  </div>
-                )}
-              </EraCard>
-            );
-          })}
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                </button>
+              );
+            }
+          )}
         </div>
+        {sortedEntries.length > COLLAPSED_REGION_COUNT && (
+          <button
+            type="button"
+            onClick={() => setShowAllRegions((v) => !v)}
+            className="era-btn era-btn-secondary min-h-[44px] w-full text-xs"
+          >
+            {showAllRegions ? 'Weniger zeigen' : `Alle ${sortedEntries.length} Regionen zeigen`}
+          </button>
+        )}
       </div>
 
       {/* Regional Detail Bottom Sheet */}
@@ -545,7 +532,7 @@ export const MarketsTab: React.FC = () => {
           selectedEntry
             ? `${selectedEntry.region.currencyLabel} · ${
                 selectedEntry.region.leftHandTraffic ? 'Linksverkehr' : 'Rechtsverkehr'
-              } · ${formatNumber(selectedEntry.rState?.totalMarketSizeUnits ?? 0)} Fzg/Q`
+              } · ${formatNumber(selectedEntry.rState?.totalMarketSizeUnits ?? 0)} Autos pro Quartal`
             : undefined
         }
         footer={
@@ -595,7 +582,7 @@ export const MarketsTab: React.FC = () => {
             </div>
 
             {/* Macro Indicators */}
-            <EraCard title="Makro-Kennzahlen" subtitle="Historisch interpolierte Quartalsdaten">
+            <EraCard title="Land und Leute">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <StatPill
                   label="Bevölkerung"
@@ -603,13 +590,13 @@ export const MarketsTab: React.FC = () => {
                   icon={<Users className="h-3 w-3" />}
                 />
                 <StatPill
-                  label="BIP / Kopf"
+                  label="Kaufkraft pro Kopf"
                   value={formatCurrency(selectedEntry.macro.gdpPerCapitaUsd)}
                   tone="accent"
                 />
                 <StatPill
-                  label="Motorisierung"
-                  value={`${selectedEntry.macro.motorizationRate.toFixed(2).replace('.', ',')}/1k`}
+                  label="Autos je 1.000"
+                  value={`${selectedEntry.macro.motorizationRate.toFixed(2).replace('.', ',')}`}
                   icon={<Gauge className="h-3 w-3" />}
                 />
                 <StatPill
@@ -617,8 +604,8 @@ export const MarketsTab: React.FC = () => {
                   value={`${Math.round(selectedEntry.macro.roadQuality * 100)} %`}
                 />
                 <StatPill
-                  label="Spritpreis-Index"
-                  value={`${Math.round(selectedEntry.macro.fuelPriceIndex * 100)}`}
+                  label="Spritpreis"
+                  value={`${Math.round(selectedEntry.macro.fuelPriceIndex * 100)} %`}
                   icon={<Fuel className="h-3 w-3" />}
                 />
                 <StatPill
@@ -660,13 +647,13 @@ export const MarketsTab: React.FC = () => {
                 className="era-btn era-btn-secondary mt-2.5 w-full min-h-[42px] text-xs"
               >
                 <Store className="h-4 w-4 text-[var(--accent-text)]" />
-                <span>Händlernetz, Service & Regional-Kampagne verwalten</span>
+                <span>Händler, Werkstätten und Werbung hier ändern</span>
               </button>
 
               {selectedEntry.rState &&
                 Math.abs(selectedEntry.rState.effectiveDemandMultiplier - 1) > 0.01 && (
                   <div className="mt-2 rounded-[var(--radius-control)] border border-[var(--status-yellow-border)] bg-[var(--status-yellow-bg)] px-3 py-2 font-ui text-xs text-[var(--status-yellow-text)]">
-                    Aktiver Event-Nachfragefaktor:{' '}
+                    Nachfrage gegenüber sonst:{' '}
                     <strong className="font-mono-num">
                       {Math.round(selectedEntry.rState.effectiveDemandMultiplier * 100)} %
                     </strong>
@@ -676,8 +663,13 @@ export const MarketsTab: React.FC = () => {
 
             {/* Active & Announced Regulations in Region */}
             <EraCard
-              title="Regulierungen & Gesetze"
-              subtitle="Mandate, Strafsteuern und Sicherheitsratings in dieser Region"
+              collapsible
+              title="Gesetze"
+              subtitle={
+                selectedEntry.regionRegs.length === 0
+                  ? 'Derzeit keine besonderen Vorschriften'
+                  : `${selectedEntry.regionRegs.length} gültig oder angekündigt`
+              }
             >
               {selectedEntry.regionRegs.length === 0 ? (
                 <p className="font-ui text-xs text-[var(--text-muted)]">
@@ -691,10 +683,10 @@ export const MarketsTab: React.FC = () => {
                     if (!def) return null;
                     const typeLabel =
                       def.enforcementType === 'mandate'
-                        ? 'Mandat (Verbot)'
+                        ? 'sonst Verkaufsverbot'
                         : def.enforcementType === 'penalty'
-                          ? 'Strafsteuer'
-                          : 'Sicherheitsrating';
+                          ? 'sonst Abgabe'
+                          : 'Sicherheitstest';
 
                     return (
                       <div
@@ -716,7 +708,7 @@ export const MarketsTab: React.FC = () => {
                             label={
                               regState.status === 'active'
                                 ? `Aktiv · ${typeLabel}`
-                                : `In ${regState.quartersUntilEffective} Q · ${typeLabel}`
+                                : `In ${regState.quartersUntilEffective} Quartalen · ${typeLabel}`
                             }
                             size="sm"
                           />
@@ -728,7 +720,7 @@ export const MarketsTab: React.FC = () => {
                           {def.requirement.requiredComplianceTags &&
                             `Pflicht-Ausstattung: ${def.requirement.requiredComplianceTags.join(', ')}`}
                           {def.requirement.maxDisplacementTaxFormula &&
-                            `Grenzwert: ${def.requirement.maxDisplacementTaxFormula.threshold} RAC-PS (+$${def.requirement.maxDisplacementTaxFormula.penaltyPerPointUsd}/PS)`}
+                            `Grenzwert: ${def.requirement.maxDisplacementTaxFormula.threshold} Steuer-PS (+$${def.requirement.maxDisplacementTaxFormula.penaltyPerPointUsd}/PS)`}
                           {def.requirement.minSafetyScore !== undefined &&
                             `Mindest-Sicherheitswert: ${def.requirement.minSafetyScore}`}
                         </div>
@@ -741,8 +733,8 @@ export const MarketsTab: React.FC = () => {
 
             {/* Active Models: Pricing Slider, Live Margin, Purchasing Power Warning, Region Toggle, Gray-Area Switch */}
             <EraCard
-              title="Aktive Modelle in dieser Region"
-              subtitle="Vertrieb schalten, Preis & Marge optimieren, Grauzonen-Risiken abwägen"
+              title="Ihre Modelle hier"
+              subtitle="Verkauf ein- oder ausschalten und Preise anpassen"
             >
               {activePlayerModels.length === 0 ? (
                 <p className="font-ui text-xs text-[var(--text-muted)]">
@@ -824,7 +816,7 @@ export const MarketsTab: React.FC = () => {
                             <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
                               Kosten: {formatCurrency(model.unitCostUsd)} · ★{' '}
                               {(compliance?.effectiveSafetyStars ?? model.safetyStars).toFixed(1)}{' '}
-                              · Lager: {stock} Stk ({invAge} Q)
+                              · Lager: {stock} Stück ({invAge} Q)
                             </div>
                           </div>
 
@@ -1153,8 +1145,8 @@ export const MarketsTab: React.FC = () => {
 
             {/* 4-Layer Regional Brand Image */}
             <EraCard
-              title="4-Ebenen-Regionalimage"
-              subtitle={`Markenwahrnehmung in ${selectedEntry.name}`}
+              collapsible
+              title="Ihr Ruf vor Ort"
             >
               {(() => {
                 const regImg =
@@ -1193,8 +1185,9 @@ export const MarketsTab: React.FC = () => {
 
             {/* Segment Demand Weights */}
             <EraCard
-              title="Segment-Nachfragegewichte"
-              subtitle="Käuferverteilung in diesem Markt"
+              collapsible
+              title="Wer kauft hier?"
+              subtitle="Anteil der Käufergruppen"
             >
               <div className="space-y-2">
                 {(Object.keys(SEGMENT_LABELS) as BuyerSegment[])
@@ -1230,8 +1223,9 @@ export const MarketsTab: React.FC = () => {
 
             {/* Top AI Competitors (resolved via useNamePackStore) */}
             <EraCard
-              title="Top-Wettbewerber vor Ort"
-              subtitle="Marken aufgelöst über aktives Name-Pack"
+              collapsible
+              title="Rivalen vor Ort"
+              subtitle="Marktanteile und Durchschnittspreise"
             >
               {(() => {
                 const regionId = selectedEntry.region.id;

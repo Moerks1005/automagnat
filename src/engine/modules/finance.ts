@@ -1,4 +1,5 @@
 import { MANAGER_MAP } from '../../data/index';
+import { FACTORY_TIERS } from '../factoryTiers';
 import type { CompanyState, LoanRecord } from '../types/gameState';
 import type { IncomeStatement } from '../types/report';
 
@@ -47,6 +48,33 @@ export function computeCreditSpreadPct(ratingScore: number, company?: CompanySta
 
   const discount = company ? getCfoLoanSpreadDiscountPct(company) : 0;
   return Math.max(0.25, Number((baseSpread - discount).toFixed(2)));
+}
+
+/**
+ * Total debt a bank tolerates: plants, net cash and sales as collateral, scaled by creditworthiness.
+ */
+export function computeCreditLimitUsd(company: CompanyState): number {
+  const debtUsd = company.loans.reduce((sum, l) => sum + Math.max(0, l.remainingUsd), 0);
+  const plantValueUsd = company.factories.reduce(
+    (sum, f) => sum + (FACTORY_TIERS[f.tier]?.buildCostUsd ?? 0),
+    0
+  );
+  const quarterlyRevenueUsd = company.models.reduce(
+    (sum, m) => sum + Math.max(0, m.lastQuarterRevenueUsd),
+    0
+  );
+  const collateralUsd =
+    60000 +
+    plantValueUsd * 0.9 +
+    Math.max(0, company.cashUsd - debtUsd) * 0.6 +
+    quarterlyRevenueUsd * 4 * 0.8;
+  const ratingFactor = Math.max(0, Math.min(1.35, (company.creditRatingScore - 15) / 50));
+  return Math.round((collateralUsd * ratingFactor) / 1000) * 1000;
+}
+
+export function computeAvailableCreditUsd(company: CompanyState): number {
+  const debtUsd = company.loans.reduce((sum, l) => sum + Math.max(0, l.remainingUsd), 0);
+  return Math.max(0, Math.floor((computeCreditLimitUsd(company) - debtUsd) / 1000) * 1000);
 }
 
 export function computeManagerSalariesUsd(company: CompanyState): number {

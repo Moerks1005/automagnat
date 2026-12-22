@@ -75,7 +75,7 @@
   {
     "id": "tech_pressed_steel_frame",
     "name": "Gepresster Stahl-Leiterrahmen",
-    "description": "Ersetzt holzarmierte Rahmen durch verwindungssteife Pressstahl-Profile. Schaltet Stahl-Leiterrahmen im Chassis-Baukasten frei.",
+    "description": "Ersetzt holzarmierte Rahmen durch verwindungssteife Pressstahl-Profile. Schaltet Stahl-Leiterrahmen im Fahrgestell-Baukasten frei.",
     "category": "chassis",
     "subsystemSlot": "chassis",
     "historicalYear": 1904,
@@ -221,7 +221,7 @@
   {
     "id": "tech_all_steel_body",
     "name": "Ganzstahl-Presskarosserie",
-    "description": "Verschweißte Stahlblech-Aufbauten nach Budd-Verfahren ermöglichen wetterfeste, einbrennlackierte Limousinen.",
+    "description": "Verschweißte Stahlblech-Aufbauten ermöglichen wetterfeste, einbrennlackierte Limousinen.",
     "category": "body",
     "subsystemSlot": "body",
     "historicalYear": 1916,
@@ -337,7 +337,7 @@
   {
     "id": "tech_hydraulic_brakes",
     "name": "Hydraulische Vierradbremsen",
-    "description": "Lockheed-Hydrauliksystem verteilt die Bremskraft gleichmäßig und wartungsarm auf alle vier Räder.",
+    "description": "Hydrauliksystem verteilt die Bremskraft gleichmäßig und wartungsarm auf alle vier Räder.",
     "category": "chassis",
     "subsystemSlot": "chassis",
     "historicalYear": 1925,
@@ -426,7 +426,7 @@
   {
     "id": "tech_unibody_construction",
     "name": "Selbsttragende Ganzstahl-Karosserie",
-    "description": "Verschmilzt Chassis und Karosserie zu einer steifen Sicherheitszelle mit tieferem Schwerpunkt.",
+    "description": "Verschmilzt Fahrgestell und Karosserie zu einer steifen Sicherheitszelle mit tieferem Schwerpunkt.",
     "category": "body",
     "subsystemSlot": "body",
     "historicalYear": 1933,

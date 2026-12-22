@@ -428,7 +428,7 @@ export const GlobalModelsCatalog: React.FC = () => {
                       Jahr
                     </span>
                     <span className="font-bold text-[var(--text-primary)]">
-                      {formatNumber(item.yearUnits)} Stk
+                      {formatNumber(item.yearUnits)} Stück
                     </span>
                   </div>
                   <div>
@@ -436,7 +436,7 @@ export const GlobalModelsCatalog: React.FC = () => {
                       Quartal
                     </span>
                     <span className="font-semibold text-[var(--text-secondary)]">
-                      {formatNumber(item.quarterUnits)} Stk
+                      {formatNumber(item.quarterUnits)} Stück
                     </span>
                   </div>
                   <div className="text-right">
@@ -490,12 +490,12 @@ export const GlobalModelsCatalog: React.FC = () => {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <StatPill
                 label="Jahr"
-                value={`${formatNumber(selectedItem.yearUnits)} Stk`}
+                value={`${formatNumber(selectedItem.yearUnits)} Stück`}
                 tone={selectedItem.yearUnits > 0 ? 'accent' : 'default'}
               />
               <StatPill
                 label="Gesamt"
-                value={`${formatNumber(selectedItem.cumulativeUnits)} Stk`}
+                value={`${formatNumber(selectedItem.cumulativeUnits)} Stück`}
               />
               <StatPill
                 label="Ø Listenpreis"

@@ -121,7 +121,7 @@ function checkRegulationViolation(
           return {
             violated: true,
             rawPenaltyUsd: rawPenalty,
-            detailText: `RAC-PS (${model.racHorsepower.toFixed(1)}) über Grenzwert (${formula.threshold})`,
+            detailText: `Steuer-PS (${model.racHorsepower.toFixed(1)}) über Grenzwert (${formula.threshold})`,
           };
         }
       }
@@ -239,7 +239,7 @@ export function evaluateModelCompliance(
           unmetRegulations.push({
             regulationId: regDef.id,
             type: 'penalty',
-            detail: `${check.detailText} (+${effectivePenalty} USD/Fzg)`,
+            detail: `${check.detailText} (+${effectivePenalty} USD pro Auto)`,
             canGrayBypass: Boolean(regDef.grayAreaBypass),
           });
         }

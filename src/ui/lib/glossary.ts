@@ -1,0 +1,81 @@
+/** Short explanations shown when the player taps an underlined term */
+export const GLOSSARY = {
+  unitCost: {
+    term: 'Stückkosten',
+    text: 'Material und Arbeit für ein einziges Auto. Miete, Gehälter und Entwicklung kommen noch dazu.',
+  },
+  contribution: {
+    term: 'Rohgewinn',
+    text: 'Einnahmen aus den verkauften Autos minus deren Stückkosten. Davon müssen Werke, Händler, Entwicklung und Gehälter bezahlt werden.',
+  },
+  netResult: {
+    term: 'Ergebnis',
+    text: 'Was nach allen Ausgaben des Quartals übrig bleibt. Ist es negativ, sinkt die Kasse.',
+  },
+  fixedCosts: {
+    term: 'Fixkosten',
+    text: 'Kosten, die jedes Quartal anfallen, auch wenn das Werk kein einziges Auto baut.',
+  },
+  capacity: {
+    term: 'Kapazität',
+    text: 'So viele Autos kann ein Werk in einem Quartal höchstens bauen.',
+  },
+  retooling: {
+    term: 'Umrüstung',
+    text: 'Beim Wechsel auf ein anderes Modell oder beim Ausbau steht das Werk still. Die Fixkosten laufen weiter.',
+  },
+  creditLine: {
+    term: 'Kreditrahmen',
+    text: 'So viel Schulden erlaubt die Bank insgesamt. Er steigt mit Werken, Kasse, Umsatz und guter Bonität.',
+  },
+  creditRating: {
+    term: 'Bonität',
+    text: 'Wie sehr die Bank Ihrer Firma vertraut, von 0 bis 100. Gewinne heben sie, Schulden und Verluste senken sie.',
+  },
+  dealers: {
+    term: 'Händlernetz',
+    text: 'Händler bestimmen, wie viele Kunden Ihre Autos sehen und wie viele Autos pro Quartal verkauft werden können.',
+  },
+  awareness: {
+    term: 'Bekanntheit',
+    text: 'Anteil der Kunden, die Ihre Marke in dieser Region kennen. Verkäufe und Werbung erhöhen sie.',
+  },
+  interested: {
+    term: 'Interessenten',
+    text: 'Kunden, die Ihr Auto kaufen würden, wenn genug Autos da wären und die Händler Zeit hätten.',
+  },
+  skillPoints: {
+    term: 'Kompetenzpunkte',
+    text: 'Sammeln sich mit jedem Quartal durch Bauen, Verkaufen und Entwickeln an. Damit lernt Ihre Firma dauerhaft bessere Arbeitsweisen.',
+  },
+  techVsSkill: {
+    term: 'Technik oder Kompetenz?',
+    text: 'Techniken sind Erfindungen, die Ihre Ingenieure mit Entwicklungsgeld erforschen. Kompetenzen sind Können der Firma, das Sie mit Kompetenzpunkten freischalten.',
+  },
+  facelift: {
+    term: 'Überarbeitung',
+    text: 'Frischt ein bestehendes Modell mit neuer Technik auf. Währenddessen wird es nicht gebaut.',
+  },
+  approval: {
+    term: 'Zulassung',
+    text: 'Ob Ihr Auto die Gesetze einer Region erfüllt. Gelb kostet eine Abgabe pro Auto, Rot verbietet den Verkauf.',
+  },
+  qa: {
+    term: 'Qualitätsprüfung',
+    text: 'Mehr Prüfung kostet pro Auto etwas mehr, senkt aber Garantiefälle und Rückrufe.',
+  },
+  brandImage: {
+    term: 'Markenbild',
+    text: 'Wie Kunden über Ihre Marke denken. Je nach Kundengruppe zählen Ansehen, Sportlichkeit, Zuverlässigkeit oder Fortschritt.',
+  },
+  platform: {
+    term: 'Gleichteile',
+    text: 'Teilen sich mehrere Modelle Motor, Getriebe oder Fahrgestell, wird die Entwicklung billiger.',
+  },
+  forecast: {
+    term: 'Absatzvorschau',
+    text: 'Schätzung für das kommende Quartal mit allen vorgemerkten Entscheidungen. Ein Verkaufsleiter macht sie genauer, Überraschungen bleiben möglich.',
+  },
+} as const;
+
+export type GlossaryKey = keyof typeof GLOSSARY;

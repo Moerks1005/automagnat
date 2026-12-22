@@ -85,7 +85,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   if (!isVictory) {
     if (playerCompany.insolvencyQuarters >= 3) {
       bankruptcyCauses.push(
-        'Drei Quartale in Folge ohne positive Liquiditätsdeckung (Insolvenz-Countdown abgelaufen).'
+        'Drei Quartale in Folge zahlungsunfähig.'
       );
     }
     const overdraftDebt = playerCompany.loans
@@ -278,7 +278,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               value={`${(metrics.avgBrandImage ?? 0).toFixed(1)} / 100`}
             />
             <StatPill
-              label="Kreditrating"
+              label="Bonitätsurteil"
               value={`${Math.round(playerCompany.creditRatingScore)} / 100`}
             />
           </div>

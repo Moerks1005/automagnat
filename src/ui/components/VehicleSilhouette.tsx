@@ -24,7 +24,12 @@ export function resolveVehicleIllustrationFilename(
 
   switch (bodyStyleId) {
     case 'runabout':
-      return 'runabout_1900s.webp';
+      // No own drawings after 1914: the open two-seaters of the time come closest
+      return is1900s
+        ? 'runabout_1900s.webp'
+        : is1920s
+          ? 'roadster_1900s.webp'
+          : 'roadster_1930s.webp';
     case 'phaeton':
       return is1900s ? 'phaeton_1900s.webp' : 'phaeton_1920s.webp';
     case 'touring':

@@ -214,6 +214,10 @@ export interface ManufacturerDefinition {
   defaultName: string;
   shortName: string;
   foundedYear: number;
+  /** Earliest founding quarter in foundedYear (default 1) */
+  foundedQuarter?: 1 | 2 | 3 | 4;
+  /** One sentence shown to the player when the brand enters the market */
+  foundingStory?: string;
   homeRegionId: string;
   brandColor: string;
   startingCashUsd: number;

@@ -1,5 +1,24 @@
-import type { EraDefinition, StaticGameDataset } from '../types/dataSchemas';
+import type {
+  EraDefinition,
+  StaticGameDataset,
+  TechnologyDefinition,
+} from '../types/dataSchemas';
 import type { GameState, PatentRecord } from '../types/gameState';
+
+/** One-off fee for taking a licence, on top of the royalty per car */
+export function computePatentLicenseFeeUsd(tech: TechnologyDefinition | undefined): number {
+  return tech ? Math.max(500, Math.round((tech.rdPointsCost * 8) / 100) * 100) : 500;
+}
+
+export function getMissingPrerequisites(
+  tech: TechnologyDefinition | undefined,
+  unlockedTechIds: string[],
+  dataset: StaticGameDataset,
+): string[] {
+  return (tech?.prerequisites ?? [])
+    .filter((id) => !unlockedTechIds.includes(id))
+    .map((id) => dataset.technologies.find((t) => t.id === id)?.name ?? id);
+}
 
 export function grantPatentIfEligible(
   techId: string,
@@ -50,14 +69,16 @@ export function grantPatentIfEligible(
   return patent;
 }
 
-export function expirePatents(state: GameState): string[] {
+export function expirePatents(state: GameState, dataset?: StaticGameDataset): string[] {
   const currentQ = state.date.totalQuartersElapsed;
   const active: PatentRecord[] = [];
   const news: string[] = [];
 
   for (const patent of state.patents) {
     if (currentQ >= patent.expiresQuarter) {
-      news.push(`Patent abgelaufen (${patent.techId}): Technologie ist nun frei verfügbar.`);
+      const name =
+        dataset?.technologies.find((t) => t.id === patent.techId)?.name ?? patent.techId;
+      news.push(`Patent abgelaufen: „${name}“ darf jetzt jeder ohne Lizenz nutzen.`);
     } else {
       active.push(patent);
     }
@@ -172,7 +193,7 @@ export function settlePatentRoyalties(
       const techLabel = techDef?.name ?? patent.techId;
       const ownerLabel = owner.name ?? owner.id;
       news.push(
-        `Lizenzabrechnung "${techLabel}": ${ownerLabel} erhält ${patentRevenueThisQuarter.toLocaleString('en-US')} USD.`,
+        `Lizenzgebühren „${techLabel}“: ${ownerLabel} erhält $${patentRevenueThisQuarter.toLocaleString('de-DE')}.`,
       );
     }
   }

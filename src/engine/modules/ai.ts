@@ -16,6 +16,7 @@ import type {
   ManufacturerDefinition,
   StaticGameDataset,
 } from '../types/dataSchemas';
+import type { BrandNewsEntry } from '../types/report';
 import type {
   CompanyState,
   ExtraFeatureConfig,
@@ -33,6 +34,7 @@ import {
   getCompanyRegionDealership,
   syncCompanyDealerPresence,
 } from './distribution';
+import { computeFairValuePriceUsd } from './market';
 import {
   applyFaceliftToModel,
   createComponentFromPayload,
@@ -263,22 +265,53 @@ function computeCompetitiveRegionalPrice(
   );
   const target = Math.max(Math.round(model.unitCostUsd * markup + penalty * 0.4), marketTarget);
 
-  return Math.max(costFloor, Math.min(Math.round(refPrice * 1.03), target));
+  // Rivals used to ask three to four times their unit cost, which the market never accepts
+  const acceptedByBuyers = Math.round(computeFairValuePriceUsd(ai, model, regionId) * 1.2);
+  return Math.max(costFloor, Math.min(Math.round(refPrice * 1.03), target, acceptedByBuyers));
 }
+
+/**
+ * Quarter (counted from 1900 Q1) in which a brand enters the market.
+ * Brands keep their historical year, but the exact quarter varies per game seed so that
+ * no two games unfold identically. Brands founded in the start year are there from the beginning.
+ */
+export function computeFoundingQuarterIndex(mfr: ManufacturerDefinition, seed: number): number {
+  const base = (mfr.foundedYear - 1900) * 4 + ((mfr.foundedQuarter ?? 1) - 1);
+  if (mfr.foundedYear <= 1900) return base;
+  let hash = seed | 0;
+  for (let i = 0; i < mfr.id.length; i += 1) {
+    hash = (Math.imul(hash, 31) + mfr.id.charCodeAt(i)) | 0;
+  }
+  return base + ((hash >>> 0) % 3);
+}
+
+export interface AiSpawnResult {
+  logs: string[];
+  brandNews: BrandNewsEntry[];
+}
+
+const MAX_FOUNDINGS_PER_QUARTER = 3;
 
 export function spawnNewAiManufacturers(
   state: GameState,
   dataset: StaticGameDataset
-): string[] {
+): AiSpawnResult {
   const logs: string[] = [];
+  const brandNews: BrandNewsEntry[] = [];
   const era = resolveEraFromDataset(dataset, state.date.year);
   const currentQ = state.date.totalQuartersElapsed;
 
-  // 1. Spawn newly founded historical manufacturers
+  const calendarQuarterIndex = (state.date.year - 1900) * 4 + (state.date.quarter - 1);
+
+  // 1. Found new brands along the historical timeline. Older saves know fewer brands: they catch
+  // up a few per quarter instead of all at once.
+  let foundedThisQuarter = 0;
   for (const mfr of dataset.manufacturers) {
-    if (mfr.foundedYear > state.date.year) continue;
+    if (computeFoundingQuarterIndex(mfr, state.seed) > calendarQuarterIndex) continue;
     if (state.aiCompanies.some((c) => c.id === mfr.id)) continue;
     if (state.triggeredEventIds.includes(`merged_${mfr.id}`)) continue;
+    if (foundedThisQuarter >= MAX_FOUNDINGS_PER_QUARTER) break;
+    foundedThisQuarter += 1;
 
     const newAi = createAiCompanyFromManufacturer(
       mfr,
@@ -293,10 +326,18 @@ export function spawnNewAiManufacturers(
 
     const regionName =
       dataset.regions.find((r) => r.id === mfr.homeRegionId)?.defaultName ?? mfr.homeRegionId;
-    logs.push(`Neuer Wettbewerber gegründet: ${mfr.defaultName} (${regionName}, ${state.date.year}).`);
+    const text = `Neue Automarke: ${mfr.defaultName} (${regionName}).${mfr.foundingStory ? ` ${mfr.foundingStory}` : ''}`;
+    logs.push(text);
+    brandNews.push({
+      kind: 'founded',
+      companyId: mfr.id,
+      companyName: mfr.defaultName,
+      regionId: mfr.homeRegionId,
+      text,
+    });
   }
 
-  // 2. Execute historical mergers (e.g., 1926 Q2 Daimler + Benz -> Daimler-Benz AG)
+  // 2. Execute historical mergers (mergerRule in manufacturers.json)
   for (const mfr of dataset.manufacturers) {
     const rule = mfr.mergerRule;
     if (!rule) continue;
@@ -413,12 +454,21 @@ export function spawnNewAiManufacturers(
     state.aiCompanies.splice(sourceIdx, 1);
     state.triggeredEventIds.push(`merged_${mfr.id}`);
 
-    logs.push(
-      `Historische Fusion: ${sourceLabel} und ${targetLabel} schließen sich zur „${rule.resultingName}“ zusammen!`
-    );
+    const text =
+      targetLabel === rule.resultingName
+        ? `Fusion: ${sourceLabel} geht in der „${rule.resultingName}“ auf.`
+        : `Fusion: ${sourceLabel} und ${targetLabel} schließen sich zur „${rule.resultingName}“ zusammen.`;
+    logs.push(text);
+    brandNews.push({
+      kind: 'merged',
+      companyId: target.id,
+      companyName: rule.resultingName,
+      regionId: target.homeRegionId,
+      text,
+    });
   }
 
-  return logs;
+  return { logs, brandNews };
 }
 
 function manageAiDealershipsAndWarranty(
@@ -567,6 +617,8 @@ export function runAiQuarterDecisions(
 
   for (const ai of state.aiCompanies) {
     const aiLabel = ai.name ?? ai.id;
+    const aiShortName = 
+      dataset.manufacturers.find((m) => m.id === ai.id)?.shortName ?? aiLabel.split(' ')[0];
     const personality = getPersonality(ai, dataset);
 
     // Handle insolvent AI
@@ -697,7 +749,7 @@ export function runAiQuarterDecisions(
         ai.unlockedTechIds.push(techDef.id);
         activeForeignLicenses += 1;
         logs.push(
-          `${aiLabel} lizenziert Patent „${techDef.name}“ ($${patent.royaltyPerUnitUsd}/Fzg).`
+          `${aiLabel} lizenziert Patent „${techDef.name}“ ($${patent.royaltyPerUnitUsd} pro Auto).`
         );
       }
     }
@@ -789,7 +841,7 @@ export function runAiQuarterDecisions(
         const comp = createComponentFromPayload(
           `${ai.id}_eng_${currentQ}`,
           {
-            name: `${aiLabel.split(' ')[0]} ${cyl}-Zyl. (${year})`,
+            name: `${aiShortName} ${cyl}-Zyl. (${year})`,
             type: 'engine',
             engineSpec: {
               cylinders: cyl,
@@ -822,7 +874,7 @@ export function runAiQuarterDecisions(
         const comp = createComponentFromPayload(
           `${ai.id}_chas_${currentQ}`,
           {
-            name: `${aiLabel.split(' ')[0]} Chassis ${year}`,
+            name: `${aiShortName} Fahrgestell ${year}`,
             type: 'chassis',
             chassisSpec: {
               frameType:
@@ -859,7 +911,7 @@ export function runAiQuarterDecisions(
         const comp = createComponentFromPayload(
           `${ai.id}_trans_${currentQ}`,
           {
-            name: `${aiLabel.split(' ')[0]} Getriebe ${year}`,
+            name: `${aiShortName} Getriebe ${year}`,
             type: 'transmission',
             transmissionSpec: {
               gears: year >= 1924 || isLuxury ? 4 : 3,
@@ -906,7 +958,7 @@ export function runAiQuarterDecisions(
           const newFactory: FactoryState = {
             id: `fac_${ai.id}_${currentQ}`,
             regionId: ai.homeRegionId,
-            name: `${aiLabel.split(' ')[0]} Fließbandwerk`,
+            name: `${aiShortName} Fließbandwerk`,
             tier: 'assembly_line',
             capacityPerQuarter: FACTORY_TIERS.assembly_line.capacityPerQuarter,
             fixedCostPerQuarterUsd: FACTORY_TIERS.assembly_line.fixedCostPerQuarterUsd,
@@ -989,7 +1041,7 @@ export function runAiQuarterDecisions(
           const model = createVehicleModelFromPayload(
             `${ai.id}_m_${currentQ}`,
             {
-              name: `${aiLabel.split(' ')[0]} ${bodyStyle.id === 'light_truck' ? 'Transporter' : 'Serie'} ${year}`,
+              name: `${aiShortName} ${bodyStyle.id === 'light_truck' ? 'Transporter' : 'Serie'} ${year}`,
               bodyStyleId: bodyStyle.id,
               engineId: eng.id,
               transmissionId: trans.id,
@@ -1054,7 +1106,7 @@ export function runAiQuarterDecisions(
               const successor = createVehicleModelFromPayload(
                 `${ai.id}_m_${currentQ}`,
                 {
-                  name: `${aiLabel.split(' ')[0]} ${bodyStyle.name.split(' ')[0]} ${year}`,
+                  name: `${aiShortName} ${bodyStyle.name.split(' ')[0]} ${year}`,
                   bodyStyleId: bodyStyle.id,
                   engineId: eng.id,
                   transmissionId: trans.id,

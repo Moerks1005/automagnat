@@ -439,7 +439,7 @@ function finalizeReviewTexts(
   if (base.homeCompliance?.status === 'banned') {
     cons.push('Verfehlt gesetzliche Zulassungsnormen im Heimatmarkt');
   } else if (base.homeCompliance?.status === 'penalized') {
-    cons.push('Hohe Steuer-/Strafabgabe belastet den Endkundenpreis');
+    cons.push('Hohe Abgabe belastet den Endkundenpreis');
   }
   if (base.isBodyObsolete) {
     cons.push('Karosserieform wirkt im Vergleich zur Konkurrenz veraltet');
@@ -639,7 +639,7 @@ export function buildModelSalesDiagnostics(
     items.push({
       label: 'Modellalter',
       tone: model.ageQuarters > 14 ? 'bad' : 'warn',
-      detail: `${model.ageQuarters} Quartale am Markt — Käufer verlangen ein Facelift oder Nachfolger.`,
+      detail: `${model.ageQuarters} Quartale am Markt — Käufer erwarten eine Überarbeitung oder einen Nachfolger.`,
     });
   } else {
     items.push({
@@ -655,13 +655,13 @@ export function buildModelSalesDiagnostics(
     items.push({
       label: 'Zulassung',
       tone: 'bad',
-      detail: 'In dieser Region gesperrt — kein Verkauf möglich! Nachrüstung per Facelift nötig.',
+      detail: 'In dieser Region gesperrt — kein Verkauf möglich! das Modell muss überarbeitet werden.',
     });
   } else if (comp?.status === 'penalized') {
     items.push({
       label: 'Steuer / Händler',
       tone: 'warn',
-      detail: `Strafabgabe +$${comp.penaltyPerUnitUsd}/Fzg. · Händlernetz ${dealerPct} %.`,
+      detail: `Strafabgabe +$${comp.penaltyPerUnitUsd} pro Auto · Händlernetz ${dealerPct} %.`,
     });
   } else {
     items.push({

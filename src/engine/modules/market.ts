@@ -15,6 +15,11 @@ import type {
   StaticGameDataset,
 } from '../types/dataSchemas';
 import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
+import type {
+  ModelMarketDiagnostics,
+  RegionSalesDiagnostics,
+  SalesDriverKey,
+} from '../types/report';
 
 const BUYER_SEGMENTS: BuyerSegment[] = [
   'economy',
@@ -23,6 +28,16 @@ const BUYER_SEGMENTS: BuyerSegment[] = [
   'luxury',
   'sport',
   'utility',
+];
+
+const SALES_DRIVER_KEYS: SalesDriverKey[] = [
+  'price',
+  'quality',
+  'image',
+  'body',
+  'age',
+  'press',
+  'marketing',
 ];
 
 const SEGMENT_PRICE_MULTIPLIER: Record<BuyerSegment, number> = {
@@ -136,6 +151,21 @@ export interface GlobalMarketSimulationResult {
   inventoryHoldingByCompany: Record<string, number>;
   regulatoryPenaltiesByCompany: Record<string, number>;
   extraOptionCogsByCompany: Record<string, number>;
+  /** Player only: buyer interest, bottleneck and utility drivers per model (keyed by model id) */
+  playerDiagnostics: Record<string, ModelMarketDiagnostics>;
+}
+
+/** Buyers a product would have attracted, had stock and dealer capacity been unlimited */
+export function computeUncappedInterestUnits(
+  segments: Array<{ demandUnits: number; ownWeight: number; rivalWeight: number }>,
+  outsideWeight: number
+): number {
+  let total = 0;
+  for (const seg of segments) {
+    const denom = outsideWeight + seg.rivalWeight + seg.ownWeight;
+    if (denom > 0) total += seg.demandUnits * (seg.ownWeight / denom);
+  }
+  return total;
 }
 
 function getAllCompanies(state: GameState): CompanyState[] {
@@ -215,14 +245,35 @@ function getModelCampaignEffects(
   };
 }
 
-function computeModelSegmentUtility(
+/** Price up to which buyers consider a car worth its money (quality and local prestige) */
+export function computeFairValuePriceUsd(
+  company: CompanyState,
+  model: Pick<VehicleModel, 'attributes' | 'unitCostUsd'>,
+  regionId: string
+): number {
+  const avgAttr =
+    (model.attributes.performance +
+      model.attributes.comfort +
+      model.attributes.reliability +
+      model.attributes.safety +
+      model.attributes.efficiency +
+      model.attributes.style) /
+    6;
+  const regImg = company.regionalImages[regionId] ?? company.globalImage;
+  const fairMarkup = 1.21 + (avgAttr / 100) * 0.56 + (regImg.prestige / 100) * 0.33;
+  return Math.max(400, model.unitCostUsd * fairMarkup);
+}
+
+type UtilityParts = Record<SalesDriverKey, number>;
+
+function computeModelSegmentUtilityParts(
   company: CompanyState,
   model: VehicleModel,
   regionId: string,
   segment: BuyerSegment,
   state: GameState,
   bodyStyleMap: Map<string, BodyStyleDefinition>
-): number {
+): UtilityParts {
   const regionState = state.regionStates[regionId];
   const macro = regionState.macro;
   const profile = SEGMENT_PROFILES[segment];
@@ -248,17 +299,8 @@ function computeModelSegmentUtility(
   }
 
   // Quality-adjusted fair value check: prevents cheap/mediocre cars from gouging luxury/executive segments
-  const avgAttr =
-    (model.attributes.performance +
-      model.attributes.comfort +
-      model.attributes.reliability +
-      model.attributes.safety +
-      model.attributes.efficiency +
-      model.attributes.style) /
-    6;
   const regImg = company.regionalImages[regionId] ?? company.globalImage;
-  const fairMarkup = 1.21 + (avgAttr / 100) * 0.56 + (regImg.prestige / 100) * 0.33;
-  const fairValuePrice = Math.max(400, model.unitCostUsd * fairMarkup);
+  const fairValuePrice = computeFairValuePriceUsd(company, model, regionId);
   if (effectivePrice > fairValuePrice * 1.12) {
     const gouge = effectivePrice / (fairValuePrice * 1.12) - 1.0;
     priceScore -= 4.8 * gouge + 4.0 * gouge * gouge;
@@ -343,20 +385,44 @@ function computeModelSegmentUtility(
     segment === 'economy' || segment === 'family' || segment === 'utility' ? 1.15 : 0.85;
   const warrantyScore = warrantyCfg.buyerUtilityBonus * warrantySegScale;
 
+  return {
+    price: priceScore,
+    quality: attrScore + safetyScore + thresholdPenalty,
+    image: imageScore,
+    body: bodyFitScore,
+    age: agePenalty + stalePenalty + discontinuedPenalty,
+    press: mediaScore,
+    marketing: campaignEffects.utilityBoost + warrantyScore,
+  };
+}
+
+function sumUtilityParts(parts: UtilityParts): number {
   return (
-    priceScore +
-    attrScore +
-    imageScore +
-    safetyScore +
-    bodyFitScore +
-    thresholdPenalty +
-    agePenalty +
-    stalePenalty +
-    discontinuedPenalty +
-    mediaScore +
-    campaignEffects.utilityBoost +
-    warrantyScore
+    parts.price +
+    parts.quality +
+    parts.image +
+    parts.body +
+    parts.age +
+    parts.press +
+    parts.marketing
   );
+}
+
+function computeModelSegmentUtility(
+  company: CompanyState,
+  model: VehicleModel,
+  regionId: string,
+  segment: BuyerSegment,
+  state: GameState,
+  bodyStyleMap: Map<string, BodyStyleDefinition>
+): number {
+  return sumUtilityParts(
+    computeModelSegmentUtilityParts(company, model, regionId, segment, state, bodyStyleMap)
+  );
+}
+
+function toRawWeight(utility: number, reach: number, velocityMult: number): number {
+  return Math.max(0.015, reach) * velocityMult * Math.exp(Math.max(-12, Math.min(12, utility)));
 }
 
 export function runGlobalMarketSimulation(
@@ -376,6 +442,7 @@ export function runGlobalMarketSimulation(
   const inventoryHoldingByCompany: Record<string, number> = {};
   const regulatoryPenaltiesByCompany: Record<string, number> = {};
   const extraOptionCogsByCompany: Record<string, number> = {};
+  const playerDiagnostics: Record<string, ModelMarketDiagnostics> = {};
 
   // Track per-model per-region sales for topRegionId & model summaries
   const modelRegionSales = new Map<string, Map<string, { units: number; revenue: number }>>();
@@ -445,8 +512,16 @@ export function runGlobalMarketSimulation(
       effectiveReach: number;
       velocityMult: number;
     }
+    interface PlayerOffer {
+      model: VehicleModel;
+      effectiveReach: number;
+      velocityMult: number;
+      stock: number;
+      throughputCap: number;
+    }
 
     const candidates: Candidate[] = [];
+    const playerOffers: PlayerOffer[] = [];
     const remainingDealerCapByCompany = new Map<string, number>();
 
     for (const company of companies) {
@@ -485,7 +560,16 @@ export function runGlobalMarketSimulation(
         if (compliance?.status === 'banned') continue;
 
         const stock = Math.floor(company.regionalInventory[regionId]?.[model.id] ?? 0);
-        if (stock <= 0) continue;
+        if (stock <= 0) {
+          // Out-of-stock player cars still attract buyers: remember them for the sales analysis
+          if (company.isPlayer && model.status === 'active') {
+            playerOffers.push({ model, effectiveReach, velocityMult, stock: 0, throughputCap });
+          }
+          continue;
+        }
+        if (company.isPlayer) {
+          playerOffers.push({ model, effectiveReach, velocityMult, stock, throughputCap });
+        }
 
         const priceUsd = Math.max(100, model.regionalPrices[regionId] ?? model.unitCostUsd * 1.3);
         const penaltyPerUnit = compliance?.status === 'penalized' ? compliance.penaltyPerUnitUsd : 0;
@@ -519,11 +603,19 @@ export function runGlobalMarketSimulation(
       0
     );
 
+    const interestSegments = new Map<
+      string,
+      Array<{ demandUnits: number; ownWeight: number; rivalWeight: number }>
+    >();
+    const driverTotals = new Map<string, UtilityParts & { weight: number }>();
+
     for (const segment of BUYER_SEGMENTS) {
       const segRatio =
         weightSum > 0 ? (regionDef.segmentDemandWeights[segment] ?? 0) / weightSum : 1 / 6;
       const segmentDemandUnits = totalMarketSizeUnits * segRatio;
-      if (segmentDemandUnits < 0.5 || candidates.length === 0) continue;
+      if (segmentDemandUnits < 0.5 || (candidates.length === 0 && playerOffers.length === 0)) {
+        continue;
+      }
 
       // Compute raw logit weights per candidate
       const scored = candidates.map((cand) => {
@@ -535,11 +627,46 @@ export function runGlobalMarketSimulation(
           state,
           bodyStyleMap
         );
-        const clampedU = Math.max(-12, Math.min(12, u));
-        const rawWeight =
-          Math.max(0.015, cand.effectiveReach) * cand.velocityMult * Math.exp(clampedU);
-        return { cand, rawWeight };
+        return { cand, rawWeight: toRawWeight(u, cand.effectiveReach, cand.velocityMult) };
       });
+
+      // Sales analysis for the player: interest without stock/dealer limits + utility drivers
+      if (playerOffers.length > 0) {
+        const totalWeight = scored.reduce((sum, entry) => sum + entry.rawWeight, 0);
+        for (const offer of playerOffers) {
+          const parts = computeModelSegmentUtilityParts(
+            state.playerCompany,
+            offer.model,
+            regionId,
+            segment,
+            state,
+            bodyStyleMap
+          );
+          const ownWeight = toRawWeight(
+            sumUtilityParts(parts),
+            offer.effectiveReach,
+            offer.velocityMult
+          );
+          const list = interestSegments.get(offer.model.id) ?? [];
+          list.push({
+            demandUnits: segmentDemandUnits,
+            ownWeight,
+            rivalWeight: Math.max(0, totalWeight - (offer.stock > 0 ? ownWeight : 0)),
+          });
+          interestSegments.set(offer.model.id, list);
+
+          // Weight drivers by how much each buyer group actually matters for this car
+          const share = segmentDemandUnits * (ownWeight / (outsideWeight + totalWeight + ownWeight));
+          const acc =
+            driverTotals.get(offer.model.id) ??
+            { price: 0, quality: 0, image: 0, body: 0, age: 0, press: 0, marketing: 0, weight: 0 };
+          for (const key of SALES_DRIVER_KEYS) acc[key] += parts[key] * share;
+          acc.weight += share;
+          driverTotals.set(offer.model.id, acc);
+        }
+      }
+
+      if (candidates.length === 0) continue;
 
       // Two-pass allocation so stockouts partially spill over while preserving outside option
       let remainingSegDemand = segmentDemandUnits;
@@ -614,6 +741,45 @@ export function runGlobalMarketSimulation(
         }
         void soldInPass;
       }
+    }
+
+    const playerSoldHere = companySoldInRegion[state.playerCompany.id] ?? 0;
+    for (const offer of playerOffers) {
+      const modelId = offer.model.id;
+      const interested = Math.round(
+        computeUncappedInterestUnits(interestSegments.get(modelId) ?? [], outsideWeight)
+      );
+      const left = remainingStock.get(`${state.playerCompany.id}:${modelId}`) ?? 0;
+      const sold = Math.max(0, offer.stock - left);
+      const missed = Math.max(0, interested - sold);
+      let bottleneck: RegionSalesDiagnostics['bottleneck'] = 'demand';
+      if (missed >= 1 && missed > interested * 0.08) {
+        if (left <= 0) bottleneck = 'stock';
+        else if (playerSoldHere >= offer.throughputCap) bottleneck = 'dealers';
+      }
+      const totals = driverTotals.get(modelId);
+      const drivers = {} as UtilityParts;
+      for (const key of SALES_DRIVER_KEYS) {
+        drivers[key] =
+          totals && totals.weight > 0 ? Number((totals[key] / totals.weight).toFixed(2)) : 0;
+      }
+      const entry = (playerDiagnostics[modelId] ??= {
+        interestedUnits: 0,
+        soldUnits: 0,
+        regions: [],
+      });
+      entry.interestedUnits += interested;
+      entry.soldUnits += sold;
+      entry.regions.push({
+        regionId,
+        interestedUnits: interested,
+        soldUnits: sold,
+        stockBefore: offer.stock,
+        dealerCapacity: offer.throughputCap,
+        marketSizeUnits: totalMarketSizeUnits,
+        bottleneck,
+        drivers,
+      });
     }
 
     // Apply sold stock back into regionalInventory and record market shares
@@ -721,5 +887,6 @@ export function runGlobalMarketSimulation(
     inventoryHoldingByCompany,
     regulatoryPenaltiesByCompany,
     extraOptionCogsByCompany,
+    playerDiagnostics,
   };
 }

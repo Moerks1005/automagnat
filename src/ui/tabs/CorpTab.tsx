@@ -23,7 +23,11 @@ import {
   getEraForYear,
 } from '../../data/index';
 import { getActiveMacroInterestDeltaPct } from '../../engine/modules/events';
-import { computeCreditSpreadPct } from '../../engine/modules/finance';
+import {
+  computeAvailableCreditUsd,
+  computeCreditLimitUsd,
+  computeCreditSpreadPct,
+} from '../../engine/modules/finance';
 import type { PlayerCommand } from '../../engine/types/commands';
 import type { ImageAxis, ManagerRole } from '../../engine/types/dataSchemas';
 import type { ManagerState } from '../../engine/types/gameState';
@@ -37,6 +41,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore, type CorpSubTab } from '../../store/useUiStore';
 import { BottomSheet } from '../components/BottomSheet';
+import { Term } from '../components/Term';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
 import {
   EraCard,
@@ -63,36 +68,36 @@ const MARKETING_AXES: Array<{ key: ImageAxis; label: string }> = [
 const ROLE_META: Array<{ role: ManagerRole; title: string; subtitle: string }> = [
   {
     role: 'sales',
-    title: 'Vertriebsleiter (VP Sales)',
-    subtitle: 'Preissteuerung, Zielmarge & Lager-Räumungsrabatte',
+    title: 'Vertriebsleiter',
+    subtitle: 'Preise, Gewinn pro Auto und Rabatte auf alte Lagerware',
   },
   {
     role: 'production',
-    title: 'Produktionsleiter (COO)',
-    subtitle: 'Stückzahlplanung, Sicherheitsbestand & Export-Routing',
+    title: 'Produktionsleiter',
+    subtitle: 'Stückzahlen, Reserve im Lager und Verteilung auf die Regionen',
   },
   {
     role: 'rd',
-    title: 'Technischer Direktor (CTO)',
-    subtitle: 'F&E-Priorisierung, Gesetzes-Vorwarnung & Compliance-Facelift',
+    title: 'Technischer Direktor',
+    subtitle: 'Reihenfolge der Entwicklung, Warnung vor neuen Gesetzen und Anpassung der Modelle',
   },
   {
     role: 'finance',
-    title: 'Finanzvorstand (CFO)',
-    subtitle: 'Cash-Reserve, Kredittilgung & Zins-Spread-Optimierung',
+    title: 'Finanzvorstand',
+    subtitle: 'Rücklagen, Rückzahlung von Krediten und günstigere Zinsen',
   },
 ];
 
 const TIER_LABELS: Record<'junior' | 'senior' | 'veteran', string> = {
-  junior: 'Junior',
-  senior: 'Senior',
-  veteran: 'Veteran',
+  junior: 'Einsteiger',
+  senior: 'Erfahren',
+  veteran: 'Spitzenkraft',
 };
 
 const DIFFICULTY_LABELS: Record<string, string> = {
-  realistic: 'Realistisch & Anspruchsvoll',
-  hardcore: 'Pionier-Hardcore',
-  pioneer: 'Erleichterter Start',
+  realistic: 'Realistisch',
+  hardcore: 'Schwer',
+  pioneer: 'Leicht',
 };
 
 const LOAN_TYPE_LABELS: Record<'bank_loan' | 'bond' | 'emergency_overdraft', string> = {
@@ -100,6 +105,8 @@ const LOAN_TYPE_LABELS: Record<'bank_loan' | 'bond' | 'emergency_overdraft', str
   bond: 'Unternehmensanleihe',
   emergency_overdraft: 'NOTKREDIT',
 };
+
+const MIN_LOAN_USD = 5000;
 
 export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
   const gameState = useGameStore((s) => s.gameState);
@@ -428,11 +435,11 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      setSaveFeedback({ tone: 'good', text: 'Spielstand als JSON exportiert.' });
+      setSaveFeedback({ tone: 'good', text: 'Spielstand als Datei gespeichert.' });
     } catch (err) {
       setSaveFeedback({
         tone: 'bad',
-        text: err instanceof Error ? err.message : 'JSON-Export fehlgeschlagen.',
+        text: err instanceof Error ? err.message : 'Der Spielstand konnte nicht gespeichert werden.',
       });
     }
   };
@@ -458,7 +465,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
   const handleImportSaveText = async () => {
     setSaveFeedback(null);
     if (!importJsonText.trim()) {
-      setSaveFeedback({ tone: 'bad', text: 'Bitte zuerst gültiges Spielstand-JSON einfügen.' });
+      setSaveFeedback({ tone: 'bad', text: 'Bitte zuerst einen Spielstand einfügen.' });
       return;
     }
     try {
@@ -543,6 +550,18 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
     Math.min(80000, Math.round(Math.max(20000, playerCompany.cashUsd * 0.4)))
   );
 
+  // Loans already planned this quarter count against the credit line
+  const plannedLoansUsd = pendingCommands.reduce(
+    (sum, c) => sum + (c.type === 'takeLoan' ? c.payload.principalUsd : 0),
+    0
+  );
+  const creditLimitUsd = computeCreditLimitUsd(playerCompany);
+  const availableCreditUsd = Math.max(
+    0,
+    computeAvailableCreditUsd(playerCompany) - plannedLoansUsd
+  );
+  const cappedLoanUsd = Math.max(MIN_LOAN_USD, Math.min(loanPrincipal, availableCreditUsd));
+
   return (
     <div className="space-y-4">
       <SegmentedTabs<CorpSubTab>
@@ -558,10 +577,10 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
           },
           {
             value: 'managers',
-            label: 'Manager',
+            label: 'Leitung',
             badge: Object.keys(effectiveManagers).length || undefined,
           },
-          { value: 'settings', label: 'System' },
+          { value: 'settings', label: 'Spiel' },
         ]}
       />
 
@@ -571,7 +590,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
           {/* Quick KPIs */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <StatPill
-              label="Barvermögen"
+              label="Kasse"
               value={formatCurrency(playerCompany.cashUsd, { compact: true })}
               tone={playerCompany.cashUsd < 15000 ? 'warn' : 'good'}
             />
@@ -597,18 +616,17 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
           {/* Current P&L (GuV) */}
           <EraCard
-            title="Gewinn- und Verlustrechnung (GuV)"
+            collapsible
+            title="Einnahmen und Ausgaben"
             subtitle={
               lastReport
-                ? `Abgeschlossenes Quartal: ${lastReport.date.year} Q${lastReport.date.quarter}`
-                : 'Detaillierte GuV wird nach dem ersten Quartalswechsel erstellt'
+                ? `${lastReport.date.quarter}. Quartal ${lastReport.date.year}`
+                : 'Gibt es nach dem ersten abgeschlossenen Quartal'
             }
           >
             {!lastReport ? (
               <p className="font-ui text-xs text-[var(--text-muted)]">
-                Laufendes Startquartal ({gameState.date.year} Q{gameState.date.quarter}). Nach
-                Klick auf „Nächstes Quartal“ sehen Sie hier Umsätze, Herstellungskosten, Zölle,
-                Fixkosten, Zinsen und Steuern im Detail.
+                Sobald Sie ein Quartal beenden, stehen hier alle Einnahmen und Ausgaben.
               </p>
             ) : (
               (() => {
@@ -620,10 +638,10 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                   bold?: boolean;
                 }> = [
                   { label: 'Umsatzerlöse', value: fs.revenueUsd },
-                  { label: 'Herstellungskosten (COGS)', value: -fs.cogsUsd },
+                  { label: 'Herstellung der verkauften Autos', value: -fs.cogsUsd },
                   { label: 'Fracht & Importzölle', value: -fs.logisticsAndTariffsUsd },
                   { label: 'Werks-Fixkosten', value: -fs.factoryFixedCostsUsd },
-                  { label: 'F&E-Budget', value: -fs.rdExpenseUsd },
+                  { label: 'Entwicklungsbudget', value: -fs.rdExpenseUsd },
                   { label: 'Marketing-Budget', value: -fs.marketingExpenseUsd },
                   { label: 'Manager-Gehälter', value: -fs.managerSalariesUsd },
                   { label: 'Fachkräfte-Löhne', value: -(fs.staffWagesUsd ?? 0) },
@@ -684,8 +702,8 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
           {/* R&D & Marketing Budget Controls */}
           <EraCard
-            title="Budgets & Marken-Ausrichtung"
-            subtitle="Steuert F&E-Geschwindigkeit und Händlernetz-/Imageaufbau"
+            title="Entwicklung und Werbung"
+            subtitle="Wie viel Geld pro Quartal wohin fließt"
             headerRight={
               effectiveBudgets.isPending ? (
                 <TrafficBadge status="yellow" label="Vorgemerkt" size="sm" />
@@ -694,28 +712,28 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
           >
             <div className="space-y-4">
               <SliderField
-                label="F&E-Quartalsbudget"
+                label="Geld für Entwicklung"
                 value={effectiveBudgets.rdBudgetUsd}
                 min={0}
                 max={maxRdBudgetSlider}
                 step={250}
-                formatValue={(v) => `${formatCurrency(v)} / Q`}
+                formatValue={(v) => `${formatCurrency(v)} pro Quartal`}
                 onChange={(val) => handleUpdateBudget({ rdBudgetUsd: val })}
               />
 
               <SliderField
-                label="Marketing-Quartalsbudget"
+                label="Geld für Werbung"
                 value={effectiveBudgets.marketingBudgetUsd}
                 min={0}
                 max={maxMktBudgetSlider}
                 step={250}
-                formatValue={(v) => `${formatCurrency(v)} / Q`}
+                formatValue={(v) => `${formatCurrency(v)} pro Quartal`}
                 onChange={(val) => handleUpdateBudget({ marketingBudgetUsd: val })}
               />
 
               <div>
                 <div className="font-ui mb-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                  Marketing-Fokus-Achse
+                  Wofür soll die Werbung stehen?
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {MARKETING_AXES.map(({ key, label }) => {
@@ -766,20 +784,21 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
           {/* 4 uPlot TimeSeriesCharts */}
           <EraCard
-            title="Konzern-Zeitreihen (uPlot)"
-            subtitle="Historische Quartalsentwicklung seit 1900 Q1"
+            collapsible
+            title="Verlauf seit 1900"
+            subtitle="Kasse, Gewinn, Marktanteil und Absatz als Kurven"
           >
             <div className="space-y-4">
               <div>
                 <div className="font-ui mb-1 text-xs font-bold text-[var(--text-primary)]">
-                  1. Liquidität & Verschuldung
+                  Kasse und Schulden
                 </div>
                 <TimeSeriesChart
                   dates={chartData.dates}
                   height={165}
                   formatValue={formatCompactCurrency}
                   series={[
-                    { label: 'Cash', values: chartData.cash, color: 'var(--chart-series-1)' },
+                    { label: 'Kasse', values: chartData.cash, color: 'var(--chart-series-1)' },
                     {
                       label: 'Schulden',
                       values: chartData.debt,
@@ -792,7 +811,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
               <div>
                 <div className="font-ui mb-1 text-xs font-bold text-[var(--text-primary)]">
-                  2. Umsatz & Nettogewinn
+                  Umsatz und Gewinn
                 </div>
                 <TimeSeriesChart
                   dates={chartData.dates}
@@ -807,7 +826,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
               <div>
                 <div className="font-ui mb-1 text-xs font-bold text-[var(--text-primary)]">
-                  3. Globaler Marktanteil (%)
+                  Anteil an allen verkauften Autos in Prozent
                 </div>
                 <TimeSeriesChart
                   dates={chartData.dates}
@@ -826,16 +845,16 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
               <div>
                 <div className="font-ui mb-1 text-xs font-bold text-[var(--text-primary)]">
-                  4. Absatz & Produktion (Stk/Q)
+                  Verkauft und gebaut pro Quartal
                 </div>
                 <TimeSeriesChart
                   dates={chartData.dates}
                   height={165}
                   formatValue={formatUnits}
                   series={[
-                    { label: 'Absatz', values: chartData.sold, color: 'var(--chart-series-3)' },
+                    { label: 'Verkauft', values: chartData.sold, color: 'var(--chart-series-3)' },
                     {
-                      label: 'Produktion',
+                      label: 'Gebaut',
                       values: chartData.produced,
                       color: 'var(--chart-series-2)',
                       dash: [4, 3],
@@ -848,8 +867,9 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
           {/* Historical Competitor Ranking (NamePack resolved) */}
           <EraCard
-            title="Globale Konkurrenz-Rangliste"
-            subtitle="Alle aktiven Hersteller (Namen über Name-Pack aufgelöst)"
+            collapsible
+            title="Rangliste der Hersteller"
+            subtitle={`${gameState.aiCompanies.filter((c) => c.insolvencyQuarters < 3).length} Rivalen am Markt`}
           >
             <div className="mb-3 grid grid-cols-3 gap-1.5">
               {[
@@ -902,7 +922,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                         )}
                       </div>
                       <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
-                        {formatNumber(row.units)} Fzg · {formatCurrency(row.revenue, { compact: true })}
+                        {formatNumber(row.units)} Autos · {formatCurrency(row.revenue, { compact: true })}
                       </div>
                     </div>
                   </div>
@@ -937,7 +957,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
               tone={macroInterestDelta > 0 ? 'warn' : 'default'}
             />
             <StatPill
-              label="Ihr Spread"
+              label={<Term id="creditRating">Ihr Aufschlag</Term>}
               value={`+${creditSpreadPct.toFixed(2)} %`}
               tone="accent"
             />
@@ -953,16 +973,15 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 <strong>Insolvenzwarnung ({playerCompany.insolvencyQuarters}/3 Quartale):</strong>{' '}
-                Tilgen Sie den Notkredit und erreichen Sie positiven Cashflow, bevor nach 3
-                Quartalen der Bankrott eintritt!
+                Zahlen Sie den Notkredit zurück und machen Sie wieder Gewinn. Nach 3 Quartalen ist
+                die Firma sonst bankrott.
               </span>
             </div>
           )}
 
           {/* Existing Loans */}
           <EraCard
-            title="Laufende Kredite & Notkredite"
-            subtitle="Zinslast, Restlaufzeit & Sondertilgung"
+            title="Laufende Kredite"
           >
             <div className="mb-3 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
               <img
@@ -1024,7 +1043,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                         <span>
                           Rate:{' '}
                           <strong className="font-mono-num">
-                            {formatCurrency(loan.quarterlyPaymentUsd)}/Q
+                            {formatCurrency(loan.quarterlyPaymentUsd)} pro Quartal
                           </strong>
                         </span>
                       </div>
@@ -1137,14 +1156,18 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
           {/* Take New Loan / Bond */}
           <EraCard
             title="Neukredit oder Anleihe aufnehmen"
-            subtitle="Finanziert Werksausbauten & Krisenüberbrückung"
+            subtitle={
+              availableCreditUsd >= MIN_LOAN_USD
+                ? `Die Bank leiht Ihnen noch bis zu ${formatCurrency(availableCreditUsd)}`
+                : 'Die Bank leiht Ihnen derzeit nichts mehr'
+            }
           >
             <div className="space-y-3.5">
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
                     { type: 'bank_loan' as const, label: 'Bankdarlehen' },
-                    { type: 'bond' as const, label: 'Anleihe (+0,45%)' },
+                    { type: 'bond' as const, label: 'Anleihe, 0,45 % teurer' },
                   ]
                 ).map((opt) => (
                   <button
@@ -1164,19 +1187,20 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
               <SliderField
                 label="Kreditsumme"
-                value={loanPrincipal}
-                min={10000}
-                max={500000}
+                value={cappedLoanUsd}
+                min={MIN_LOAN_USD}
+                max={Math.max(MIN_LOAN_USD, availableCreditUsd)}
                 step={5000}
                 formatValue={(v) => formatCurrency(v)}
-                leftLabel="$10.000"
-                rightLabel="$500.000"
+                leftLabel={formatCurrency(MIN_LOAN_USD)}
+                rightLabel={formatCurrency(Math.max(MIN_LOAN_USD, availableCreditUsd))}
+                disabled={availableCreditUsd < MIN_LOAN_USD}
                 onChange={setLoanPrincipal}
               />
 
               <div>
                 <div className="font-ui mb-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                  Laufzeit (Quartale)
+                  Laufzeit in Quartalen
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
                   {[8, 12, 16, 24, 32].map((q) => (
@@ -1190,7 +1214,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                           : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                       }`}
                     >
-                      {q} Q
+                      {q}
                     </button>
                   ))}
                 </div>
@@ -1198,27 +1222,34 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
               <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-ui space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-[var(--text-secondary)]">Effektiver Jahreszins:</span>
+                  <span className="text-[var(--text-secondary)]">Zins pro Jahr:</span>
                   <strong className="font-mono-num text-[var(--text-primary)]">
-                    {estAnnualRatePct.toFixed(2)} % p.a.
+                    {estAnnualRatePct.toFixed(2)} %
                   </strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[var(--text-secondary)]">Geschätzte Quartalsrate:</span>
+                  <span className="text-[var(--text-secondary)]">Rate pro Quartal, etwa:</span>
                   <strong className="font-mono-num text-[var(--accent-text)]">
-                    {formatCurrency(estQuarterlyPayment)} / Q
+                    {formatCurrency(estQuarterlyPayment)}
                   </strong>
                 </div>
               </div>
 
+              <p className="font-ui text-xs leading-snug text-[var(--text-secondary)]">
+                Ihr <Term id="creditLine" /> beträgt {formatCurrency(creditLimitUsd)}, davon sind{' '}
+                {formatCurrency(Math.max(0, creditLimitUsd - availableCreditUsd))} genutzt oder
+                eingeplant.
+              </p>
+
               <button
                 type="button"
+                disabled={availableCreditUsd < MIN_LOAN_USD}
                 onClick={() =>
                   queueCommand({
                     type: 'takeLoan',
                     payload: {
                       loanType,
-                      principalUsd: loanPrincipal,
+                      principalUsd: cappedLoanUsd,
                       termQuarters: loanTerm,
                     },
                   })
@@ -1228,7 +1259,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                 <Landmark className="h-4 w-4" />
                 <span>
                   {loanType === 'bond' ? 'Anleihe begeben' : 'Darlehen aufnehmen'} (
-                  {formatCurrency(loanPrincipal)})
+                  {formatCurrency(cappedLoanUsd)})
                 </span>
               </button>
             </div>
@@ -1241,16 +1272,17 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
         <div className="space-y-4">
           {/* Recent Manager Action Logs */}
           <EraCard
-            title="Letzte Manager-Aktivitäten"
+            collapsible
+            title="Was Ihre Leitung zuletzt getan hat"
             subtitle={
               lastReport
-                ? `Protokoll aus ${lastReport.date.year} Q${lastReport.date.quarter}`
-                : 'Aktionen aktiver Abteilungsleiter werden ab dem nächsten Quartal protokolliert'
+                ? `${lastReport.managerActionLogs.length} ${lastReport.managerActionLogs.length === 1 ? 'Eintrag' : 'Einträge'} aus dem letzten Quartal`
+                : 'Einträge gibt es ab dem nächsten Quartal'
             }
           >
             {!lastReport || lastReport.managerActionLogs.length === 0 ? (
               <p className="font-ui text-xs text-[var(--text-muted)]">
-                Keine automatischen Manager-Aktionen im letzten Quartal protokolliert.
+                Im letzten Quartal hat Ihre Leitung nichts von sich aus geändert.
               </p>
             ) : (
               <div className="space-y-1.5">
@@ -1265,7 +1297,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                         : log.role === 'production'
                           ? 'Prod.'
                           : log.role === 'rd'
-                            ? 'F&E'
+                            ? 'Entwicklung'
                             : 'Finanz'}
                     </span>
                     <span className="text-[var(--text-primary)]">{log.message}</span>
@@ -1284,6 +1316,8 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
             return (
               <EraCard
                 key={role}
+                collapsible
+                defaultOpen={Boolean(mgr)}
                 title={title}
                 subtitle={subtitle}
                 headerRight={
@@ -1352,9 +1386,9 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                                 }
                           }
                         >
-                          <span>{mgr.enabled ? 'Automatik EIN' : 'Automatik AUS'}</span>
+                          <span>{mgr.enabled ? 'Entscheidet selbst mit' : 'Entscheidet nichts selbst'}</span>
                           <span className="font-mono-num font-bold">
-                            {mgr.enabled ? 'AKTIV' : 'PAUSE'}
+                            {mgr.enabled ? 'An' : 'Aus'}
                           </span>
                         </button>
 
@@ -1380,7 +1414,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                       {/* Role-Specific Rule Configuration */}
                       <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3">
                         <div className="font-ui text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                          Regel-Konfiguration (manuelle Befehle haben Vorrang)
+                          Regeln (Ihre eigenen Entscheidungen gehen vor)
                         </div>
 
                         {role === 'sales' && (
@@ -1490,7 +1524,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                           <>
                             <div>
                               <div className="font-ui mb-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                                F&E-Schwerpunkt
+                                Schwerpunkt der Entwicklung
                               </div>
                               <div className="grid grid-cols-3 gap-1.5">
                                 {(
@@ -1552,7 +1586,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                               }
                               className="era-btn era-btn-secondary w-full justify-between text-xs"
                             >
-                              <span>Compliance-Facelift automatisch starten</span>
+                              <span>Modelle automatisch an neue Gesetze anpassen</span>
                               <span className="font-mono-num font-bold">
                                 {Boolean(mgr.rules.autoDraftComplianceFacelift) ? 'EIN' : 'AUS'}
                               </span>
@@ -1563,7 +1597,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                         {role === 'finance' && (
                           <>
                             <SliderField
-                              label="Eiserne Cash-Reserve"
+                              label="Eiserne Geldreserve"
                               value={Number(mgr.rules.minCashReserveUsd ?? 20000)}
                               min={5000}
                               max={150000}
@@ -1750,18 +1784,12 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                 value={DIFFICULTY_LABELS[gameState.difficulty] ?? gameState.difficulty}
               />
             </div>
-            <div className="mt-2.5 font-ui text-xs text-[var(--text-secondary)]">
-              Freigeschaltete Subsysteme:{' '}
-              <span className="font-mono-num font-semibold text-[var(--text-primary)]">
-                {currentEra.unlockedSubsystems.join(', ')}
-              </span>
-            </div>
           </EraCard>
 
           {/* Name-Pack Selector & Editor Trigger */}
           <EraCard
-            title="Name-Pack-System (Marken & Zulieferer)"
-            subtitle="Alle sichtbaren Namen der 16 KI-Marken, 9 Zulieferer und 14 Regionen"
+            title="Namen der Marken und Zulieferer"
+            subtitle="Benennen Sie Rivalen, Zulieferer und Regionen nach Wunsch um"
           >
             <div className="space-y-3">
               <div>
@@ -1769,7 +1797,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                   htmlFor="active-namepack-select"
                   className="font-ui mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
                 >
-                  Aktives Name-Pack
+                  Aktives Namenspaket
                 </label>
                 <select
                   id="active-namepack-select"
@@ -1791,15 +1819,15 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                 className="era-btn era-btn-primary w-full text-sm"
               >
                 <Building2 className="h-4 w-4" />
-                <span>Name-Pack-Editor öffnen</span>
+                <span>Namen bearbeiten</span>
               </button>
             </div>
           </EraCard>
 
           {/* New Game */}
           <EraCard
-            title="Neue Kampagne"
-            subtitle="Bestehende Spielstände in IndexedDB bleiben erhalten"
+            title="Neues Spiel"
+            subtitle="Ihre Spielstände bleiben erhalten"
           >
             <button
               type="button"
@@ -1813,8 +1841,8 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
 
           {/* Save Slots & JSON Export / Import */}
           <EraCard
-            title="Spielstände & Sicherung (IndexedDB)"
-            subtitle="Laden, Löschen, JSON-Export & JSON-Import"
+            title="Spielstände"
+            subtitle="Automatisch auf diesem Gerät gesichert. Zur Sicherheit als Datei speichern."
             headerRight={
               <button
                 type="button"
@@ -1835,7 +1863,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                   className="era-btn era-btn-secondary flex-1 text-xs"
                 >
                   <Upload className="h-4 w-4" />
-                  <span>Spielstand-JSON importieren</span>
+                  <span>Aus Datei laden</span>
                 </button>
                 <button
                   type="button"
@@ -1851,7 +1879,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                 <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-ui text-xs font-bold text-[var(--text-primary)]">
-                      Automagnat Save-Bundle (.json)
+                      Gesicherter Spielstand
                     </span>
                     <button
                       type="button"
@@ -1882,7 +1910,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                     className="era-btn era-btn-primary w-full text-xs"
                   >
                     <Upload className="h-4 w-4" />
-                    <span>JSON-Spielstand importieren & laden</span>
+                    <span>Spielstand laden</span>
                   </button>
                 </div>
               )}
@@ -2017,7 +2045,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
         }
       >
         <p className="font-ui text-sm text-[var(--text-secondary)]">
-          Ihr aktueller Spielstand bleibt in IndexedDB gespeichert und kann jederzeit unter{' '}
+          Ihr aktueller Spielstand bleibt auf diesem Gerät gespeichert und kann jederzeit unter{' '}
           <strong>Konzern → System</strong> wieder geladen werden. Möchten Sie jetzt eine neue
           Automobil-Dynastie gründen?
         </p>

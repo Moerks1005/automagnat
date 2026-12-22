@@ -635,7 +635,7 @@ export const AutoFotoMagazineModal: React.FC = () => {
                                 {w.isPlayer ? ' · Ihr Konzern!' : ''}
                               </div>
                               <div className="font-mono-num text-[10px] opacity-80">
-                                {formatNumber(w.yearUnitsSold)} Fzg. · Ø {formatCurrency(w.avgPriceUsd)}
+                                {formatNumber(w.yearUnitsSold)} Autos · Ø {formatCurrency(w.avgPriceUsd)}
                               </div>
                             </div>
                           </div>

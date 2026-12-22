@@ -83,7 +83,7 @@ function buildArticleHeadline(
   if (isFacelift) {
     return grade <= 2.3
       ? `Gelungene Modellpflege: ${model.name} im erneuten Test`
-      : `Facelift im Prüfstand: Reicht das Update für den ${model.name}?`;
+      : `Überarbeitung im Test: Reicht das für den ${model.name}?`;
   }
   if (grade <= 1.7) {
     return `Neuer Maßstab von ${companyName}: ${model.name} setzt sich an die Spitze`;
