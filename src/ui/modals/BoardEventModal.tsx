@@ -197,7 +197,7 @@ export const BoardEventModal: React.FC = () => {
               const pm = choice.playerModifiers;
               if (pm.guaranteedRevenuePerQuarterUsd) {
                 effectBadges.push(
-                  `Garantierter Umsatz +${formatCurrency(pm.guaranteedRevenuePerQuarterUsd)}/Q`
+                  `Garantierter Umsatz +${formatCurrency(pm.guaranteedRevenuePerQuarterUsd)} pro Quartal`
                 );
               }
               if (pm.productionCostMultiplier !== undefined) {
@@ -212,7 +212,7 @@ export const BoardEventModal: React.FC = () => {
               }
               if (pm.rdSpeedMultiplier !== undefined) {
                 const pct = Math.round((pm.rdSpeedMultiplier - 1) * 100);
-                effectBadges.push(`F&E-Tempo ${pct >= 0 ? `+${pct}` : pct} %`);
+                effectBadges.push(`Entwicklungstempo ${pct >= 0 ? `+${pct}` : pct} %`);
               }
               if (pm.restrictedExportRegions && pm.restrictedExportRegions.length > 0) {
                 const regNames = pm.restrictedExportRegions
@@ -226,7 +226,7 @@ export const BoardEventModal: React.FC = () => {
                   .join(', ');
                 effectBadges.push(`Exportstopp: ${regNames}`);
               }
-              effectBadges.push(`Laufzeit: ${pm.durationQuarters} Q`);
+              effectBadges.push(`Laufzeit: ${pm.durationQuarters} Quartale`);
             }
 
             return (

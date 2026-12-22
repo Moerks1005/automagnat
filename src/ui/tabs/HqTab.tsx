@@ -5,13 +5,11 @@ import {
   ArrowRight,
   Award,
   CheckCircle2,
-  FastForward,
   FileText,
   Flame,
   Gavel,
   Globe2,
   Info,
-  ListChecks,
   Newspaper,
   Scale,
   ShieldCheck,
@@ -40,7 +38,12 @@ import { resolveRegionName, resolveSupplierName } from '../../storage/namePackSe
 import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore } from '../../store/useUiStore';
+import { Term } from '../components/Term';
 import { EraCard, StatPill, TrafficBadge, formatCurrency, formatNumber } from '../components/UiPrimitives';
+import { goToTarget } from '../lib/navigation';
+import { explainModelSales } from '../lib/salesReasons';
+
+const MAX_VISIBLE_TASKS = 3;
 
 interface SmartWarning {
   id: string;
@@ -80,10 +83,10 @@ function describePendingCommand(
         title: `Bauteil entwickeln: ${cmd.payload.name}`,
         detail:
           cmd.payload.type === 'engine'
-            ? 'Motor-F&E'
+            ? 'Neuer Motor'
             : cmd.payload.type === 'transmission'
-              ? 'Getriebe-F&E'
-              : 'Chassis-F&E',
+              ? 'Neues Getriebe'
+              : 'Neues Fahrgestell',
       };
     case 'buySupplierComponent': {
       const sup = SUPPLIER_MAP.get(cmd.payload.supplierId);
@@ -96,7 +99,7 @@ function describePendingCommand(
       );
       return {
         title: `Zulieferer-Kauf: ${cmd.payload.customName || offering?.name || cmd.payload.offeringId}`,
-        detail: `${supName}${offering ? ` · ${formatCurrency(offering.unitPriceUsd)}/Stk.` : ''}`,
+        detail: `${supName}${offering ? ` · ${formatCurrency(offering.unitPriceUsd)} pro Stück.` : ''}`,
       };
     }
     case 'startModelDesign':
@@ -106,8 +109,8 @@ function describePendingCommand(
       };
     case 'startFacelift':
       return {
-        title: `Facelift: ${findModelName(cmd.payload.modelId)}`,
-        detail: 'Technische Überarbeitung & Verjüngung',
+        title: `Überarbeitung: ${findModelName(cmd.payload.modelId)}`,
+        detail: 'Wird währenddessen nicht gebaut',
       };
     case 'createModelVariant':
       return {
@@ -126,7 +129,7 @@ function describePendingCommand(
       };
     case 'setModelGlobalPrice':
       return {
-        title: `Weltpreis setzen: ${findModelName(cmd.payload.modelId)}`,
+        title: `Preis ändern: ${findModelName(cmd.payload.modelId)}`,
         detail: `${formatCurrency(cmd.payload.priceUsd)} in allen Regionen`,
       };
     case 'toggleModelRegion':
@@ -136,8 +139,8 @@ function describePendingCommand(
       };
     case 'setModelQaAndShortcut':
       return {
-        title: `QS-Anpassung: ${findModelName(cmd.payload.modelId)}`,
-        detail: `QS ${Math.round(cmd.payload.qaLevel * 100)} %${cmd.payload.cutCornersActive ? ' · Spar-Risiko aktiv' : ''}`,
+        title: `Qualitätsprüfung: ${findModelName(cmd.payload.modelId)}`,
+        detail: `Prüfung ${Math.round(cmd.payload.qaLevel * 100)} %${cmd.payload.cutCornersActive ? ' · Spar-Risiko aktiv' : ''}`,
       };
     case 'toggleGrayAreaBypass': {
       const regName =
@@ -151,7 +154,7 @@ function describePendingCommand(
       const campLabel = MARKETING_CAMPAIGN_TYPES[cmd.payload.type]?.label ?? cmd.payload.type;
       return {
         title: `Kampagne: ${findModelName(cmd.payload.modelId)}`,
-        detail: `${campLabel} · ${formatCurrency(cmd.payload.quarterlyBudgetUsd)}/Q (${cmd.payload.durationQuarters} Q)`,
+        detail: `${campLabel} · ${formatCurrency(cmd.payload.quarterlyBudgetUsd)}  pro Quartal (${cmd.payload.durationQuarters} Q)`,
       };
     }
     case 'cancelModelCampaign':
@@ -163,7 +166,7 @@ function describePendingCommand(
       const tech = TECH_MAP.get(cmd.payload.techId);
       return {
         title: `Forschung starten: ${tech?.name ?? cmd.payload.techId}`,
-        detail: tech ? `${tech.rdPointsCost} F&E-Punkte` : 'Technologieprojekt',
+        detail: tech ? `${tech.rdPointsCost} Entwicklungspunkte` : 'Technologieprojekt',
       };
     }
     case 'unlockSkill': {
@@ -191,7 +194,7 @@ function describePendingCommand(
             : 'Exklusiv';
       return {
         title: `Patent-Richtlinie: ${tech?.name ?? cmd.payload.techId}`,
-        detail: `${policyLabel} · Gebühr ${formatCurrency(cmd.payload.royaltyPerUnitUsd)}/Fzg.`,
+        detail: `${policyLabel} · Gebühr ${formatCurrency(cmd.payload.royaltyPerUnitUsd)} pro Auto`,
       };
     }
     case 'licensePatent': {
@@ -223,7 +226,7 @@ function describePendingCommand(
     case 'setFactoryProduction':
       return {
         title: `Produktionsziel: ${findFactoryName(cmd.payload.factoryId)}`,
-        detail: `${formatNumber(cmd.payload.targetUnits)} Fzg./Quartal`,
+        detail: `${formatNumber(cmd.payload.targetUnits)} Autos pro Quartal`,
       };
     case 'setFactoryVariantSplit':
       return {
@@ -251,13 +254,13 @@ function describePendingCommand(
     case 'setBudgets':
       return {
         title: 'Quartalsbudgets anpassen',
-        detail: `F&E ${formatCurrency(cmd.payload.rdBudgetUsd)} · Marketing ${formatCurrency(cmd.payload.marketingBudgetUsd)}`,
+        detail: `Entwicklung ${formatCurrency(cmd.payload.rdBudgetUsd)} · Marketing ${formatCurrency(cmd.payload.marketingBudgetUsd)}`,
       };
     case 'hireManager': {
       const mgr = MANAGER_MAP.get(cmd.payload.archetypeId);
       return {
         title: `Leitung einstellen: ${mgr?.title ?? cmd.payload.archetypeId}`,
-        detail: mgr ? `Gehalt ${formatCurrency(mgr.quarterlySalaryUsd)}/Q` : 'Abteilungsleiter',
+        detail: mgr ? `Gehalt ${formatCurrency(mgr.quarterlySalaryUsd)} pro Quartal` : 'Abteilungsleiter',
       };
     }
     case 'fireManager':
@@ -305,7 +308,7 @@ function describePendingCommand(
     case 'startRegionalBrandCampaign':
       return {
         title: `Regional-Kampagne: ${regionNameFn(cmd.payload.regionId)}`,
-        detail: `Fokus ${cmd.payload.focus} · ${formatCurrency(cmd.payload.quarterlyBudgetUsd)}/Q (${cmd.payload.durationQuarters} Q)`,
+        detail: `Fokus ${cmd.payload.focus} · ${formatCurrency(cmd.payload.quarterlyBudgetUsd)}  pro Quartal (${cmd.payload.durationQuarters} Q)`,
       };
     case 'cancelRegionalBrandCampaign':
       return {
@@ -323,8 +326,6 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
   const gameState = useGameStore((s) => s.gameState);
   const lastReport = useGameStore((s) => s.lastReport);
   const pendingCommands = useGameStore((s) => s.pendingCommands);
-  const isProcessing = useGameStore((s) => s.isProcessing);
-  const advanceQuarter = useGameStore((s) => s.advanceQuarter);
   const removePendingCommand = useGameStore((s) => s.removePendingCommand);
   const clearPendingCommands = useGameStore((s) => s.clearPendingCommands);
 
@@ -338,7 +339,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
   const setShowAnnualTop10Modal = useUiStore((s) => s.setShowAnnualTop10Modal);
   const setShowAutoFotoModal = useUiStore((s) => s.setShowAutoFotoModal);
 
-  const [autoOpenReport, setAutoOpenReport] = useState(true);
+  const [showAllTasks, setShowAllTasks] = useState(false);
 
   if (!gameState) return null;
 
@@ -347,9 +348,6 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
     resolveRegionName(id, activePack, REGION_MAP.get(id)?.defaultName ?? id);
   const resolveSup = (id: string, fallback: string) =>
     resolveSupplierName(id, activePack, fallback);
-
-  const nextQuarter = date.quarter === 4 ? 1 : date.quarter + 1;
-  const nextYear = date.quarter === 4 ? date.year + 1 : date.year;
 
   const totalDebtUsd = playerCompany.loans.reduce(
     (sum, loan) => sum + Math.max(0, loan.remainingUsd),
@@ -377,7 +375,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
           ? `Insolvenz-Countdown (${playerCompany.insolvencyQuarters}/3 Quartale)`
           : 'Teurer Notkredit aktiv',
       detail:
-        'Liquidität dringend sichern: Kredit aufnehmen, Preise/Produktion prüfen oder Fixkosten senken.',
+        'Sie brauchen schnell Geld: Preise und Stückzahl prüfen oder Ausgaben senken.',
       actionLabel: 'Kredite & Finanzen',
       onAction: () => {
         setCorpSubTab('loans');
@@ -388,8 +386,8 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
     warnings.push({
       id: 'warn-neg-cashflow',
       severity: 'yellow',
-      title: `Negatives Quartalsergebnis (${formatCurrency(playerCompany.lastQuarterProfitUsd, { signed: true })})`,
-      detail: 'Prüfen Sie Absatzpreise, Lagerbestände, F&E-Budgets oder Werksauslastung.',
+      title: `Verlust im letzten Quartal (${formatCurrency(playerCompany.lastQuarterProfitUsd, { signed: true })})`,
+      detail: 'Prüfen Sie Preis, Stückzahl und Ausgaben.',
       actionLabel: 'Finanzlage',
       onAction: () => {
         setCorpSubTab('finance');
@@ -419,7 +417,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
         severity: 'red',
         title: 'Kein aktives Fahrzeugmodell im Angebot',
         detail:
-          'Entwickeln oder kaufen Sie Motor, Getriebe und Chassis und starten Sie Ihr erstes Modell.',
+          'Sie brauchen Motor, Getriebe und Fahrgestell. Daraus wird Ihr erstes Modell.',
         actionLabel: 'Jetzt konstruieren',
         onAction: () => {
           setRdSubTab(
@@ -446,7 +444,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
       id: 'warn-idle-factory',
       severity: 'yellow',
       title: `Werk im Leerlauf: ${idleFactories.map((f) => f.name).join(', ')}`,
-      detail: `Sie zahlen ${formatCurrency(idleFactories.reduce((s, f) => s + f.fixedCostPerQuarterUsd, 0))}/Q Fixkosten ohne Produktion.`,
+      detail: `Sie zahlen ${formatCurrency(idleFactories.reduce((s, f) => s + f.fixedCostPerQuarterUsd, 0))} pro Quartal Fixkosten ohne Produktion.`,
       actionLabel: 'Produktion starten',
       onAction: () => setActiveTab('production'),
     });
@@ -466,7 +464,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
         bannedEntries.push(`${model.name} in ${resolveReg(regId)}`);
       } else if (comp.status === 'penalized') {
         penalizedEntries.push(
-          `${model.name} in ${resolveReg(regId)} (+${formatCurrency(comp.penaltyPerUnitUsd)}/Fzg.)`
+          `${model.name} in ${resolveReg(regId)} (+${formatCurrency(comp.penaltyPerUnitUsd)} pro Auto)`
         );
       }
     }
@@ -476,16 +474,16 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
     warnings.push({
       id: 'warn-reg-ban',
       severity: 'red',
-      title: `Verkaufsverbot in ${bannedEntries.length} Markt/Modellen`,
+      title: `Verkaufsverbot in ${bannedEntries.length} ${bannedEntries.length === 1 ? 'Fall' : 'Fällen'}`,
       detail: bannedEntries.slice(0, 3).join(' · '),
-      actionLabel: 'Märkte / Facelift',
-      onAction: () => setActiveTab('markets'),
+      actionLabel: 'Zulassung prüfen',
+      onAction: () => goToTarget({ kind: 'markets' }),
     });
   } else if (penalizedEntries.length > 0) {
     warnings.push({
       id: 'warn-reg-penalty',
       severity: 'yellow',
-      title: `Steuer-/Strafabgabe aktiv (${penalizedEntries.length})`,
+      title: `Abgabe wegen neuer Gesetze (${penalizedEntries.length})`,
       detail: penalizedEntries.slice(0, 2).join(' · '),
       actionLabel: 'Details prüfen',
       onAction: () => setActiveTab('markets'),
@@ -510,16 +508,63 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
     });
   }
 
-  const handleAdvanceQuarter = async () => {
-    const report = await advanceQuarter();
-    if (!report) return;
-    if (report.annualTop10) {
-      setShowAnnualTop10Modal(true, report.annualTop10.year);
+  // What held back sales last quarter is usually the most rewarding thing to change
+  if (lastReport) {
+    for (const summary of lastReport.modelSummaries) {
+      const reason = explainModelSales(summary, gameState, resolveReg);
+      if (!reason?.isProblem) continue;
+      const alreadyListed = reason.action.target.kind === 'production' && idleFactories.length > 0;
+      if (alreadyListed) continue;
+      warnings.push({
+        id: `sales-${summary.modelId}`,
+        severity: 'yellow',
+        title: `${summary.modelName}: ${reason.headline}`,
+        detail: reason.reason,
+        actionLabel: reason.action.label,
+        onAction: () => goToTarget(reason.action.target),
+      });
     }
-    if (autoOpenReport) {
-      setShowQuarterReportSheet(true);
-    }
-  };
+  }
+
+  const hasPlannedResearch = pendingCommands.some(
+    (c) => c.type === 'startTechResearch' || c.type === 'startComponentRd'
+  );
+  const isDeveloping =
+    Boolean(playerCompany.activeTechProject) ||
+    inRdModels.length > 0 ||
+    playerCompany.components.some((c) => c.status === 'in_rd') ||
+    queuedModelDesign ||
+    hasPlannedResearch;
+  if (activeModels.length > 0 && !isDeveloping) {
+    warnings.push({
+      id: 'hint-research',
+      severity: 'info',
+      title: 'Ihre Entwickler haben nichts zu tun',
+      detail: 'Neue Technik oder ein zweites Modell sichert die nächsten Jahre.',
+      actionLabel: 'Technik erforschen',
+      onAction: () => goToTarget({ kind: 'research' }),
+    });
+  }
+  if ((playerCompany.skillPoints ?? 0) >= 20 && !pendingCommands.some((c) => c.type === 'unlockSkill')) {
+    warnings.push({
+      id: 'hint-skills',
+      severity: 'info',
+      title: `${playerCompany.skillPoints} Kompetenzpunkte frei`,
+      detail: 'Damit lernt Ihre Firma dauerhaft bessere Arbeitsweisen.',
+      actionLabel: 'Kompetenzen',
+      onAction: () => goToTarget({ kind: 'skills' }),
+    });
+  }
+
+  const severityRank: Record<SmartWarning['severity'], number> = { red: 0, yellow: 1, info: 2 };
+  // "You lost money" is only worth a slot when nothing more concrete explains it
+  const hasConcreteCause = warnings.some(
+    (w) => w.id !== 'warn-neg-cashflow' && (w.severity !== 'info' || w.id === 'warn-model-in-rd')
+  );
+  const tasks = warnings
+    .filter((w) => w.id !== 'warn-neg-cashflow' || !hasConcreteCause)
+    .sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
+  const visibleTasks = showAllTasks ? tasks : tasks.slice(0, MAX_VISIBLE_TASKS);
 
   const announcedRegs = activeRegulations.filter((r) => r.status === 'announced');
   const effectiveRegs = activeRegulations.filter((r) => r.status === 'active');
@@ -527,7 +572,6 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
 
   return (
     <div className="flex flex-col gap-3.5">
-      {/* Prominent „Nächstes Quartal“-CTA */}
       <EraCard variant="accent">
         <div className="flex flex-col gap-2.5">
           <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
@@ -550,78 +594,36 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
                   img.style.display = 'none';
                 }
               }}
-              className="mx-auto block h-auto max-h-56 w-full object-contain sm:max-h-64"
+              className="block h-24 w-full object-cover object-[50%_65%] sm:h-36"
             />
           </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--accent-text)]">
-                Quartals-Steuerung
-              </div>
-              <div className="font-display text-lg font-bold text-[var(--text-primary)]">
-                {date.year} Q{date.quarter}{' '}
-                <span className="font-ui text-sm font-normal text-[var(--text-muted)]">
-                  → {nextYear} Q{nextQuarter}
-                </span>
-              </div>
-            </div>
-
-            {lastReport && (
-              <button
-                type="button"
-                onClick={() => setShowQuarterReportSheet(true)}
-                className="era-btn era-btn-secondary shrink-0 px-3 text-xs"
-              >
-                <FileText className="h-4 w-4" />
-                <span>Letzter Bericht</span>
-              </button>
-            )}
+          <div className="grid grid-cols-3 gap-2">
+            <StatPill
+              label="Kasse"
+              value={formatCurrency(playerCompany.cashUsd, { compact: true })}
+              tone={playerCompany.cashUsd >= 20000 ? 'default' : 'warn'}
+            />
+            <StatPill
+              label={<Term id="netResult">Zuletzt</Term>}
+              value={
+                date.totalQuartersElapsed === 0
+                  ? 'Start'
+                  : formatCurrency(playerCompany.lastQuarterProfitUsd, {
+                      compact: true,
+                      signed: true,
+                    })
+              }
+              tone={
+                date.totalQuartersElapsed === 0
+                  ? 'default'
+                  : playerCompany.lastQuarterProfitUsd >= 0
+                    ? 'good'
+                    : 'bad'
+              }
+            />
+            <StatPill label="Verkauft" value={lastReport ? formatNumber(lastReport.unitsSold) : '–'} />
           </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setShowAutoFotoModal(true, 'tests')}
-              className="era-btn era-btn-secondary min-h-[38px] px-2.5 text-xs"
-            >
-              <Newspaper className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-              <span>Auto Foto Magazin</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRdSubTab('skills');
-                setActiveTab('rd');
-              }}
-              className="era-btn era-btn-secondary min-h-[38px] px-2.5 text-xs"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-              <span>Kompetenzen ({playerCompany.skillPoints ?? 0} KP)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMarketsSubTab('models');
-                setActiveTab('markets');
-              }}
-              className="era-btn era-btn-secondary min-h-[38px] flex-1 px-2.5 text-xs"
-            >
-              <Globe2 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-              <span>Konkurrenz & Absatz</span>
-            </button>
-            {hasTop10History && (
-              <button
-                type="button"
-                onClick={() => setShowAnnualTop10Modal(true)}
-                className="era-btn era-btn-secondary min-h-[38px] px-2.5 text-xs"
-              >
-                <Trophy className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-                <span>Jahres-Top 10</span>
-              </button>
-            )}
-          </div>
-
           {gameState.gameOver && onOpenGameOver ? (
             <button
               type="button"
@@ -631,61 +633,37 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
               <Award className="h-5 w-5 shrink-0" />
               <span>
                 {gameState.gameOver.status === 'victory_1935'
-                  ? 'Historische Konzern-Bilanz (1935) öffnen'
-                  : 'Insolvenz-Bericht & Neustart öffnen'}
+                  ? 'Abschlussbilanz 1935 öffnen'
+                  : 'Insolvenzbericht öffnen'}
               </span>
             </button>
           ) : (
-            <button
-              type="button"
-              disabled={isProcessing || Boolean(gameState.gameOver)}
-              onClick={() => void handleAdvanceQuarter()}
-              className="era-btn era-btn-primary w-full min-h-[52px] text-base shadow-sm"
-            >
-              <FastForward className="h-5 w-5 shrink-0" />
-              <span>
-                {isProcessing
-                  ? 'Quartal wird simuliert...'
-                  : 'Nächstes Quartal'}
-              </span>
-              {pendingCommands.length > 0 && !isProcessing && (
-                <span
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    color: 'var(--text-primary)',
-                  }}
-                  className="font-mono-num ml-1 rounded-full px-2 py-0.5 text-xs font-bold"
-                >
-                  {pendingCommands.length}{' '}
-                  {pendingCommands.length === 1 ? 'Befehl' : 'Befehle'}
-                </span>
-              )}
-            </button>
+            lastReport && (
+              <button
+                type="button"
+                onClick={() => setShowQuarterReportSheet(true)}
+                className="era-btn era-btn-secondary w-full text-xs"
+              >
+                <FileText className="h-4 w-4" />
+                <span>Letzten Quartalsbericht öffnen</span>
+              </button>
+            )
           )}
-
-          <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs">
-            <span className="font-ui font-medium text-[var(--text-secondary)]">
-              Quartalsbericht nach Abschluss automatisch öffnen
-            </span>
-            <input
-              type="checkbox"
-              checked={autoOpenReport}
-              onChange={(e) => setAutoOpenReport(e.target.checked)}
-              className="h-5 w-5 accent-[var(--accent-primary)] cursor-pointer"
-            />
-          </label>
         </div>
       </EraCard>
 
       {/* Smart-Warnungen */}
-      {warnings.length > 0 && (
-        <EraCard
-          title={`Lage- & Handlungshinweise (${warnings.length})`}
-          subtitle="Wichtige Engpässe und Risiken im Blick"
-          headerRight={<AlertTriangle className="h-4 w-4 text-[var(--accent-text)]" />}
-        >
+      {tasks.length === 0 && (
+        <EraCard title="Das steht an">
+          <p className="font-ui text-sm text-[var(--text-secondary)]">
+            Alles läuft. Sie können das Quartal beenden oder etwas Neues anfangen.
+          </p>
+        </EraCard>
+      )}
+      {tasks.length > 0 && (
+        <EraCard title="Das steht an" subtitle="Das Wichtigste zuerst">
           <div className="flex flex-col gap-2">
-            {warnings.map((w) => {
+            {visibleTasks.map((w) => {
               const palette =
                 w.severity === 'red'
                   ? {
@@ -722,10 +700,10 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
                   <div className="flex items-start gap-2 min-w-0 flex-1">
                     <IconComp className="mt-0.5 h-4 w-4 shrink-0" />
                     <div className="min-w-0">
-                      <div className="font-ui text-xs font-bold leading-snug">
+                      <div className="font-ui text-[13px] font-bold leading-snug">
                         {w.title}
                       </div>
-                      <div className="font-ui mt-0.5 text-[11px] opacity-90 leading-snug">
+                      <div className="font-ui mt-0.5 text-xs opacity-90 leading-snug">
                         {w.detail}
                       </div>
                     </div>
@@ -741,54 +719,151 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
                 </div>
               );
             })}
+            {tasks.length > MAX_VISIBLE_TASKS && (
+              <button
+                type="button"
+                onClick={() => setShowAllTasks((v) => !v)}
+                className="font-ui min-h-[44px] cursor-pointer text-xs font-semibold text-[var(--accent-text)] underline"
+              >
+                {showAllTasks
+                  ? 'Nur das Wichtigste zeigen'
+                  : `${tasks.length - MAX_VISIBLE_TASKS} weitere Hinweise zeigen`}
+              </button>
+            )}
           </div>
         </EraCard>
       )}
 
+      {date.totalQuartersElapsed < 8 && activeModels.length === 0 && (
+        <EraCard
+          title="So kommen Sie zum ersten Auto"
+          headerRight={<Wrench className="h-4 w-4 text-[var(--accent-text)]" />}
+        >
+          <ol className="font-ui flex list-decimal flex-col gap-2 pl-4 text-[13px] leading-snug text-[var(--text-secondary)]">
+            <li>
+              <strong>Bauteile:</strong> Entwickeln Sie unter Konstruktion einen Motor und ein
+              Getriebe. Das Fahrgestell können Sie dort auch fertig einkaufen. Motoren und Getriebe
+              bietet 1900 noch kein Zulieferer an.
+            </li>
+            <li>
+              <strong>Modell:</strong> Sind die Teile fertig, setzen Sie daraus Ihr erstes Auto
+              zusammen und legen den Preis fest.
+            </li>
+            <li>
+              <strong>Werk:</strong> Weisen Sie das fertige Modell unter Produktion Ihrem Werk zu.
+            </li>
+            <li>
+              <strong>Händler:</strong> Bauen Sie unter Märkte Ihr Händlernetz aus, damit genug
+              Kunden Ihr Auto sehen.
+            </li>
+          </ol>
+        </EraCard>
+      )}
+
+      {/* Vorgemerkte Befehle (mit Löschen-Button) */}
+      {pendingCommands.length > 0 && (
+      <EraCard
+        collapsible
+        title={`Geplante Entscheidungen (${pendingCommands.length})`}
+        subtitle="Gelten, sobald Sie das Quartal beenden"
+        headerRight={
+            <button
+              type="button"
+              onClick={clearPendingCommands}
+              className="era-btn era-btn-secondary px-2.5 text-xs"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-[var(--status-red-text)]" />
+              <span>Alle verwerfen</span>
+            </button>
+        }
+      >
+          <div className="flex flex-col gap-1.5">
+            {pendingCommands.map((cmd, idx) => {
+              const info = describePendingCommand(
+                cmd,
+                gameState,
+                resolveReg,
+                resolveSup
+              );
+              return (
+                <div
+                  key={`${cmd.type}-${idx}`}
+                  className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="font-ui text-xs font-bold text-[var(--text-primary)] truncate">
+                      {info.title}
+                    </div>
+                    <div className="font-ui text-[11px] text-[var(--text-muted)] truncate">
+                      {info.detail}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Befehl "${info.title}" löschen`}
+                    onClick={() => removePendingCommand(idx)}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--status-red-text)] active:scale-95 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+      </EraCard>
+      )}
+
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setMarketsSubTab('models');
+            setActiveTab('markets');
+          }}
+          className="era-btn era-btn-secondary px-2.5 text-xs"
+        >
+          <Globe2 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+          <span>Rivalen</span>
+        </button>
+        {hasTop10History ? (
+          <button
+            type="button"
+            onClick={() => setShowAnnualTop10Modal(true)}
+            className="era-btn era-btn-secondary px-2.5 text-xs"
+          >
+            <Trophy className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+            <span>Bestenliste</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowAutoFotoModal(true, 'tests')}
+            className="era-btn era-btn-secondary px-2.5 text-xs"
+          >
+            <Newspaper className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+            <span>Auto Foto</span>
+          </button>
+        )}
+      </div>
+
       {/* Kompakte Finanz-Kacheln */}
-      <EraCard title="Konzern-Kennzahlen" subtitle="Finanzstatus & Betriebsübersicht">
+      <EraCard
+        collapsible
+        title="Kennzahlen"
+        subtitle={`${formatCurrency(totalDebtUsd, { compact: true })} Schulden, ${playerCompany.factories.length} ${playerCompany.factories.length === 1 ? 'Werk' : 'Werke'}, ${activeModels.length} ${activeModels.length === 1 ? 'Modell' : 'Modelle'}`}
+      >
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <StatPill
-            label="Kassenbestand"
-            value={formatCurrency(playerCompany.cashUsd, { compact: true })}
-            tone={playerCompany.cashUsd >= 20000 ? 'default' : 'warn'}
-          />
-          <StatPill
-            label="Letztes Quartal"
-            value={
-              date.totalQuartersElapsed === 0
-                ? 'Start'
-                : formatCurrency(playerCompany.lastQuarterProfitUsd, {
-                    compact: true,
-                    signed: true,
-                  })
-            }
-            tone={
-              date.totalQuartersElapsed === 0
-                ? 'default'
-                : playerCompany.lastQuarterProfitUsd >= 0
-                  ? 'good'
-                  : 'bad'
-            }
-            trend={
-              date.totalQuartersElapsed === 0
-                ? undefined
-                : playerCompany.lastQuarterProfitUsd > 0
-                  ? 'up'
-                  : 'down'
-            }
-          />
-          <StatPill
-            label="Schulden / Rating"
+            label={<Term id="creditRating">Schulden / Bonität</Term>}
             value={`${formatCurrency(totalDebtUsd, { compact: true })} · ${Math.round(playerCompany.creditRatingScore)}`}
             tone={totalDebtUsd > 0 ? 'warn' : 'default'}
           />
           <StatPill
-            label="Gesamtabsatz"
-            value={`${formatNumber(playerCompany.totalUnitsSold)} Fzg.`}
+            label="Insgesamt verkauft"
+            value={`${formatNumber(playerCompany.totalUnitsSold)}`}
           />
           <StatPill
-            label="F&E / Marketing"
+            label="Entwicklung / Werbung"
             value={`${formatCurrency(playerCompany.rdBudgetUsd, { compact: true })} / ${formatCurrency(playerCompany.marketingBudgetUsd, { compact: true })}`}
           />
           <StatPill
@@ -799,10 +874,10 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
         </div>
       </EraCard>
 
-      {/* 4-Ebenen-Markenimage */}
-      <EraCard
-        title="Markenimage (4 Ebenen)"
-        subtitle={`Aktiver Marketingfokus: ${
+            <EraCard
+        collapsible
+        title="Markenbild"
+        subtitle={`Ihre Werbung betont: ${
           IMAGE_AXES_META.find((a) => a.key === playerCompany.marketingFocus)?.label ??
           playerCompany.marketingFocus
         }`}
@@ -861,71 +936,11 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
         </div>
       </EraCard>
 
-      {/* Vorgemerkte Befehle (mit Löschen-Button) */}
-      <EraCard
-        title={`Vorgemerkte Befehle (${pendingCommands.length})`}
-        subtitle="Werden beim nächsten Quartalswechsel ausgeführt"
-        headerRight={
-          pendingCommands.length > 0 ? (
-            <button
-              type="button"
-              onClick={clearPendingCommands}
-              className="era-btn era-btn-secondary px-2.5 text-xs"
-            >
-              <Trash2 className="h-3.5 w-3.5 text-[var(--status-red-text)]" />
-              <span>Alle löschen</span>
-            </button>
-          ) : (
-            <ListChecks className="h-4 w-4 text-[var(--text-muted)]" />
-          )
-        }
-      >
-        {pendingCommands.length === 0 ? (
-          <p className="font-ui text-xs text-[var(--text-muted)]">
-            Noch keine Befehle vorgemerkt. Änderungen aus Konstruktion, Produktion, Märkten oder Konzern erscheinen hier zur Kontrolle.
-          </p>
-        ) : (
-          <div className="flex flex-col gap-1.5">
-            {pendingCommands.map((cmd, idx) => {
-              const info = describePendingCommand(
-                cmd,
-                gameState,
-                resolveReg,
-                resolveSup
-              );
-              return (
-                <div
-                  key={`${cmd.type}-${idx}`}
-                  className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="font-ui text-xs font-bold text-[var(--text-primary)] truncate">
-                      {info.title}
-                    </div>
-                    <div className="font-ui text-[11px] text-[var(--text-muted)] truncate">
-                      {info.detail}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Befehl "${info.title}" löschen`}
-                    onClick={() => removePendingCommand(idx)}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--status-red-text)] active:scale-95 cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </EraCard>
-
       {/* Aktive Welt-Events & Vorankündigungen neuer Gesetze */}
       <EraCard
-        title="Weltlage, Sonderverträge & Gesetzesvorschau"
-        subtitle="Aktive Konjunktur-Ereignisse und kommende Zulassungsnormen"
-        headerRight={<Globe2 className="h-4 w-4 text-[var(--accent-text)]" />}
+        collapsible
+        title="Weltlage und Gesetze"
+        subtitle={`${activeEvents.length} ${activeEvents.length === 1 ? 'Ereignis' : 'Ereignisse'}, ${announcedRegs.length} angekündigte und ${effectiveRegs.length} geltende Gesetze`}
       >
         <div className="flex flex-col gap-3">
           {/* Aktive Events */}
@@ -1089,20 +1104,6 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
         </div>
       </EraCard>
 
-      {/* Schnelleinstieg bei Start */}
-      {date.totalQuartersElapsed === 0 && activeModels.length === 0 && (
-        <EraCard
-          title="Schnellstart-Leitfaden 1900 Q1"
-          subtitle="In 3 Schritten zum ersten verkaufsfertigen Automobil"
-          headerRight={<Wrench className="h-4 w-4 text-[var(--accent-text)]" />}
-        >
-          <ol className="font-ui flex flex-col gap-1.5 text-xs text-[var(--text-secondary)]">
-            <li>1. Unter <strong>Konstruktion → Baukasten / Zulieferer</strong> Motor, Getriebe & Chassis entwerfen oder sofort einkaufen.</li>
-            <li>2. Unter <strong>Konstruktion → Modelle</strong> Ihr erstes Fahrzeug konfigurieren und bepreisen.</li>
-            <li>3. Sobald es serienreif ist, unter <strong>Produktion</strong> Ihrem Werk zuweisen und Stückzahl festlegen.</li>
-          </ol>
-        </EraCard>
-      )}
     </div>
   );
 };

@@ -134,7 +134,7 @@ export const AnnualTop10Modal: React.FC = () => {
           />
           <StatPill
             label="Weltabsatz im Jahr"
-            value={`${formatNumber(selectedReport.totalGlobalYearUnits)} Stk`}
+            value={`${formatNumber(selectedReport.totalGlobalYearUnits)} Stück`}
             icon={<Award className="h-3.5 w-3.5" />}
           />
         </div>
@@ -201,7 +201,7 @@ export const AnnualTop10Modal: React.FC = () => {
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] font-mono-num">
                     <span className="font-bold text-[var(--text-primary)]">
-                      {formatNumber(entry.yearUnitsSold)} Fzg. ({sharePct} %)
+                      {formatNumber(entry.yearUnitsSold)} Autos ({sharePct} %)
                     </span>
                     <span className="text-[var(--text-muted)]">
                       Ø {formatCurrency(entry.avgPriceUsd)}

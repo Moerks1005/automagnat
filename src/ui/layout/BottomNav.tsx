@@ -3,11 +3,13 @@ import {
   Briefcase,
   Building2,
   Factory,
+  FastForward,
   Globe2,
   Wrench,
 } from 'lucide-react';
 import { useGameStore } from '../../store/useGameStore';
 import { useUiStore, type MainTab } from '../../store/useUiStore';
+import { useAdvanceQuarter } from '../hooks/useAdvanceQuarter';
 
 interface NavTabConfig {
   id: MainTab;
@@ -28,6 +30,8 @@ export const BottomNav: React.FC = () => {
   const setActiveTab = useUiStore((s) => s.setActiveTab);
   const gameState = useGameStore((s) => s.gameState);
   const pendingCommands = useGameStore((s) => s.pendingCommands);
+  const isProcessing = useGameStore((s) => s.isProcessing);
+  const handleAdvanceQuarter = useAdvanceQuarter();
 
   const inRdCount = gameState
     ? gameState.playerCompany.components.filter((c) => c.status === 'in_rd').length +
@@ -64,6 +68,31 @@ export const BottomNav: React.FC = () => {
       }}
       className="fixed inset-x-0 bottom-0 z-30 border-t shadow-[0_-4px_14px_rgba(0,0,0,0.12)]"
     >
+      {gameState && !gameState.gameOver && (
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-3 pt-2 pb-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('hq')}
+            className="font-ui min-w-0 flex-1 cursor-pointer text-left text-xs leading-tight text-[var(--text-secondary)]"
+          >
+            <span className="font-mono-num block font-bold text-[var(--text-primary)]">
+              {gameState.date.quarter}. Quartal {gameState.date.year}
+            </span>
+            {pendingCommands.length === 0
+              ? 'Noch nichts geplant'
+              : `${pendingCommands.length} ${pendingCommands.length === 1 ? 'Entscheidung' : 'Entscheidungen'} geplant`}
+          </button>
+          <button
+            type="button"
+            disabled={isProcessing}
+            onClick={() => void handleAdvanceQuarter()}
+            className="era-btn era-btn-primary min-h-[44px] shrink-0 px-4 text-sm"
+          >
+            <FastForward className="h-4 w-4 shrink-0" />
+            <span>{isProcessing ? 'Wird berechnet …' : 'Quartal beenden'}</span>
+          </button>
+        </div>
+      )}
       <div className="mx-auto grid w-full max-w-3xl grid-cols-5 overflow-hidden">
         {NAV_TABS.map((tab) => {
           const Icon = tab.icon;

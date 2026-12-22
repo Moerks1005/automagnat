@@ -1,15 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowUpRight,
   CheckCircle2,
   Clock,
   Factory,
   Globe,
   Lock,
-  Package,
   Plus,
-  Truck,
   Wrench,
   X,
 } from 'lucide-react';
@@ -28,7 +25,22 @@ import { resolveRegionName, resolveSupplierName } from '../../storage/namePackSe
 import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore } from '../../store/useUiStore';
+import { simWorkerClient } from '../../worker/client';
 import { BottomSheet } from '../components/BottomSheet';
+import { DemandHint } from '../components/DemandHint';
+import {
+  PlantGroupCard,
+  getFactoryImage,
+  getFactoryStatusInfo,
+  type PlannedPlant,
+  type PlantGroup,
+} from '../components/PlantGroupCard';
+import { Term } from '../components/Term';
+import {
+  countStock,
+  splitUnitsByCapacity,
+  suggestProductionUnits,
+} from '../lib/productionPlan';
 import {
   EraCard,
   SliderField,
@@ -51,18 +63,6 @@ const ALL_TIER_ORDER: FactoryTierId[] = [
   'assembly_line',
   'automated_line',
 ];
-
-function getFactoryStatusInfo(
-  factory: FactoryState
-): { tone: 'green' | 'yellow' | 'red'; label: string } {
-  if (factory.status === 'building') {
-    return { tone: 'yellow', label: `Im Bau (${factory.quartersRemaining} Q)` };
-  }
-  if (factory.status === 'retooling') {
-    return { tone: 'yellow', label: `Umrüstung (${factory.quartersRemaining} Q)` };
-  }
-  return { tone: 'green', label: 'Aktiv' };
-}
 
 function getEffectiveModelSuppliers(
   model: VehicleModel,
@@ -152,6 +152,10 @@ export const ProductionTab: React.FC = () => {
               (prevM.parentModelId ?? prevM.id) === (nextM.parentModelId ?? nextM.id)
           );
           effectiveAssignedModelId = cmd.payload.modelId;
+          // A newly assigned plant runs at full capacity unless told otherwise
+          if (cmd.payload.modelId !== null && effectiveTargetUnits === 0) {
+            effectiveTargetUnits = fac.capacityPerQuarter;
+          }
           if (cmd.payload.modelId === null) {
             effectiveTargetUnits = 0;
             effectiveVariantSplit = undefined;
@@ -253,6 +257,20 @@ export const ProductionTab: React.FC = () => {
 
   const availableModels = playerCompany.models.filter((m) => m.status !== 'discontinued');
 
+  const nameRegion = (id: string) =>
+    resolveRegionName(id, activePack, REGION_MAP.get(id)?.defaultName ?? id);
+
+  // One card per model, idle plants first because they cost money without earning any
+  const plantGroups: PlantGroup[] = [];
+  for (const entry of effectiveFactories) {
+    const model =
+      playerCompany.models.find((m) => m.id === entry.effectiveAssignedModelId) ?? null;
+    const group = plantGroups.find((g) => g.model?.id === model?.id);
+    if (group) group.plants.push(entry);
+    else plantGroups.push({ model, plants: [entry] });
+  }
+  plantGroups.sort((a, b) => Number(a.model !== null) - Number(b.model !== null));
+
   const openBuildSheet = () => {
     const defaultRegion = playerCompany.homeRegionId || STATIC_DATASET.regions[0].id;
     const regionLabel = resolveRegionName(
@@ -287,7 +305,12 @@ export const ProductionTab: React.FC = () => {
 
   const handleProductionTargetChange = (factory: FactoryState, targetUnits: number) => {
     const clamped = Math.max(0, Math.min(factory.capacityPerQuarter, Math.round(targetUnits)));
-    if (clamped === factory.targetProductionUnits) {
+    const hasQueuedAssignment = useGameStore
+      .getState()
+      .pendingCommands.some(
+        (c) => c.type === 'assignFactoryModel' && c.payload.factoryId === factory.id
+      );
+    if (clamped === factory.targetProductionUnits && !hasQueuedAssignment) {
       upsertCommand(
         (c) => c.type === 'setFactoryProduction' && c.payload.factoryId === factory.id,
         null
@@ -298,6 +321,52 @@ export const ProductionTab: React.FC = () => {
       (c) => c.type === 'setFactoryProduction' && c.payload.factoryId === factory.id,
       { type: 'setFactoryProduction', payload: { factoryId: factory.id, targetUnits: clamped } }
     );
+  };
+
+  const setGroupUnits = (plants: PlannedPlant[], units: number) => {
+    const shares = splitUnitsByCapacity(
+      units,
+      plants.map((p) => p.base.capacityPerQuarter)
+    );
+    plants.forEach((plant, i) => handleProductionTargetChange(plant.base, shares[i]));
+  };
+
+  // A new assignment starts with what will probably sell. Without a forecast it stays at full
+  // capacity, and an amount the player has chosen in the meantime is never overwritten.
+  const planUnitsForNewAssignment = async (modelId: string, plants: PlannedPlant[]) => {
+    const plantIds = new Set(plants.map((p) => p.base.id));
+    const hasChosenUnits = () =>
+      useGameStore
+        .getState()
+        .pendingCommands.some(
+          (c) => c.type === 'setFactoryProduction' && plantIds.has(c.payload.factoryId)
+        );
+    if (hasChosenUnits()) return;
+    try {
+      const { points } = await simWorkerClient.forecastModelSales({
+        state: gameState,
+        commands: useGameStore.getState().pendingCommands,
+        modelId,
+        priceFactors: [1],
+      });
+      const latest = useGameStore.getState();
+      const isStillPlanned = latest.pendingCommands.some(
+        (c) =>
+          c.type === 'assignFactoryModel' &&
+          plantIds.has(c.payload.factoryId) &&
+          c.payload.modelId === modelId
+      );
+      if (!points[0] || !isStillPlanned || hasChosenUnits()) return;
+      const capacity = plants.reduce((sum, p) => sum + p.base.capacityPerQuarter, 0);
+      const units = suggestProductionUnits(
+        points[0],
+        countStock(gameState.playerCompany, modelId),
+        capacity
+      );
+      if (units > 0) setGroupUnits(plants, units);
+    } catch {
+      // The hint below the slider still warns about too many cars
+    }
   };
 
   const handleVariantSplitChange = (
@@ -478,87 +547,18 @@ export const ProductionTab: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* Top KPI Summary */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-3 gap-2">
         <StatPill
-          label="Werke"
-          value={playerCompany.factories.length}
-          tone="accent"
-          icon={<Factory className="h-3 w-3" />}
-        />
-        <StatPill
-          label="Aktive Kapazität"
-          value={`${formatNumber(totalCapacity)}/Q`}
+          label={<Term id="capacity" />}
+          value={formatNumber(totalCapacity)}
           tone={totalCapacity > 0 ? 'default' : 'warn'}
         />
+        <StatPill label="Gebaut" value={formatNumber(totalLastProduced)} />
         <StatPill
-          label="Werks-Fixkosten"
-          value={`${formatCurrency(totalFixedCosts, { compact: true })}/Q`}
-          tone="default"
-        />
-        <StatPill
-          label="Ausstoß Vorquartal"
-          value={`${formatNumber(totalLastProduced)} Stk`}
-          tone={totalLastProduced > 0 ? 'good' : 'default'}
+          label={<Term id="fixedCosts" />}
+          value={formatCurrency(totalFixedCosts, { compact: true })}
         />
       </div>
-
-      {/* Build New Factory CTA */}
-      <button
-        type="button"
-        onClick={openBuildSheet}
-        className="era-btn era-btn-primary w-full text-sm"
-      >
-        <Plus className="h-4 w-4" />
-        <span>Neues Werk bauen</span>
-      </button>
-
-      {/* Commodity Price Indices Card */}
-      <EraCard
-        title="Rohstoff-Preisindizes"
-        subtitle="Basis 1900 = 100 · beeinflusst laufende Material- & Stückkosten"
-      >
-        <div className="grid grid-cols-2 gap-2">
-          {MVP_COMMODITIES.map(({ id, shortLabel }) => {
-            const val = gameState.commodityPrices[id] ?? 100;
-            const def = COMMODITY_MAP.get(id);
-            const rounded = Math.round(val);
-            const tone =
-              rounded >= 145
-                ? 'bad'
-                : rounded >= 115
-                  ? 'warn'
-                  : rounded <= 90
-                    ? 'good'
-                    : 'default';
-            const deltaPct = Math.round(val - 100);
-            const deltaText =
-              deltaPct === 0 ? '±0%' : `${deltaPct > 0 ? '+' : ''}${deltaPct}%`;
-
-            return (
-              <div
-                key={id}
-                title={def?.name ?? shortLabel}
-                className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2"
-              >
-                <div className="min-w-0">
-                  <div className="font-ui text-xs font-semibold text-[var(--text-primary)] truncate">
-                    {shortLabel}
-                  </div>
-                  <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
-                    {deltaText} vs. 1900
-                  </div>
-                </div>
-                <TrafficBadge
-                  status={tone === 'bad' ? 'red' : tone === 'warn' ? 'yellow' : 'green'}
-                  label={`${rounded}`}
-                  size="sm"
-                />
-              </div>
-            );
-          })}
-        </div>
-      </EraCard>
 
       {/* Queued New Factory Builds */}
       {queuedFactoryBuilds.length > 0 && (
@@ -599,174 +599,104 @@ export const ProductionTab: React.FC = () => {
         </div>
       )}
 
-      {/* Factories List */}
       <div className="space-y-3">
-        {effectiveFactories.map((entry) => {
-          const fac = entry.base;
-          const tierCfg = FACTORY_TIERS[fac.tier];
-          const statusInfo = getFactoryStatusInfo(fac);
-          const regionDef = REGION_MAP.get(fac.regionId);
-          const regionName = resolveRegionName(
-            fac.regionId,
-            activePack,
-            regionDef?.defaultName ?? fac.regionId
-          );
-          const model = entry.effectiveAssignedModelId
-            ? playerCompany.models.find((m) => m.id === entry.effectiveAssignedModelId) ?? null
-            : null;
-          const utilPct =
-            fac.capacityPerQuarter > 0
-              ? Math.min(100, Math.round((entry.effectiveTargetUnits / fac.capacityPerQuarter) * 100))
-              : 0;
+        {plantGroups.map((group) => (
+          <PlantGroupCard
+            key={group.model?.id ?? 'idle'}
+            group={group}
+            models={availableModels}
+            nameRegion={nameRegion}
+            onSelectPlant={handleSelectFactory}
+            onSetLoad={(loadPct) => {
+              for (const entry of group.plants) {
+                handleProductionTargetChange(
+                  entry.base,
+                  (entry.base.capacityPerQuarter * loadPct) / 100
+                );
+              }
+            }}
+            onAssignModel={(modelId) => {
+              for (const entry of group.plants) handleAssignModel(entry.base, modelId);
+              if (modelId) void planUnitsForNewAssignment(modelId, group.plants);
+            }}
+            demandHint={
+              group.model &&
+              group.model.status === 'active' &&
+              group.plants.some((p) => p.base.status === 'active') ? (
+                <DemandHint
+                  gameState={gameState}
+                  commands={pendingCommands}
+                  modelId={group.model.id}
+                  capacity={group.plants.reduce((sum, p) => sum + p.base.capacityPerQuarter, 0)}
+                  targetUnits={group.plants.reduce((sum, p) => sum + p.effectiveTargetUnits, 0)}
+                  onApply={(units) => setGroupUnits(group.plants, units)}
+                />
+              ) : null
+            }
+          />
+        ))}
+      </div>
 
-          const activeAllocEntries = Object.entries(entry.effectiveAllocations).filter(
-            ([, w]) => w > 0
-          );
-          const allocSum = activeAllocEntries.reduce((s, [, w]) => s + w, 0);
-          const topExports = activeAllocEntries
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 2)
-            .map(([rId, w]) => {
-              const rName = resolveRegionName(
-                rId,
-                activePack,
-                REGION_MAP.get(rId)?.defaultName ?? rId
-              );
-              const pct = allocSum > 0 ? Math.round((w / allocSum) * 100) : 0;
-              return `${rName} ${pct}%`;
-            });
+      {/* Build New Factory CTA */}
+      <button
+        type="button"
+        onClick={openBuildSheet}
+        className="era-btn era-btn-primary w-full text-sm"
+      >
+        <Plus className="h-4 w-4" />
+        <span>Neues Werk bauen</span>
+      </button>
 
-          return (
-            <EraCard
-              key={fac.id}
-              onClick={() => handleSelectFactory(fac.id)}
-              title={fac.name}
-              subtitle={`${regionName} · ${tierCfg.name}`}
-              headerRight={
+      {/* Commodity Price Indices Card */}
+      <EraCard
+        collapsible
+        title="Rohstoffpreise"
+        subtitle={MVP_COMMODITIES.map(({ id, shortLabel }) => {
+          const deltaPct = Math.round((gameState.commodityPrices[id] ?? 100) - 100);
+          return `${shortLabel} ${deltaPct >= 0 ? '+' : '−'}${Math.abs(deltaPct)} %`;
+        }).join(', ')}
+      >
+        <div className="grid grid-cols-2 gap-2">
+          {MVP_COMMODITIES.map(({ id, shortLabel }) => {
+            const val = gameState.commodityPrices[id] ?? 100;
+            const def = COMMODITY_MAP.get(id);
+            const rounded = Math.round(val);
+            const tone =
+              rounded >= 145
+                ? 'bad'
+                : rounded >= 115
+                  ? 'warn'
+                  : rounded <= 90
+                    ? 'good'
+                    : 'default';
+            const deltaPct = Math.round(val - 100);
+            const deltaText =
+              deltaPct === 0 ? '±0%' : `${deltaPct > 0 ? '+' : ''}${deltaPct}%`;
+
+            return (
+              <div
+                key={id}
+                title={def?.name ?? shortLabel}
+                className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2"
+              >
+                <div className="min-w-0">
+                  <div className="font-ui text-xs font-semibold text-[var(--text-primary)] truncate">
+                    {shortLabel}
+                  </div>
+                  <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
+                    {deltaText} seit 1900
+                  </div>
+                </div>
                 <TrafficBadge
-                  status={statusInfo.tone}
-                  label={statusInfo.label}
+                  status={tone === 'bad' ? 'red' : tone === 'warn' ? 'yellow' : 'green'}
+                  label={`${rounded}`}
                   size="sm"
                 />
-              }
-            >
-              <div className="space-y-2.5">
-                {/* Factory Tier / Construction Illustration */}
-                <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
-                  <img
-                    src={`${import.meta.env.BASE_URL}factories/${
-                      fac.status === 'building' || fac.status === 'retooling'
-                        ? 'state_construction.webp'
-                        : fac.tier === 'workshop'
-                          ? 'tier_workshop.webp'
-                          : fac.tier === 'batch_line'
-                            ? 'tier_batch_line.webp'
-                            : fac.tier === 'automated_line'
-                              ? 'tier_mega_plant.webp'
-                              : 'tier_assembly_line.webp'
-                    }`}
-                    alt={
-                      fac.status === 'building' || fac.status === 'retooling'
-                        ? `${tierCfg.name} (Bau / Umrüstung)`
-                        : tierCfg.name
-                    }
-                    loading="lazy"
-                    onError={(e) => {
-                      const img = e.currentTarget;
-                      const fallback = `${import.meta.env.BASE_URL}factories/tier_assembly_line.webp`;
-                      if (img.src !== fallback && fac.tier === 'automated_line') {
-                        img.src = fallback;
-                      } else {
-                        img.style.display = 'none';
-                      }
-                    }}
-                    className="mx-auto block h-auto max-h-52 w-full object-contain sm:max-h-60"
-                  />
-                </div>
-
-                {/* Pending Notices */}
-                {(entry.queuedUpgradeTier || entry.queuedModelSwitch) && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {entry.queuedModelSwitch && (
-                      <TrafficBadge
-                        status="yellow"
-                        size="sm"
-                        label={
-                          entry.willRetoolOnModelSwitch
-                            ? `Modellwechsel vorgemerkt (${tierCfg.retoolQuarters} Q Umrüstung)`
-                            : 'Modellzuweisung vorgemerkt'
-                        }
-                      />
-                    )}
-                    {entry.queuedUpgradeTier && (
-                      <TrafficBadge
-                        status="yellow"
-                        size="sm"
-                        label={`Ausbau -> ${FACTORY_TIERS[entry.queuedUpgradeTier].name} vorgemerkt`}
-                      />
-                    )}
-                  </div>
-                )}
-
-                {/* Assigned Model & Costs */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Package className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
-                    <span className="font-ui font-semibold text-[var(--text-primary)] truncate">
-                      {model ? model.name : 'Kein Modell zugewiesen'}
-                    </span>
-                    {model && model.status !== 'active' && (
-                      <span className="font-ui rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
-                        {model.status === 'in_rd' ? 'In F&E' : 'Facelift'}
-                      </span>
-                    )}
-                  </div>
-                  <span className="font-mono-num text-[var(--text-secondary)]">
-                    Fix: {formatCurrency(fac.fixedCostPerQuarterUsd)}/Q
-                  </span>
-                </div>
-
-                {/* Capacity Bar */}
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-[11px] font-ui text-[var(--text-secondary)]">
-                    <span>
-                      Auslastung: <strong className="font-mono-num">{utilPct}%</strong> ({entry.effectiveTargetUnits} / {fac.capacityPerQuarter} Stk/Q)
-                    </span>
-                    <span className="font-mono-num text-[var(--text-muted)]">
-                      Vorquartal: {fac.lastQuarterProducedUnits} Stk
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
-                    <div
-                      className="h-full transition-all"
-                      style={{
-                        width: `${utilPct}%`,
-                        backgroundColor:
-                          fac.status !== 'active'
-                            ? 'var(--status-yellow-border)'
-                            : 'var(--accent-primary)',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* Export Summary & Tap Hint */}
-                <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px] font-ui text-[var(--text-muted)]">
-                  <span className="flex items-center gap-1 truncate">
-                    <Truck className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">
-                      {topExports.length > 0 ? topExports.join(' · ') : 'Lokal (100%)'}
-                    </span>
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[var(--accent-text)]">
-                    Verwalten <ArrowUpRight className="h-3.5 w-3.5" />
-                  </span>
-                </div>
               </div>
-            </EraCard>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      </EraCard>
 
       {/* Factory Detail Bottom Sheet */}
       <BottomSheet
@@ -796,6 +726,11 @@ export const ProductionTab: React.FC = () => {
       >
         {selectedFactory && selectedEntry && (
           <div className="space-y-4">
+            <img
+              src={getFactoryImage(selectedFactory)}
+              alt={FACTORY_TIERS[selectedFactory.tier].name}
+              className="block h-32 w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4] object-cover object-[50%_65%]"
+            />
             {/* Status & Quick Metrics */}
             <div className="grid grid-cols-2 gap-2">
               <StatPill
@@ -808,18 +743,18 @@ export const ProductionTab: React.FC = () => {
                 }
               />
               <StatPill
-                label="Fixkosten / Q"
+                label={<Term id="fixedCosts" />}
                 value={formatCurrency(selectedFactory.fixedCostPerQuarterUsd)}
               />
               <StatPill
-                label="Max. Kapazität"
-                value={`${selectedFactory.capacityPerQuarter} Stk/Q`}
+                label={<Term id="capacity" />}
+                value={`${selectedFactory.capacityPerQuarter} pro Quartal`}
               />
               <StatPill
-                label="Regional-Lohnfaktor"
+                label="Lohnniveau"
                 value={`${Math.round(
                   (gameState.regionStates[selectedFactory.regionId]?.macro.wageIndex ?? 1) * 100
-                )}% · Arb. ×${FACTORY_TIERS[selectedFactory.tier].laborMultiplier}`}
+                )} %`}
               />
             </div>
 
@@ -830,13 +765,13 @@ export const ProductionTab: React.FC = () => {
                   <span>
                     {selectedFactory.status === 'building'
                       ? `Werk befindet sich noch ${selectedFactory.quartersRemaining} Quartal(e) im Bau.`
-                      : `Werk rüstet noch ${selectedFactory.quartersRemaining} Quartal(e) um (0 Stk Ausstoß, Fixkosten laufen weiter).`}
+                      : `Werk rüstet noch ${selectedFactory.quartersRemaining} Quartal(e) um (0 Stück Ausstoß, Fixkosten laufen weiter).`}
                   </span>
                 </div>
                 {selectedFactory.pendingTier && (
                   <p className="mt-1">
                     Zielstufe nach Abschluss: {FACTORY_TIERS[selectedFactory.pendingTier].name} (
-                    {FACTORY_TIERS[selectedFactory.pendingTier].capacityPerQuarter} Stk/Q).
+                    {FACTORY_TIERS[selectedFactory.pendingTier].capacityPerQuarter} pro Quartal).
                   </p>
                 )}
               </div>
@@ -844,20 +779,19 @@ export const ProductionTab: React.FC = () => {
 
             {/* 1. Modell zuweisen */}
             <EraCard
-              title="1. Modell zuweisen"
-              subtitle="Legt fest, welches Fahrzeugmodell in diesem Werk montiert wird"
+              title="Modell"
+              subtitle="Was dieses Werk baut"
             >
               {selectedFactory.assignedModelId === null ? (
                 <div className="mb-3 rounded-[var(--radius-control)] border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-3 py-2 font-ui text-xs text-[var(--status-green-text)]">
-                  Erstbelegung: Es fällt kein Umrüstungs-Stillstand an.
+                  Das Werk ist frei und kann sofort anfangen.
                 </div>
               ) : (
                 <div className="mb-3 rounded-[var(--radius-control)] border border-[var(--status-yellow-border)] bg-[var(--status-yellow-bg)] px-3 py-2 font-ui text-xs text-[var(--status-yellow-text)]">
-                  <strong>Hinweis Retooling:</strong> Ein Wechsel auf ein anderes Modell löst in
-                  dieser Werksstufe{' '}
+                  Bei einem anderen Modell braucht das Werk eine <Term id="retooling" /> und steht{' '}
                   <strong>{FACTORY_TIERS[selectedFactory.tier].retoolQuarters} Quartal(e)</strong>{' '}
-                  Produktionsstillstand bei laufenden Fixkosten (
-                  {formatCurrency(selectedFactory.fixedCostPerQuarterUsd)}/Q) aus.
+                  still. Die Fixkosten von {formatCurrency(selectedFactory.fixedCostPerQuarterUsd)}{' '}
+                  laufen weiter.
                 </div>
               )}
 
@@ -933,7 +867,7 @@ export const ProductionTab: React.FC = () => {
                             {model.name}
                           </span>
                           <span className="font-mono-num text-xs font-semibold text-[var(--text-primary)]">
-                            {formatCurrency(model.unitCostUsd)}/Stk
+                            {formatCurrency(model.unitCostUsd)} pro Stück
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-ui text-[var(--text-muted)]">
@@ -943,11 +877,11 @@ export const ProductionTab: React.FC = () => {
                               ? 'Serienreif'
                               : model.status === 'in_rd'
                                 ? 'In Entwicklung'
-                                : 'Facelift'}
+                                : 'Wird überarbeitet'}
                           </span>
                           {willTriggerRetool ? (
                             <span className="font-semibold text-[var(--status-yellow-text)]">
-                              +{FACTORY_TIERS[selectedFactory.tier].retoolQuarters} Q Retooling
+                              +{FACTORY_TIERS[selectedFactory.tier].retoolQuarters} Quartal(e) Umrüstung
                             </span>
                           ) : sameFamilySwitch && selectedFactory.assignedModelId !== model.id ? (
                             <span className="font-semibold text-[var(--status-green-text)]">
@@ -979,8 +913,7 @@ export const ProductionTab: React.FC = () => {
 
             {/* 2. Stückzahl-Slider & Varianten-Mix */}
             <EraCard
-              title="2. Produktionsmenge (Stückzahl)"
-              subtitle="Steuert den geplanten Quartalsausstoß dieses Werks"
+              title="Stückzahl"
             >
               {!assignedModel ? (
                 <p className="font-ui text-xs text-[var(--text-muted)]">
@@ -994,9 +927,9 @@ export const ProductionTab: React.FC = () => {
                     min={0}
                     max={selectedFactory.capacityPerQuarter}
                     step={1}
-                    unit=" Stk"
-                    leftLabel="0 Stk"
-                    rightLabel={`${selectedFactory.capacityPerQuarter} Stk (100%)`}
+                    unit=" Stück"
+                    leftLabel="0 Stück"
+                    rightLabel={`${selectedFactory.capacityPerQuarter} Stück (100%)`}
                     onChange={(val) => handleProductionTargetChange(selectedFactory, val)}
                   />
 
@@ -1046,7 +979,7 @@ export const ProductionTab: React.FC = () => {
                               Varianten-Mix auf dieser Linie
                             </div>
                             <div className="font-ui text-[11px] text-[var(--text-secondary)]">
-                              Verteilt die {formatNumber(selectedEntry.effectiveTargetUnits)} Stk ohne Umrüstung auf Basismodell & Varianten.
+                              Verteilt die {formatNumber(selectedEntry.effectiveTargetUnits)} Stück ohne Umrüstung auf Basismodell & Varianten.
                             </div>
                           </div>
                         </div>
@@ -1079,7 +1012,7 @@ export const ProductionTab: React.FC = () => {
                                     val
                                   )
                                 }
-                                formatValue={() => `${sharePct} % (~${estUnits} Stk)`}
+                                formatValue={() => `${sharePct} % (~${estUnits} Stück)`}
                               />
                             );
                           })}
@@ -1102,13 +1035,13 @@ export const ProductionTab: React.FC = () => {
                         <div className="flex justify-between gap-2">
                           <span className="text-[var(--text-secondary)]">Effektive Stückkosten (Werk):</span>
                           <span className="font-mono-num font-bold text-[var(--text-primary)]">
-                            {formatCurrency(effUnitCost)} / Stk
+                            {formatCurrency(effUnitCost)} / Stück
                           </span>
                         </div>
                         <div className="mt-1 flex justify-between gap-2">
                           <span className="text-[var(--text-secondary)]">Variable Produktionskosten:</span>
                           <span className="font-mono-num font-bold text-[var(--text-primary)]">
-                            {formatCurrency(totalVarCost)} / Q
+                            {formatCurrency(totalVarCost)} pro Quartal
                           </span>
                         </div>
                       </div>
@@ -1120,15 +1053,16 @@ export const ProductionTab: React.FC = () => {
 
             {/* 3. Export-Allokation */}
             <EraCard
-              title="3. Export-Allokation & Logistik"
-              subtitle="Verteilung der Werkproduktion auf Zielmärkte inkl. Fracht & Importzoll"
+              collapsible
+              title="Wohin die Autos gehen"
+              subtitle="Verteilung auf Regionen mit Fracht und Zoll"
               headerRight={
                 <button
                   type="button"
                   onClick={() => handleDistributeByDemand(selectedFactory, assignedModel)}
                   className="era-btn era-btn-secondary px-2.5 py-1 text-[11px]"
                 >
-                  Auto-Verteilung
+                  Automatisch
                 </button>
               }
             >
@@ -1152,7 +1086,7 @@ export const ProductionTab: React.FC = () => {
                     }
                     className="era-btn era-btn-secondary text-xs"
                   >
-                    100% Heimatwerk
+                    Alles hier verkaufen
                   </button>
                   <button
                     type="button"
@@ -1161,7 +1095,7 @@ export const ProductionTab: React.FC = () => {
                   >
                     <Globe className="h-3.5 w-3.5" />
                     <span>
-                      {showAllExportRegions ? 'Nur aktive Regionen' : 'Alle 14 Regionen zeigen'}
+                      {showAllExportRegions ? 'Nur aktive Regionen' : 'Alle Regionen zeigen'}
                     </span>
                   </button>
                 </div>
@@ -1211,7 +1145,7 @@ export const ProductionTab: React.FC = () => {
                           <strong className="font-mono-num">{formatCurrency(row.tariffPerUnit)}</strong>
                         </span>
                         <span>
-                          Logistik/Stk:{' '}
+                          Logistik pro Stück:{' '}
                           <strong className="font-mono-num text-[var(--text-primary)]">
                             {formatCurrency(row.totalLogisticsPerUnit)}
                           </strong>
@@ -1224,7 +1158,7 @@ export const ProductionTab: React.FC = () => {
 
                       <div className="mt-2">
                         <SliderField
-                          label={`Quote (${row.sharePct}% ≈ ${row.estUnits} Stk)`}
+                          label={`Quote (${row.sharePct}% ≈ ${row.estUnits} Stück)`}
                           value={row.weight}
                           min={0}
                           max={100}
@@ -1248,8 +1182,9 @@ export const ProductionTab: React.FC = () => {
 
             {/* 4. Werk ausbauen */}
             <EraCard
-              title="4. Werk ausbauen (Modernisierung)"
-              subtitle="Steigert Kapazität & senkt Stücklohnkosten — erhöht Fixkosten massiv!"
+              collapsible
+              title="Werk ausbauen"
+              subtitle="Mehr Autos und billigere Arbeit, aber höhere Fixkosten"
             >
               {(() => {
                 const currentIdx = ALL_TIER_ORDER.indexOf(selectedFactory.tier);
@@ -1274,6 +1209,7 @@ export const ProductionTab: React.FC = () => {
                       const canTrigger =
                         unlocked &&
                         selectedFactory.status === 'active' &&
+                        projectedCash >= upgradeCost &&
                         !isQueued;
 
                       return (
@@ -1287,7 +1223,7 @@ export const ProductionTab: React.FC = () => {
                                 {cfg.name}
                               </div>
                               <div className="font-mono-num text-xs text-[var(--text-secondary)]">
-                                Kapazität: {cfg.capacityPerQuarter} Stk/Q · Arbeitsfaktor:{' '}
+                                Kapazität: {cfg.capacityPerQuarter} pro Quartal · Arbeitsfaktor:{' '}
                                 {Math.round(cfg.laborMultiplier * 100)}%
                               </div>
                             </div>
@@ -1302,13 +1238,12 @@ export const ProductionTab: React.FC = () => {
                             <div className="flex items-center gap-1 font-bold">
                               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                               <span>
-                                Fixkosten steigen um +{formatCurrency(fixedDelta)}/Q auf{' '}
-                                {formatCurrency(cfg.fixedCostPerQuarterUsd)}/Q!
+                                Fixkosten steigen um {formatCurrency(fixedDelta)} auf{' '}
+                                {formatCurrency(cfg.fixedCostPerQuarterUsd)} pro Quartal
                               </span>
                             </div>
                             <div>
-                              Umrüstung (Retooling): <strong>{cfg.retoolQuarters} Quartale</strong>{' '}
-                              kompletter Produktionsstillstand!
+                              Umrüstung: Das Werk steht <strong>{cfg.retoolQuarters} Quartal(e)</strong> still.
                             </div>
                           </div>
 
@@ -1347,8 +1282,8 @@ export const ProductionTab: React.FC = () => {
 
                           {unlocked && projectedCash < upgradeCost && !isQueued && (
                             <p className="mt-1.5 font-ui text-[11px] font-semibold text-[var(--status-red-text)]">
-                              Achtung: Übersteigt aktuelle Barreserve ({formatCurrency(projectedCash)})
-                              — droht Notkredit!
+                              Ihre Kasse reicht nicht: Es fehlen{' '}
+                              {formatCurrency(upgradeCost - projectedCash)}.
                             </p>
                           )}
                         </div>
@@ -1367,11 +1302,11 @@ export const ProductionTab: React.FC = () => {
         open={buildSheetOpen}
         onOpenChange={setBuildSheetOpen}
         title="Neues Werk bauen"
-        subtitle="Standort in einer von 14 Weltregionen & Fertigungsstufe wählen"
+        subtitle="Größe und Standort wählen"
         footer={
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-ui">
-              <span className="text-[var(--text-secondary)]">Verfügbar (inkl. Vormerkungen):</span>
+              <span className="text-[var(--text-secondary)]">Kasse nach allen Plänen:</span>
               <span
                 className={`font-mono-num font-bold ${
                   projectedCash - FACTORY_TIERS[buildTier].buildCostUsd < 0
@@ -1385,13 +1320,18 @@ export const ProductionTab: React.FC = () => {
             </div>
             <button
               type="button"
-              disabled={!(FACTORY_TIERS[buildTier].availableFromYear <= currentYear)}
+              disabled={
+                FACTORY_TIERS[buildTier].availableFromYear > currentYear ||
+                projectedCash < FACTORY_TIERS[buildTier].buildCostUsd
+              }
               onClick={handleQueueBuildFactory}
               className="era-btn era-btn-primary w-full text-sm"
             >
               <Factory className="h-4 w-4" />
               <span>
-                Bau beauftragen ({formatCurrency(FACTORY_TIERS[buildTier].buildCostUsd)})
+                {projectedCash < FACTORY_TIERS[buildTier].buildCostUsd
+                  ? `Es fehlen ${formatCurrency(FACTORY_TIERS[buildTier].buildCostUsd - projectedCash)}`
+                  : `Bau beauftragen (${formatCurrency(FACTORY_TIERS[buildTier].buildCostUsd)})`}
               </span>
             </button>
           </div>
@@ -1404,7 +1344,7 @@ export const ProductionTab: React.FC = () => {
               htmlFor="new-factory-name"
               className="font-ui mb-1 block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]"
             >
-              Werksbezeichnung
+              Name des Werks
             </label>
             <input
               id="new-factory-name"
@@ -1419,7 +1359,7 @@ export const ProductionTab: React.FC = () => {
           {/* Tier Selection */}
           <div className="space-y-2">
             <div className="font-ui text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              Fertigungsstufe wählen
+              Größe
             </div>
             {eligibleBuildTiers.map((tierId) => {
               const cfg = FACTORY_TIERS[tierId];
@@ -1453,8 +1393,8 @@ export const ProductionTab: React.FC = () => {
                     )}
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-[11px] font-ui text-[var(--text-secondary)]">
-                    <span>Kapazität: {cfg.capacityPerQuarter}/Q</span>
-                    <span>Fix: {formatCurrency(cfg.fixedCostPerQuarterUsd)}/Q</span>
+                    <span>Kapazität: {cfg.capacityPerQuarter} pro Quartal</span>
+                    <span>Fix: {formatCurrency(cfg.fixedCostPerQuarterUsd)} pro Quartal</span>
                     <span>Bauzeit: {cfg.buildQuarters} Q</span>
                   </div>
                 </button>
@@ -1465,7 +1405,7 @@ export const ProductionTab: React.FC = () => {
           {/* 14 Regions Selection */}
           <div className="space-y-2">
             <div className="font-ui text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              Standortregion (alle 14 Weltregionen)
+              Standort
             </div>
             <div className="space-y-1.5">
               {STATIC_DATASET.regions.map((region) => {
@@ -1504,7 +1444,7 @@ export const ProductionTab: React.FC = () => {
                       <div className="font-ui text-[11px] text-[var(--text-muted)]">
                         Lohnfaktor {Math.round((rState?.macro.wageIndex ?? 1) * 100)}% · Zoll-Schutz{' '}
                         {Math.round(rState?.macro.importTariffPct ?? 0)}% · Markt{' '}
-                        {formatNumber(rState?.totalMarketSizeUnits ?? 0)} Fzg/Q
+                        {formatNumber(rState?.totalMarketSizeUnits ?? 0)} Autos pro Quartal
                       </div>
                     </div>
                     {isSelected && (
@@ -1518,9 +1458,9 @@ export const ProductionTab: React.FC = () => {
 
           {projectedCash - FACTORY_TIERS[buildTier].buildCostUsd < 10000 && (
             <div className="rounded-[var(--radius-control)] border border-[var(--status-red-border)] bg-[var(--status-red-bg)] p-3 font-ui text-xs text-[var(--status-red-text)]">
-              <strong>Liquiditätswarnung:</strong> Der Neubau zehrt Ihre Barreserve fast vollständig
-              auf. Achten Sie auf laufende Fixkosten während der Bauzeit von{' '}
-              {FACTORY_TIERS[buildTier].buildQuarters} Quartalen!
+              Nach diesem Bau ist Ihre Kasse fast leer. Bis das Werk in{' '}
+              {FACTORY_TIERS[buildTier].buildQuarters} Quartal(en) fertig ist, bringt es keine
+              Einnahmen.
             </div>
           )}
         </div>

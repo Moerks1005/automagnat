@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -32,6 +32,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   const activeTab = useUiStore((s) => s.activeTab);
   const setShowAutoFotoModal = useUiStore((s) => s.setShowAutoFotoModal);
   const lastReadMagazineQuarter = useUiStore((s) => s.lastReadMagazineQuarter);
+
+  // Every page starts at the top, also right after founding a company
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [activeTab]);
 
   if (!gameState) {
     return null;
@@ -142,7 +147,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           <div className="flex items-center justify-between gap-2 min-w-0 text-[11px] leading-tight">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
               <span className="font-mono-num shrink-0 font-bold text-[var(--accent-text)]">
-                {date.year} Q{date.quarter}
+                {date.quarter}. Quartal {date.year}
               </span>
               <span className="text-[var(--text-muted)]" aria-hidden="true">
                 ·
@@ -245,7 +250,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       </header>
 
       {/* Aktiver Tab-Inhalt */}
-      <main className="mx-auto w-full max-w-3xl flex-1 px-3 pt-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))] overflow-x-hidden">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-3 pt-3 pb-[calc(9rem+env(safe-area-inset-bottom))] overflow-x-hidden">
         {activeTab === 'hq' && <HqTab onOpenGameOver={onOpenGameOver} />}
         {activeTab === 'rd' && <RdTab />}
         {activeTab === 'production' && <ProductionTab />}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -44,6 +44,10 @@ import {
   computeCompanyCapabilities,
 } from '../../engine/modules/skillsWorkforce';
 import { isVehicleEquipmentTech } from '../../engine/modules/techApplication';
+import {
+  computePatentLicenseFeeUsd,
+  getMissingPrerequisites,
+} from '../../engine/modules/patents';
 import type {
   PlayerCommand,
   StartComponentRdPayload,
@@ -72,6 +76,11 @@ import {
   resolveSupplierName,
 } from '../../storage/namePackService';
 import { useGameStore } from '../../store/useGameStore';
+import {
+  loadModelDraft,
+  storeModelDraft,
+  type ModelDraft,
+} from '../../store/modelDraft';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore, type RdSubTab } from '../../store/useUiStore';
 import { simWorkerClient } from '../../worker/client';
@@ -82,10 +91,10 @@ import {
   MediaReviewEstimateCard,
   MediaReviewRangeBadge,
 } from '../components/MediaReviewCard';
-import { ModelSalesMarketingSheet } from '../components/ModelSalesMarketingSheet';
 import { RadarChart } from '../components/RadarChart';
 import { SkillTreePanel } from '../components/SkillTreePanel';
 import { TechTreeCanvas } from '../components/TechTreeCanvas';
+import { EngineDrawing } from '../components/EngineDrawing';
 import {
   EraCard,
   SegmentedTabs,
@@ -121,7 +130,7 @@ const COMPLIANCE_TAG_LABELS: Record<string, string> = {
   cord_tires: 'Cord-Reifen',
   balloon_tires: 'Ballonreifen',
   shaft_drive: 'Kardanwelle',
-  rac_tax_optimized: 'RAC-Langhuber',
+  rac_tax_optimized: 'Langhuber (spart Steuer)',
   mass_production: 'Fließband-Norm',
   high_compression: 'Hochverdichtung',
   front_bumpers: 'Stoßstangen',
@@ -271,7 +280,93 @@ export const RdTab: React.FC = () => {
   const [initialPriceUsd, setInitialPriceUsd] = useState(780);
   const [enabledRegionIds, setEnabledRegionIds] = useState<string[]>([]);
   const [modelPreview, setModelPreview] = useState<VehiclePreviewResult | null>(null);
-  const [salesMarketingModelId, setSalesMarketingModelId] = useState<string | null>(null);
+  const openSalesSheet = useUiStore((s) => s.openSalesSheet);
+
+  const [priceTouched, setPriceTouched] = useState(false);
+  const currentSaveId = useGameStore((s) => s.currentSaveId);
+  const [savedDraft, setSavedDraft] = useState<ModelDraft | null>(() =>
+    loadModelDraft(useGameStore.getState().currentSaveId)
+  );
+  // The design as it was when the assistant opened: only real changes are worth keeping
+  const draftBaselineRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!modelSheetOpen) {
+      draftBaselineRef.current = null;
+      return;
+    }
+    const design: ModelDraft['design'] = {
+      name: modelName,
+      bodyStyleId,
+      engineId: selectedEngineId,
+      transmissionId: selectedTransId,
+      chassisId: selectedChassisId,
+      interiorLevel,
+      bodyMaterial,
+      qaLevel,
+      cutCornersActive,
+      materialQuality,
+      workmanshipQuality,
+      tuningFocus,
+      paintFinish,
+      visualVariantIndex,
+      extraFeatures,
+      subsystemTechIds,
+      supplierKitIds,
+      // The suggested price follows the design and is no decision of the player
+      initialPriceUsd: priceTouched ? initialPriceUsd : 0,
+      enabledRegionIds,
+    };
+    const snapshot = JSON.stringify([design, variantLabel]);
+    draftBaselineRef.current ??= snapshot;
+    if (draftBaselineRef.current === snapshot) return;
+    const draft: ModelDraft = {
+      saveId: currentSaveId,
+      editingModelId: editingModel?.id ?? null,
+      variantParentId: variantParentModel?.id ?? null,
+      variantLabel,
+      step: modelStep,
+      priceTouched,
+      design,
+    };
+    storeModelDraft(draft);
+    setSavedDraft(draft);
+  }, [
+    modelSheetOpen,
+    modelStep,
+    currentSaveId,
+    editingModel,
+    variantParentModel,
+    variantLabel,
+    priceTouched,
+    modelName,
+    bodyStyleId,
+    selectedEngineId,
+    selectedTransId,
+    selectedChassisId,
+    interiorLevel,
+    bodyMaterial,
+    qaLevel,
+    cutCornersActive,
+    materialQuality,
+    workmanshipQuality,
+    tuningFocus,
+    paintFinish,
+    visualVariantIndex,
+    extraFeatures,
+    subsystemTechIds,
+    supplierKitIds,
+    initialPriceUsd,
+    enabledRegionIds,
+  ]);
+
+  // Until the player sets a price, suggest the one buyers consider fair
+  useEffect(() => {
+    const fairPriceUsd = modelPreview?.fairPriceUsd;
+    if (modelSheetOpen && !priceTouched && fairPriceUsd) {
+      setInitialPriceUsd(Math.round(fairPriceUsd / 10) * 10);
+    }
+  }, [modelSheetOpen, priceTouched, modelPreview?.fairPriceUsd]);
 
   // Suppliers Filter State
   const [supplierOnlyAvailable, setSupplierOnlyAvailable] = useState(true);
@@ -450,7 +545,7 @@ export const RdTab: React.FC = () => {
     } else if (type === 'transmission') {
       setCompName(`Getriebe Typ ${nextIdx}`);
     } else {
-      setCompName(`Chassis Typ ${nextIdx}`);
+      setCompName(`Fahrgestell Typ ${nextIdx}`);
     }
     setCompSheetOpen(true);
   };
@@ -488,6 +583,42 @@ export const RdTab: React.FC = () => {
     setCompSheetOpen(false);
   };
 
+  const discardDraft = () => {
+    storeModelDraft(null);
+    setSavedDraft(null);
+  };
+
+  const resumeDraft = (draft: ModelDraft) => {
+    const { design } = draft;
+    const findModel = (id: string | null) =>
+      playerCompany.models.find((m) => m.id === id) ?? null;
+    setEditingModel(findModel(draft.editingModelId));
+    setVariantParentModel(findModel(draft.variantParentId));
+    setVariantLabel(draft.variantLabel);
+    setModelName(design.name);
+    setBodyStyleId(design.bodyStyleId);
+    setSelectedEngineId(design.engineId);
+    setSelectedTransId(design.transmissionId);
+    setSelectedChassisId(design.chassisId);
+    setInteriorLevel(design.interiorLevel);
+    setBodyMaterial(design.bodyMaterial);
+    setQaLevel(design.qaLevel);
+    setCutCornersActive(design.cutCornersActive);
+    setMaterialQuality(design.materialQuality);
+    setWorkmanshipQuality(design.workmanshipQuality);
+    setTuningFocus(design.tuningFocus);
+    setPaintFinish(design.paintFinish);
+    setVisualVariantIndex(design.visualVariantIndex);
+    setExtraFeatures(design.extraFeatures);
+    setSubsystemTechIds(design.subsystemTechIds);
+    setSupplierKitIds(design.supplierKitIds);
+    setPriceTouched(draft.priceTouched);
+    if (draft.priceTouched) setInitialPriceUsd(design.initialPriceUsd);
+    setEnabledRegionIds(design.enabledRegionIds);
+    setModelStep(draft.step);
+    setModelSheetOpen(true);
+  };
+
   const openNewModelSheet = () => {
     setEditingModel(null);
     setVariantParentModel(null);
@@ -519,7 +650,7 @@ export const RdTab: React.FC = () => {
     setExtraFeatures([]);
     setSubsystemTechIds([]);
     setSupplierKitIds([]);
-    setInitialPriceUsd(780);
+    setPriceTouched(false);
     setEnabledRegionIds([playerCompany.homeRegionId]);
     setModelStep(1);
     setModelSheetOpen(true);
@@ -546,6 +677,7 @@ export const RdTab: React.FC = () => {
     setExtraFeatures(model.extraFeatures ? [...model.extraFeatures] : []);
     setSubsystemTechIds(model.subsystemTechIds.filter(isVehicleEquipmentTech));
     setSupplierKitIds([...model.supplierKitIds]);
+    setPriceTouched(true);
     setInitialPriceUsd(
       model.regionalPrices[playerCompany.homeRegionId] ??
         Math.round(model.unitCostUsd * 1.35)
@@ -586,6 +718,7 @@ export const RdTab: React.FC = () => {
     setSupplierKitIds([...parent.supplierKitIds]);
     const baseHomePrice =
       parent.regionalPrices[playerCompany.homeRegionId] ?? Math.round(parent.unitCostUsd * 1.35);
+    setPriceTouched(true);
     setInitialPriceUsd(Math.max(100, baseHomePrice + 120));
     const enabled = Object.entries(parent.regionalSalesEnabled)
       .filter(([, on]) => on)
@@ -688,11 +821,27 @@ export const RdTab: React.FC = () => {
         },
       });
     }
+    discardDraft();
     setModelSheetOpen(false);
   };
 
   const hasAllCoreComponents =
     engines.length > 0 && transmissions.length > 0 && chassises.length > 0;
+
+  // Parts or base models can disappear while a draft waits
+  const draftParts = savedDraft
+    ? [savedDraft.design.engineId, savedDraft.design.transmissionId, savedDraft.design.chassisId]
+    : [];
+  const draftBases = savedDraft
+    ? [savedDraft.editingModelId, savedDraft.variantParentId].filter((id) => id !== null)
+    : [];
+  const resumableDraft =
+    savedDraft &&
+    !modelSheetOpen &&
+    draftParts.every((id) => playerCompany.components.some((c) => c.id === id)) &&
+    draftBases.every((id) => playerCompany.models.some((m) => m.id === id))
+      ? savedDraft
+      : null;
 
   // Helpers for live configurator preview
   const selectedEngineComp = engines.find((c) => c.id === selectedEngineId);
@@ -769,7 +918,7 @@ export const RdTab: React.FC = () => {
       if (rac > threshold) {
         configuratorRegWarnings.push({
           region: overlapRegions.map(resolveReg).join(', '),
-          text: `${regDef.name}: ${rac.toFixed(1)} RAC-PS über Limit ${threshold}`,
+          text: `${regDef.name}: ${rac.toFixed(1)} Steuer-PS über dem Grenzwert ${threshold}`,
           isBan: false,
         });
       }
@@ -830,7 +979,7 @@ export const RdTab: React.FC = () => {
           {
             value: 'patents',
             label: 'Forschung',
-            badge: playerCompany.activeTechProject ? 'Aktiv' : undefined,
+            badge: playerCompany.activeTechProject ? '●' : undefined,
           },
           {
             value: 'suppliers',
@@ -840,7 +989,7 @@ export const RdTab: React.FC = () => {
           },
           {
             value: 'skills',
-            label: 'Personal',
+            label: 'Kompetenz',
             badge: unlockableSkillCount > 0 ? unlockableSkillCount : undefined,
           },
         ]}
@@ -852,20 +1001,49 @@ export const RdTab: React.FC = () => {
       {/* ==================== SUB-TAB 1: MODELLE ==================== */}
       {rdSubTab === 'models' && (
         <div className="flex flex-col gap-3">
-          <EraCard
-            title="Fahrzeug-Modelle & Facelifts"
-            subtitle="Kombinieren Sie Motor, Getriebe, Chassis, Ausstattung und Zulieferer-Kits"
-          >
+          {resumableDraft && (
+            <EraCard
+              variant="accent"
+              title="Angefangener Entwurf"
+              subtitle={`„${resumableDraft.design.name}“, Schritt ${resumableDraft.step} von 4`}
+            >
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => resumeDraft(resumableDraft)}
+                  className="era-btn era-btn-primary flex-1 text-sm"
+                >
+                  Weiter entwerfen
+                </button>
+                <button
+                  type="button"
+                  onClick={discardDraft}
+                  className="era-btn era-btn-secondary px-3 text-xs"
+                >
+                  Verwerfen
+                </button>
+              </div>
+            </EraCard>
+          )}
+          <div>
             {!hasAllCoreComponents ? (
               <div className="flex flex-col gap-2.5 rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--bg-elevated)] p-3">
                 <div className="flex items-start gap-2 text-xs font-ui text-[var(--text-primary)]">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-yellow-text)]" />
                   <div>
                     <div className="font-bold">
-                      Noch nicht alle Kernkomponenten vorhanden
+                      Für ein Auto fehlen noch Bauteile
                     </div>
                     <p className="mt-0.5 text-[var(--text-secondary)]">
-                      Vorhanden: {engines.length} Motoren · {transmissions.length} Getriebe · {chassises.length} Chassis. Entwickeln Sie eigene Bauteile oder kaufen Sie sofort bei Zulieferern!
+                      {[
+                        engines.length === 0 ? 'ein Motor' : null,
+                        transmissions.length === 0 ? 'ein Getriebe' : null,
+                        chassises.length === 0 ? 'ein Fahrgestell' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                      . Selbst entwickeln geht immer, kaufen nur, wenn ein Zulieferer das Teil schon
+                      anbietet.
                     </p>
                   </div>
                 </div>
@@ -876,7 +1054,7 @@ export const RdTab: React.FC = () => {
                     className="era-btn era-btn-primary text-xs"
                   >
                     <Wrench className="h-4 w-4" />
-                    <span>Zum Baukasten</span>
+                    <span>Bauteile entwickeln</span>
                   </button>
                   <button
                     type="button"
@@ -884,7 +1062,7 @@ export const RdTab: React.FC = () => {
                     className="era-btn era-btn-secondary text-xs"
                   >
                     <ShoppingBag className="h-4 w-4" />
-                    <span>Zum Zulieferer-Katalog</span>
+                    <span>Bauteile kaufen</span>
                   </button>
                 </div>
               </div>
@@ -895,10 +1073,10 @@ export const RdTab: React.FC = () => {
                 className="era-btn era-btn-primary w-full min-h-[48px]"
               >
                 <Plus className="h-5 w-5" />
-                <span>Neues Fahrzeugmodell entwerfen</span>
+                <span>Neues Modell entwerfen</span>
               </button>
             )}
-          </EraCard>
+          </div>
 
           {queuedModels.length > 0 && (
             <div
@@ -915,7 +1093,7 @@ export const RdTab: React.FC = () => {
                     ? `Neuentwurf „${c.payload.name}“`
                     : c.type === 'createModelVariant'
                       ? `Variante „${c.payload.name || c.payload.variantLabel}“`
-                      : `Facelift`
+                      : 'Überarbeitung'
                 )
                 .join(', ')}{' '}
               — startet beim nächsten Quartalswechsel.
@@ -988,7 +1166,7 @@ export const RdTab: React.FC = () => {
                     model.status === 'active'
                       ? 'Serienreif'
                       : model.status === 'facelift'
-                        ? 'Facelift in F&E'
+                        ? 'Wird überarbeitet'
                         : model.status === 'in_rd'
                           ? 'In Entwicklung'
                           : 'Eingestellt';
@@ -1027,7 +1205,7 @@ export const RdTab: React.FC = () => {
                     >
                       <EraCard
                         title={model.name}
-                        subtitle={`${body?.name ?? model.bodyStyleId} · ${model.bodyMaterial === 'all_steel' ? 'Ganzstahl' : 'Holz/Stahl'} · Alter ${model.ageQuarters} Q`}
+                        subtitle={`${body?.name ?? model.bodyStyleId} · ${model.bodyMaterial === 'all_steel' ? 'Ganzstahl' : 'Holz/Stahl'} · seit ${model.ageQuarters} Quartalen im Verkauf`}
                         headerRight={
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
                             <MediaReviewBadge review={model.mediaReview} />
@@ -1062,7 +1240,7 @@ export const RdTab: React.FC = () => {
                                 value={`${model.safetyStars.toFixed(1)} ★`}
                               />
                               <StatPill
-                                label="RAC-PS / Gew."
+                                label="Steuer-PS / Gewicht"
                                 value={`${model.racHorsepower.toFixed(1)} · ${model.weightKg}kg`}
                               />
                             </div>
@@ -1071,7 +1249,7 @@ export const RdTab: React.FC = () => {
                           {(model.status === 'in_rd' || model.status === 'facelift') && (
                             <div>
                               <div className="font-mono-num flex justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
-                                <span>F&E-Fortschritt</span>
+                                <span>Fortschritt der Entwicklung</span>
                                 <span>
                                   {Math.round(model.rdProgress)} / {model.rdRequired} Pkt. ({rdPct} %)
                                 </span>
@@ -1097,7 +1275,7 @@ export const RdTab: React.FC = () => {
                             )}
                             {model.platformSharingDiscountPct > 0 && (
                               <span className="rounded-full border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-2 py-0.5 font-semibold text-[var(--status-green-text)]">
-                                Plattform -{model.platformSharingDiscountPct}% F&E
+                                {model.platformSharingDiscountPct} % Entwicklung gespart
                               </span>
                             )}
                             {activeCampaignCount > 0 && (
@@ -1127,44 +1305,44 @@ export const RdTab: React.FC = () => {
                               </span>
                             )}
                             <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
-                              QS {Math.round(model.qaLevel * 100)} % · {enabledRegs.length} Märkte · Absatz gesamt: {formatNumber(model.cumulativeUnitsSold)}
+                              Prüfung {Math.round(model.qaLevel * 100)} % · {enabledRegs.length} Märkte · Absatz gesamt: {formatNumber(model.cumulativeUnitsSold)}
                             </span>
                           </div>
 
                           {model.status !== 'discontinued' && (
-                            <div className="flex flex-wrap gap-2 pt-1">
+                            <div className="grid grid-cols-2 gap-2 pt-1">
                               {model.status === 'active' &&
                                 !playerCompany.factories.some((f) => f.assignedModelId === model.id) && (
                                   <button
                                     type="button"
                                     onClick={() => setActiveTab('production')}
-                                    className="era-btn era-btn-primary w-full text-xs"
+                                    className="era-btn era-btn-primary col-span-2 text-xs"
                                   >
                                     <Hammer className="h-3.5 w-3.5" />
-                                    <span>Im Werk zur Produktion zuweisen →</span>
+                                    <span>Einem Werk zuweisen</span>
                                   </button>
                                 )}
                               {model.status !== 'in_rd' && (
                                 <button
                                   type="button"
-                                  onClick={() => setSalesMarketingModelId(model.id)}
-                                  className="era-btn era-btn-primary flex-1 text-xs"
+                                  onClick={() => openSalesSheet(model.id)}
+                                  className="era-btn era-btn-primary px-2 text-xs"
                                 >
                                   <Megaphone className="h-3.5 w-3.5" />
-                                  <span>Preis & Marketing</span>
+                                  <span>Preis und Werbung</span>
                                 </button>
                               )}
                               <button
                                 type="button"
                                 disabled={isFaceliftQueued || isDiscontinueQueued}
                                 onClick={() => openFaceliftSheet(model)}
-                                className="era-btn era-btn-secondary flex-1 text-xs"
+                                className="era-btn era-btn-secondary px-2 text-xs"
                               >
                                 <RefreshCw className="h-3.5 w-3.5" />
                                 <span>
                                   {isFaceliftQueued
-                                    ? 'Facelift vorgemerkt'
-                                    : 'Facelift / Umbau'}
+                                    ? 'Überarbeitung geplant'
+                                    : 'Überarbeiten'}
                                 </span>
                               </button>
                               {!model.parentModelId && model.status !== 'in_rd' && (
@@ -1188,7 +1366,7 @@ export const RdTab: React.FC = () => {
                                     <Lock className="h-3.5 w-3.5" />
                                   )}
                                   <span>
-                                    {variantsTechUnlocked ? 'Variante' : 'Variante (1908)'}
+                                    {variantsTechUnlocked ? 'Variante' : 'Variante, ab 1908'}
                                   </span>
                                 </button>
                               )}
@@ -1224,33 +1402,29 @@ export const RdTab: React.FC = () => {
       {rdSubTab === 'components' && (
         <div className="flex flex-col gap-3">
           <EraCard
-            title="Komponenten-Baukasten"
-            subtitle="Entwickeln Sie eigene Motoren, Getriebe und Fahrgestelle in der F&E"
+            title="Eigene Bauteile entwickeln"
           >
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => openComponentSheet('engine')}
-                className="era-btn era-btn-primary text-xs"
+                className="era-btn era-btn-primary px-1 text-xs"
               >
-                <Plus className="h-4 w-4" />
                 <span>Neuer Motor</span>
               </button>
               <button
                 type="button"
                 onClick={() => openComponentSheet('transmission')}
-                className="era-btn era-btn-primary text-xs"
+                className="era-btn era-btn-primary px-1 text-xs"
               >
-                <Plus className="h-4 w-4" />
                 <span>Neues Getriebe</span>
               </button>
               <button
                 type="button"
                 onClick={() => openComponentSheet('chassis')}
-                className="era-btn era-btn-primary text-xs"
+                className="era-btn era-btn-primary px-1 text-xs"
               >
-                <Plus className="h-4 w-4" />
-                <span>Neues Chassis</span>
+                <span>Neues Fahrgestell</span>
               </button>
             </div>
           </EraCard>
@@ -1280,18 +1454,18 @@ export const RdTab: React.FC = () => {
           {playerCompany.components.length === 0 ? (
             <EraCard variant="subtle">
               <p className="font-ui py-3 text-center text-xs text-[var(--text-muted)]">
-                Noch keine Bauteile im Bestand. Starten Sie eine Eigenentwicklung oder kaufen Sie fertige Aggregate im Tab „Zulieferer“.
+                Noch keine Bauteile im Bestand. Starten Sie eine Eigenentwicklung oder kaufen Sie fertige Teile im Tab „Einkauf“.
               </p>
             </EraCard>
           ) : (
             <div className="flex flex-col gap-2.5">
-              {playerCompany.components.map((comp) => {
+              {[...playerCompany.components].reverse().map((comp) => {
                 const typeLabel =
                   comp.type === 'engine'
                     ? 'Motor'
                     : comp.type === 'transmission'
                       ? 'Getriebe'
-                      : 'Chassis';
+                      : 'Fahrgestell';
                 const pct =
                   comp.rdRequired > 0
                     ? Math.min(100, Math.round((comp.rdProgress / comp.rdRequired) * 100))
@@ -1300,6 +1474,7 @@ export const RdTab: React.FC = () => {
                 return (
                   <EraCard
                     key={comp.id}
+                    collapsible
                     title={comp.name}
                     subtitle={`${typeLabel}${
                       comp.isSupplierPart && comp.supplierId
@@ -1310,7 +1485,7 @@ export const RdTab: React.FC = () => {
                       <TrafficBadge
                         size="sm"
                         status={comp.status === 'ready' ? 'green' : 'yellow'}
-                        label={comp.status === 'ready' ? 'Serienreif' : `F&E ${pct}%`}
+                        label={comp.status === 'ready' ? 'Serienreif' : `Entwicklung ${pct}%`}
                       />
                     }
                   >
@@ -1337,7 +1512,7 @@ export const RdTab: React.FC = () => {
                                 {em.horsepowerPs} PS · {em.torqueNm} Nm
                               </span>
                               <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
-                                Block {em.blockSizeClass} ({em.blockLengthCm}×{em.blockWidthCm} cm) · {comp.racHorsepower.toFixed(1)} RAC
+                                Block {em.blockSizeClass} ({em.blockLengthCm}×{em.blockWidthCm} cm) · {comp.racHorsepower.toFixed(1)} Steuer-PS
                               </span>
                             </>
                           );
@@ -1413,14 +1588,14 @@ export const RdTab: React.FC = () => {
       {rdSubTab === 'suppliers' && (
         <div className="flex flex-col gap-3">
           <EraCard
-            title={`Zulieferer-Katalog (${STATIC_DATASET.suppliers.length} historische Partner)`}
-            subtitle="Make-or-Buy: Sofort einsatzbereite Aggregate und Ausstattungspakete ohne F&E-Wartezeit"
+            title="Teile von Zulieferern"
+            subtitle="Fertige Teile: sofort da, aber teurer pro Auto"
             headerRight={<ShoppingBag className="h-4 w-4 text-[var(--accent-text)]" />}
           >
             <div className="flex flex-col gap-2.5">
               <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs">
                 <span className="font-ui font-semibold text-[var(--text-primary)]">
-                  Nur ab {currentYear} verfügbare Zulieferer & Teile zeigen
+                  Nur Teile zeigen, die es {currentYear} schon gibt
                 </span>
                 <input
                   type="checkbox"
@@ -1436,8 +1611,8 @@ export const RdTab: React.FC = () => {
                     { id: 'all', label: 'Alle' },
                     { id: 'engine', label: 'Motoren' },
                     { id: 'transmission', label: 'Getriebe' },
-                    { id: 'chassis', label: 'Chassis' },
-                    { id: 'subsystem_kit', label: 'Kits' },
+                    { id: 'chassis', label: 'Fahrgestell' },
+                    { id: 'subsystem_kit', label: 'Pakete' },
                   ] as const
                 ).map((tab) => {
                   const active = supplierTypeFilter === tab.id;
@@ -1528,8 +1703,8 @@ export const RdTab: React.FC = () => {
                           : off.componentType === 'transmission'
                             ? 'Getriebe'
                             : off.componentType === 'chassis'
-                              ? 'Chassis'
-                              : 'Einbau-Kit';
+                              ? 'Fahrgestell'
+                              : 'Ausstattung';
 
                       return (
                         <div
@@ -1547,7 +1722,7 @@ export const RdTab: React.FC = () => {
                                 </span>
                                 <span>Ab {off.availableFromYear}</span>
                                 <span className="font-mono-num font-bold text-[var(--accent-text)]">
-                                  {formatCurrency(off.unitPriceUsd)} / Fzg.
+                                  {formatCurrency(off.unitPriceUsd)} pro Auto
                                 </span>
                               </div>
                             </div>
@@ -1574,7 +1749,7 @@ export const RdTab: React.FC = () => {
 
                           {off.componentType === 'subsystem_kit' && (
                             <p className="font-ui text-[11px] text-[var(--text-muted)]">
-                              Hinweis: Im Modell-Konfigurator direkt als Kit wählbar oder per 1-Klick-Kauf als Chassis-Paket ins Lager übernehmen.
+                              Dieses Paket können Sie auch beim Entwerfen eines Modells auswählen.
                             </p>
                           )}
 
@@ -1614,7 +1789,7 @@ export const RdTab: React.FC = () => {
                             ) : (
                               <>
                                 <ShoppingBag className="h-3.5 w-3.5" />
-                                <span>Sofort einkaufen (ohne F&E-Wartezeit)</span>
+                                <span>Sofort einkaufen</span>
                               </>
                             )}
                           </button>
@@ -1634,22 +1809,22 @@ export const RdTab: React.FC = () => {
         <div className="flex flex-col gap-3">
           {/* F&E Budget */}
           <EraCard
-            title="Technik & Patente · F&E-Budget"
+            title="Technik & Patente · Entwicklungsbudget"
             subtitle="Steuert das Forschungstempo für Technologien, Bauteile und Fahrzeugmodelle"
             headerRight={<FlaskConical className="h-4 w-4 text-[var(--accent-text)]" />}
           >
             <div className="flex flex-col gap-2.5">
               <SliderField
-                label="Quartalsbudget F&E"
+                label="Geld für Entwicklung pro Quartal"
                 value={rdBudgetDraft}
                 min={0}
                 max={Math.max(25000, playerCompany.rdBudgetUsd * 2)}
                 step={250}
                 onChange={setRdBudgetDraft}
                 formatValue={(v) => formatCurrency(v)}
-                leftLabel="$0 (F&E Stopp)"
+                leftLabel="$0, alles steht"
                 rightLabel={formatCurrency(Math.max(25000, playerCompany.rdBudgetUsd * 2))}
-                hint={`Geschätzte Forschungsleistung: ca. ${estimatedRdPointsPerQ} F&E-Punkte / Quartal`}
+                hint={`Geschätzte Forschungsleistung: ca. ${estimatedRdPointsPerQ} Entwicklungspunkte pro Quartal`}
               />
 
               <button
@@ -1670,8 +1845,8 @@ export const RdTab: React.FC = () => {
                 <Check className="h-4 w-4" />
                 <span>
                   {rdBudgetDraft === queuedBudgets.rdBudgetUsd
-                    ? `Aktuelles F&E-Budget: ${formatCurrency(queuedBudgets.rdBudgetUsd)}/Q`
-                    : `Neues F&E-Budget (${formatCurrency(rdBudgetDraft)}/Q) vormerken`}
+                    ? `Aktuelles Entwicklungsbudget: ${formatCurrency(queuedBudgets.rdBudgetUsd)} pro Quartal`
+                    : `Neues Entwicklungsbudget (${formatCurrency(rdBudgetDraft)} pro Quartal) vormerken`}
                 </span>
               </button>
             </div>
@@ -1827,7 +2002,7 @@ export const RdTab: React.FC = () => {
                               [patent.techId]: { ...draft, royalty: val },
                             }))
                           }
-                          formatValue={(v) => `${formatCurrency(v)}/Fzg.`}
+                          formatValue={(v) => `${formatCurrency(v)} pro Auto`}
                         />
                       )}
 
@@ -1859,8 +2034,9 @@ export const RdTab: React.FC = () => {
           {/* KI-Patente lizenzieren */}
           {aiPatents.length > 0 && (
             <EraCard
-              title={`Fremd- & KI-Patente (${aiPatents.length})`}
-              subtitle="Sparen Sie F&E-Zeit durch Lizenznahme — sofern der Wettbewerber lizenziert"
+              collapsible
+              title={`Patente der Rivalen (${aiPatents.length})`}
+              subtitle="Technik gegen Gebühr nutzen, statt sie selbst zu erforschen"
             >
               <div className="flex flex-col gap-2">
                 {aiPatents.map((patent) => {
@@ -1884,8 +2060,20 @@ export const RdTab: React.FC = () => {
                     patent.policy === 'regional_exclusive' &&
                     ownerCompany?.homeRegionId === playerCompany.homeRegionId;
                   const isExclusive = patent.policy === 'exclusive';
+                  const feeUsd = computePatentLicenseFeeUsd(tech);
+                  const missingTechs = getMissingPrerequisites(
+                    tech,
+                    playerCompany.unlockedTechIds,
+                    STATIC_DATASET
+                  );
+                  const tooExpensive = playerCompany.cashUsd < feeUsd;
                   const canLicense =
-                    !alreadyUnlocked && !alreadyQueued && !isExclusive && !blockedRegional;
+                    !alreadyUnlocked &&
+                    !alreadyQueued &&
+                    !isExclusive &&
+                    !blockedRegional &&
+                    missingTechs.length === 0 &&
+                    !tooExpensive;
 
                   return (
                     <div
@@ -1901,7 +2089,7 @@ export const RdTab: React.FC = () => {
                             Inhaber: {ownerName} · Gebühr:{' '}
                             {isExclusive
                               ? 'Keine Vergabe'
-                              : `${formatCurrency(patent.royaltyPerUnitUsd)}/Fzg.`}
+                              : `${formatCurrency(feeUsd)} einmalig, dann ${formatCurrency(patent.royaltyPerUnitUsd)} pro Auto`}
                           </div>
                         </div>
                         <TrafficBadge
@@ -1943,7 +2131,11 @@ export const RdTab: React.FC = () => {
                               ? 'Vom Inhaber exklusiv gesperrt'
                               : blockedRegional
                                 ? 'Im Heimatmarkt des Inhabers gesperrt'
-                                : `Lizenz erwerben (${formatCurrency(patent.royaltyPerUnitUsd)}/Fzg.)`}
+                                : missingTechs.length > 0
+                                  ? `Zuerst erforschen: ${missingTechs.join(', ')}`
+                                  : tooExpensive
+                                    ? `Zu teuer (${formatCurrency(feeUsd)})`
+                                    : `Lizenz für ${formatCurrency(feeUsd)} kaufen`}
                         </button>
                       )}
                     </div>
@@ -1961,12 +2153,12 @@ export const RdTab: React.FC = () => {
         onOpenChange={setCompSheetOpen}
         title={
           compType === 'engine'
-            ? 'Motor-Konstruktion'
+            ? 'Motor entwerfen'
             : compType === 'transmission'
-              ? 'Getriebe-Konstruktion'
-              : 'Chassis-Konstruktion'
+              ? 'Getriebe entwerfen'
+              : 'Fahrgestell entwerfen'
         }
-        subtitle="Live-Vorschau über Simulations-Worker"
+        subtitle="Werte ändern sich sofort mit"
         footer={
           <button
             type="button"
@@ -1974,7 +2166,7 @@ export const RdTab: React.FC = () => {
             className="era-btn era-btn-primary w-full min-h-[48px]"
           >
             <Hammer className="h-4 w-4" />
-            <span>In F&E in Auftrag geben</span>
+            <span>Entwicklung starten</span>
           </button>
         }
       >
@@ -2019,28 +2211,28 @@ export const RdTab: React.FC = () => {
                   <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
                     <div className="font-ui text-[10px] text-[var(--text-muted)]">
                       {compType === 'engine'
-                        ? 'Leistung / Nm'
+                        ? 'Leistung'
                         : compType === 'transmission'
-                          ? 'Max. Nm'
+                          ? 'Verträgt'
                           : 'Motorraum'}
                     </div>
                     <div className="font-mono-num text-xs font-bold text-[var(--accent-text)] truncate">
                       {liveEng
-                        ? `${liveEng.horsepowerPs} PS · ${liveEng.torqueNm}`
+                        ? `${liveEng.horsepowerPs} PS`
                         : liveTrans
                           ? `${liveTrans.effectiveMaxTorqueNm} Nm`
                           : liveChas
-                            ? `Bay ${liveChas.baySizeClass} · ${liveChas.maxEngineWeightKg}kg`
+                            ? `Größe ${liveChas.baySizeClass} · ${liveChas.maxEngineWeightKg}kg`
                             : '—'}
                     </div>
                   </div>
                   <div className="rounded bg-[var(--bg-surface)] p-1.5 border border-[var(--border-subtle)]">
                     <div className="font-ui text-[10px] text-[var(--text-muted)]">
-                      {compType === 'engine' ? 'Hubraum / Block' : 'Aufwand'}
+                      {compType === 'engine' ? 'Hubraum' : 'Aufwand'}
                     </div>
                     <div className="font-mono-num text-xs font-bold text-[var(--text-primary)] truncate">
                       {liveEng
-                        ? `${liveEng.displacementCc} ccm · ${liveEng.blockSizeClass}`
+                        ? `${liveEng.displacementCc} ccm`
                         : `${compPreview?.rdRequiredPoints ?? 0} Pkt.`}
                     </div>
                   </div>
@@ -2049,7 +2241,7 @@ export const RdTab: React.FC = () => {
                 {compPreview && (
                   <div className="mt-1.5 space-y-1">
                     <div className="font-ui text-center text-[10px] font-semibold text-[var(--text-muted)]">
-                      Anteil an Fahrzeug-Gesamtbewertung ({currentEra.name}):
+                      So viel trägt dieses Teil zum fertigen Auto bei:
                     </div>
                     <div className="flex flex-wrap justify-center gap-1 text-[10px] font-mono-num">
                       {Object.entries(compPreview.stats).map(([k, v]) => {
@@ -2085,6 +2277,14 @@ export const RdTab: React.FC = () => {
                     : engineSpec.cylinders >= 6
                       ? 'components/engine_multi_ohv.webp'
                       : 'components/engine_inline_sv.webp';
+            // The painting shows a big engine: small ones get a drawing with the right cylinder count
+            if (compType === 'engine' && engineSpec.cylinders < 4) {
+              return (
+                <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
+                  <EngineDrawing spec={engineSpec} />
+                </div>
+              );
+            }
             return (
               <div
                 key={compImgFile}
@@ -2170,7 +2370,7 @@ export const RdTab: React.FC = () => {
 
                 <div>
                   <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                    Bauform (Reihe vs. V-Motor vs. Boxer)
+                    Bauform
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
@@ -2252,7 +2452,7 @@ export const RdTab: React.FC = () => {
                   step={1}
                   unit=" mm"
                   onChange={(boreMm) => setEngineSpec((s) => ({ ...s, boreMm }))}
-                  leftLabel="Schmal (RAC-sparend)"
+                  leftLabel="Schmal (spart Steuer)"
                   rightLabel="Große Bohrung (Drehzahl)"
                 />
 
@@ -2290,14 +2490,14 @@ export const RdTab: React.FC = () => {
                       </div>
                     </div>
                     <div>
-                      <div className="font-ui text-[10px] text-[var(--text-muted)]">RAC-Steuerwert</div>
+                      <div className="font-ui text-[10px] text-[var(--text-muted)]">Steuer-PS</div>
                       <div className="font-bold text-[var(--text-primary)]">
-                        {computeRacHorsepower(engineSpec.cylinders, engineSpec.boreMm).toFixed(1)} RAC-PS
+                        {computeRacHorsepower(engineSpec.cylinders, engineSpec.boreMm).toFixed(1)} Steuer-PS
                       </div>
                     </div>
                   </div>
                   <div className="mt-1.5 font-ui text-[11px] text-[var(--text-secondary)]">
-                    <strong>Charakteristik:</strong> Hub/Bohrung {engMetrics.strokeToBoreRatio.toFixed(2).replace('.', ',')} — {engMetrics.strokeCharacterLabel}. UK-RAC-Grenze ab 1910: 12 PS. Getriebe im Modell sollte mind. <strong>{engMetrics.torqueNm} Nm</strong> verkraften.
+                    <strong>Charakteristik:</strong> Hub/Bohrung {engMetrics.strokeToBoreRatio.toFixed(2).replace('.', ',')} — {engMetrics.strokeCharacterLabel}. In Großbritannien kosten ab 1910 mehr als 12 Steuer-PS eine Abgabe. Getriebe im Modell sollte mind. <strong>{engMetrics.torqueNm} Nm</strong> verkraften.
                   </div>
                 </div>
 
@@ -2431,7 +2631,7 @@ export const RdTab: React.FC = () => {
                 {playerCompany.unlockedTechIds.includes('tech_small_bore_long_stroke') &&
                   engineSpec.strokeMm / Math.max(1, engineSpec.boreMm) >= 1.2 && (
                     <div className="rounded-[var(--radius-control)] border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-2.5 py-1.5 font-ui text-[11px] font-semibold text-[var(--status-green-text)]">
-                      Langhuber-Steueroptimierung aktiv (+Effizienz, +Zuverlässigkeit & RAC-Vorteil)
+                      Langhuber-Steueroptimierung aktiv (+Effizienz, +Zuverlässigkeit & Steuervorteil)
                     </div>
                   )}
 
@@ -2674,7 +2874,7 @@ export const RdTab: React.FC = () => {
 
                 <div>
                   <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
-                    Endantrieb / Kraftübertragung
+                    Kraftübertragung
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
@@ -2716,7 +2916,7 @@ export const RdTab: React.FC = () => {
                   </div>
                   <p className="mt-1 font-ui text-[11px] text-[var(--text-muted)]">
                     {(transSpec.driveType ?? 'chain') === 'chain'
-                      ? 'Kettenantrieb (1900 Pionier-Standard): günstig & verträgt +12 % mehr Drehmoment, aber lauter & verschleißanfälliger.'
+                      ? 'Kettenantrieb: günstig und verträgt 12 % mehr Drehmoment, aber lauter und verschleißt schneller.'
                       : (transSpec.driveType ?? 'chain') === 'fwd'
                         ? 'Frontantrieb: spart Gewicht (-8 kg) & erhöht Traktion/Sicherheit, aber teurer in Bau & Entwicklung.'
                         : 'Kardanwelle (Heck): sauber, zuverlässig, komfortabel und erfüllt Kardan-Normen.'}
@@ -2764,7 +2964,7 @@ export const RdTab: React.FC = () => {
                     <div>
                       <div className="font-ui text-[10px] text-[var(--text-muted)]">Max. Motorblock</div>
                       <div className="font-bold text-[var(--text-primary)]">
-                        {cm.maxEngineLengthCm}×{cm.maxEngineWidthCm} cm (Bay {cm.baySizeClass})
+                        {cm.maxEngineLengthCm}×{cm.maxEngineWidthCm} cm (Größe {cm.baySizeClass})
                       </div>
                     </div>
                     <div>
@@ -2801,7 +3001,7 @@ export const RdTab: React.FC = () => {
                         {
                           id: 'backbone',
                           label: 'Zentralrohrrahmen',
-                          hint: 'Im Tab „Personal & Kompetenz“ (Fahrwerk & Design) freischalten',
+                          hint: 'Im Tab „Kompetenz“ (Fahrwerk & Design) freischalten',
                         },
                         {
                           id: 'unibody',
@@ -2977,17 +3177,17 @@ export const RdTab: React.FC = () => {
         onOpenChange={setModelSheetOpen}
         title={
           editingModel
-            ? `Facelift: ${editingModel.name}`
+            ? `Überarbeiten: ${editingModel.name}`
             : variantParentModel
               ? `Variante: ${variantParentModel.name}`
-              : 'Neues Fahrzeugmodell konstruieren'
+              : 'Neues Modell entwerfen'
         }
         subtitle={
           editingModel
-            ? 'Technische Auffrischung & Gesetzesanpassung'
+            ? 'Neue Technik für ein bestehendes Modell. Währenddessen wird es nicht gebaut.'
             : variantParentModel
               ? 'Motorisierung, Abstimmung & Ausstattung auf bestehender Basis-Plattform'
-              : 'Live-Kalkulation von Attributen, Kosten & Fachpresse-Prognose'
+              : 'Ihr Entwurf wird automatisch gemerkt'
         }
         footer={(() => {
           const fitBlocked = modelPreview?.engineeringReport?.engineFitment.fits === false;
@@ -3031,7 +3231,7 @@ export const RdTab: React.FC = () => {
                     {fitBlocked
                       ? 'Motorblock passt nicht (Schritt 2 prüfen)'
                       : editingModel
-                        ? 'Facelift in Auftrag geben'
+                        ? 'Überarbeitung starten'
                         : variantParentModel
                           ? 'Modellvariante entwickeln'
                           : 'Modell-Entwicklung starten'}
@@ -3094,7 +3294,7 @@ export const RdTab: React.FC = () => {
                   <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-1">
                     <div className="font-ui text-[var(--text-muted)]">Plattform</div>
                     <div className="font-mono-num font-bold text-[var(--status-green-text)]">
-                      -{modelPreview?.platformSharingDiscountPct ?? 0}% F&E
+                      {modelPreview?.platformSharingDiscountPct ?? 0} % gespart
                     </div>
                   </div>
                 </div>
@@ -3108,8 +3308,8 @@ export const RdTab: React.FC = () => {
                   compact
                 />
                 <div className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
-                  F&E: {modelPreview?.rdRequiredPoints ?? 0} Pkt. ·{' '}
-                  {(modelPreview?.racHorsepower ?? 0).toFixed(1)} RAC-PS
+                  Entwicklung: {modelPreview?.rdRequiredPoints ?? 0} Pkt. ·{' '}
+                  {(modelPreview?.racHorsepower ?? 0).toFixed(1)} Steuer-PS
                 </div>
                 {modelPreview?.estimatedMediaReviewRange && (
                   <MediaReviewRangeBadge
@@ -3123,7 +3323,7 @@ export const RdTab: React.FC = () => {
                       (modelPreview?.optionalExtraRevenuePerUnitUsd ?? 0) -
                         (modelPreview?.optionalExtraCostPerUnitUsd ?? 0)
                     )}
-                    /Fzg.
+                    pro Auto
                   </div>
                 )}
               </div>
@@ -3221,7 +3421,7 @@ export const RdTab: React.FC = () => {
             <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
-                  Personal- & Kompetenz-Einfluss ({currentEra.themeId})
+                  Was Ihre Kompetenzen bewirken
                 </div>
                 <button
                   type="button"
@@ -3241,7 +3441,7 @@ export const RdTab: React.FC = () => {
                     ['powertrain_eng', 'Antrieb'],
                     ['body_design', 'Design'],
                     ['production_craft', 'Fertigung'],
-                    ['testing_qa', 'Versuch & QS'],
+                    ['testing_qa', 'Prüfung'],
                   ] as const
                 ).map(([deptId, label]) => {
                   const pct = Math.round(
@@ -3317,7 +3517,7 @@ export const RdTab: React.FC = () => {
                     Baukasten-Variante auf Basis „{variantParentModel.name}“
                   </div>
                   <div className="font-ui text-[11px] text-[var(--text-secondary)]">
-                    Karosserieform und Chassis bleiben identisch — geringere Entwicklungskosten und gemeinsamer Produktionsmix im Werk ohne Umrüst-Stillstand.
+                    Karosserieform und Fahrgestell bleiben identisch — geringere Entwicklungskosten und gemeinsamer Produktionsmix im Werk ohne Umrüst-Stillstand.
                   </div>
                   <div>
                     <label
@@ -3443,9 +3643,9 @@ export const RdTab: React.FC = () => {
                     <option key={e.id} value={e.id}>
                       {e.name} · {formatCurrency(e.unitCostUsd)}
                       {em
-                        ? ` · ${em.horsepowerPs} PS / ${em.torqueNm} Nm · ${e.weightKg}kg · Block ${em.blockSizeClass}`
-                        : ` · ${e.racHorsepower.toFixed(1)} RAC-PS`}
-                      {e.status === 'in_rd' ? ' (in F&E)' : ''}
+                        ? ` · ${em.horsepowerPs} PS / ${em.torqueNm} Nm · ${e.weightKg}kg · Größe ${em.blockSizeClass}`
+                        : ` · ${e.racHorsepower.toFixed(1)} Steuer-PS`}
+                      {e.status === 'in_rd' ? ' (in Entwicklung)' : ''}
                     </option>
                   );
                 })}
@@ -3473,7 +3673,7 @@ export const RdTab: React.FC = () => {
                     <option key={t.id} value={t.id}>
                       {t.name} · {formatCurrency(t.unitCostUsd)}
                       {tm ? ` · max. ${tm.effectiveMaxTorqueNm} Nm · ${tm.driveTypeLabel}` : ''}
-                      {t.status === 'in_rd' ? ' (in F&E)' : ''}
+                      {t.status === 'in_rd' ? ' (in Entwicklung)' : ''}
                     </option>
                   );
                 })}
@@ -3485,7 +3685,7 @@ export const RdTab: React.FC = () => {
                 htmlFor="model-chassis-select"
                 className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
               >
-                Chassis / Fahrgestell{variantParentModel ? ' (vom Basismodell)' : ''}
+                Fahrgestell{variantParentModel ? ' (vom Basismodell)' : ''}
               </label>
               <select
                 id="model-chassis-select"
@@ -3500,9 +3700,9 @@ export const RdTab: React.FC = () => {
                     <option key={c.id} value={c.id}>
                       {c.name} · {formatCurrency(c.unitCostUsd)}
                       {cm
-                        ? ` · Bay ${cm.baySizeClass} (${cm.maxEngineLengthCm}×${cm.maxEngineWidthCm}cm, max. ${cm.maxEngineWeightKg}kg)`
+                        ? ` · Motorraum ${cm.baySizeClass} (${cm.maxEngineLengthCm}×${cm.maxEngineWidthCm}cm, max. ${cm.maxEngineWeightKg}kg)`
                         : ''}
-                      {c.status === 'in_rd' ? ' (in F&E)' : ''}
+                      {c.status === 'in_rd' ? ' (in Entwicklung)' : ''}
                     </option>
                   );
                 })}
@@ -3538,7 +3738,7 @@ export const RdTab: React.FC = () => {
               <div className="rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--bg-surface)] p-2.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
-                    Technik-Check & Leistungsgewicht
+                    Passt die Technik zusammen?
                   </div>
                   <span className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
                     {rep.horsepowerPs} PS · {rep.torqueNm} Nm · {modelPreview.weightKg} kg
@@ -3547,7 +3747,7 @@ export const RdTab: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                   <StatPill
-                    label="Leistungsgew."
+                    label="kg pro PS"
                     value={`${rep.powerToWeightKgPerPs.toFixed(1)} kg/PS`}
                     tone={rep.powerToWeightTone}
                   />
@@ -3668,16 +3868,23 @@ export const RdTab: React.FC = () => {
           {/* Preis-Slider */}
           {modelStep === 4 && (
           <SliderField
-            label={editingModel ? 'Heimatmarkt-Listenpreis' : 'Start-Verkaufspreis'}
+            label={editingModel ? 'Preis im Heimatmarkt' : 'Verkaufspreis'}
             value={initialPriceUsd}
             min={Math.max(150, Math.round(previewUnitCost * 0.75))}
             max={Math.max(3500, Math.round(previewUnitCost * 3.5))}
             step={10}
-            onChange={setInitialPriceUsd}
+            onChange={(price) => {
+              setPriceTouched(true);
+              setInitialPriceUsd(price);
+            }}
             formatValue={(v) => formatCurrency(v)}
             leftLabel="Kampfpreis"
-            rightLabel="Luxus-Marge"
-            hint={`Empfohlener Richtpreis (ca. +35 %): ${formatCurrency(Math.round(previewUnitCost * 1.35))}`}
+            rightLabel="Luxuspreis"
+            hint={
+              modelPreview?.fairPriceUsd
+                ? `Käufer finden bis etwa ${formatCurrency(Math.round(modelPreview.fairPriceUsd / 10) * 10)} angemessen. Darüber sinkt das Interesse schnell.`
+                : undefined
+            }
           />
           )}
 
@@ -3695,7 +3902,7 @@ export const RdTab: React.FC = () => {
                   }}
                   className="font-ui text-[10px] font-semibold text-[var(--accent-text)] underline cursor-pointer"
                 >
-                  Weitere Stufen freischalten
+                  Mehr freischalten
                 </button>
               )}
             </div>
@@ -3730,7 +3937,7 @@ export const RdTab: React.FC = () => {
                       <span>{opt.label}</span>
                     </span>
                     <span className="font-mono-num text-[10px] opacity-80">
-                      {unlocked ? opt.costHint : opt.id === 'comfort' ? 'Skill: Sattlerei' : 'Skill: Edelkarosserie'}
+                      {unlocked ? opt.costHint : opt.id === 'comfort' ? 'Kompetenz: Sattlerei' : 'Kompetenz: Edelkarosserie'}
                     </span>
                   </button>
                 );
@@ -3783,7 +3990,7 @@ export const RdTab: React.FC = () => {
                     <span>
                       {steelUnlocked
                         ? 'Ganzstahl-Karosserie (+$45)'
-                        : 'Ganzstahl (Skill: Blechpresswerk)'}
+                        : 'Ganzstahl (Kompetenz: Blechpresswerk)'}
                     </span>
                   </button>
                 );
@@ -3811,7 +4018,7 @@ export const RdTab: React.FC = () => {
                       }}
                       className="font-ui text-[10px] font-semibold text-[var(--accent-text)] underline cursor-pointer"
                     >
-                      Limits erhöhen
+                      Mehr freischalten
                     </button>
                   )}
                 </div>
@@ -3824,15 +4031,15 @@ export const RdTab: React.FC = () => {
                   unit="/100"
                   onChange={(v) => setMaterialQuality(Math.min(v, maxMat))}
                   leftLabel="Einfach (−Kosten)"
-                  rightLabel={`Limit ${maxMat}/100`}
+                  rightLabel={`Höchstens ${maxMat}/100`}
                   hint={
                     maxMat < 100
-                      ? `Aktuelles Limit durch Fähigkeiten & Design-Personal: ${maxMat}/100`
+                      ? `Mehr geht erst mit weiteren Kompetenzen. Derzeit höchstens ${maxMat}/100`
                       : undefined
                   }
                 />
                 <SliderField
-                  label="Verarbeitungsqualität & Spaltmaße"
+                  label="Verarbeitung"
                   value={Math.min(workmanshipQuality, maxWork)}
                   min={0}
                   max={maxWork}
@@ -3840,10 +4047,10 @@ export const RdTab: React.FC = () => {
                   unit="/100"
                   onChange={(v) => setWorkmanshipQuality(Math.min(v, maxWork))}
                   leftLabel="Schnellmontage"
-                  rightLabel={`Limit ${maxWork}/100`}
+                  rightLabel={`Höchstens ${maxWork}/100`}
                   hint={
                     maxWork < 100
-                      ? `Aktuelles Limit durch Fähigkeiten & Fertigungspersonal: ${maxWork}/100`
+                      ? `Mehr geht erst mit weiteren Kompetenzen. Derzeit höchstens ${maxWork}/100`
                       : undefined
                   }
                 />
@@ -3927,8 +4134,8 @@ export const RdTab: React.FC = () => {
                       {unlocked
                         ? meta.hint
                         : key === 'two_tone_lacquer'
-                          ? 'Skill: Spritzlack / Rahmenbau'
-                          : 'Skill: Edelkarosserie / Lack'}
+                          ? 'Kompetenz: Spritzlack / Rahmenbau'
+                          : 'Kompetenz: Edelkarosserie / Lack'}
                     </span>
                   </button>
                 );
@@ -4013,7 +4220,7 @@ export const RdTab: React.FC = () => {
             const maxQaPct = Math.round((companyCaps?.maxQaLevel ?? 1.5) * 100);
             return (
               <SliderField
-                label="Qualitätssicherung (QS-Level)"
+                label="Qualitätssicherung (Prüfaufwand)"
                 value={Math.min(Math.round(qaLevel * 100), maxQaPct)}
                 min={50}
                 max={maxQaPct}
@@ -4021,10 +4228,10 @@ export const RdTab: React.FC = () => {
                 unit=" %"
                 onChange={(pct) => setQaLevel(Math.min(pct, maxQaPct) / 100)}
                 leftLabel="50 % (Billig, Rückrufe!)"
-                rightLabel={`Limit ${maxQaPct} %`}
+                rightLabel={`Höchstens ${maxQaPct} %`}
                 hint={
                   maxQaPct < 150
-                    ? `Aktuelles QS-Limit durch Fähigkeiten & Prüfingenieure: ${maxQaPct} %`
+                    ? `Aktuelles Obergrenze der Prüfung durch Fähigkeiten & Prüfingenieure: ${maxQaPct} %`
                     : undefined
                 }
               />
@@ -4052,7 +4259,7 @@ export const RdTab: React.FC = () => {
             <div className="min-w-0 flex-1">
               <div className="font-ui flex items-center gap-1.5 text-xs font-bold">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
-                <span>Riskante Material- & QS-Einsparung (-14 % Kosten)</span>
+                <span>Riskante Einsparung bei Material und Prüfung (-14 % Kosten)</span>
               </div>
               <p className="font-ui mt-0.5 text-[11px] opacity-85">
                 Senkt Stückkosten drastisch, aber reduziert Zuverlässigkeit/Sicherheit und löst häufig teure Rückrufaktionen & Image-Schäden aus.
@@ -4118,7 +4325,7 @@ export const RdTab: React.FC = () => {
                     </div>
                   )}
                   <p className="mt-1.5 font-ui text-[10px] leading-snug text-[var(--text-muted)]">
-                    Motor-, Getriebe-, Chassis-, Karosserie- und Werks-Technologien wirken direkt in den jeweiligen Baukästen bzw. automatisch in der Fertigung.
+                    Motor-, Getriebe-, Fahrgestell-, Karosserie- und Werks-Technologien wirken direkt in den jeweiligen Baukästen bzw. automatisch in der Fertigung.
                   </p>
                 </>
               );
@@ -4128,7 +4335,7 @@ export const RdTab: React.FC = () => {
           {/* Zulieferer-Einbau-Kits */}
           <div>
             <div className="font-ui mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
-              <span>Zulieferer-Ausstattungspakete (Kits ab {currentYear})</span>
+              <span>Ausstattungspakete von Zulieferern</span>
               <span className="font-mono-num text-[11px] text-[var(--text-muted)]">
                 {supplierKitIds.length} gewählt
               </span>
@@ -4159,7 +4366,7 @@ export const RdTab: React.FC = () => {
                         <span className="text-[10px] opacity-75">({supplierName})</span>
                       </div>
                       <div className="font-mono-num text-[10px] text-[var(--text-muted)]">
-                        +{formatCurrency(offering.unitPriceUsd)}/Fzg.
+                        +{formatCurrency(offering.unitPriceUsd)} pro Auto
                         {offering.grantedComplianceTags.length > 0
                           ? ` · ${offering.grantedComplianceTags.map(formatComplianceTag).join(', ')}`
                           : ''}
@@ -4236,13 +4443,6 @@ export const RdTab: React.FC = () => {
           )}
         </div>
       </BottomSheet>
-
-      <ModelSalesMarketingSheet
-        model={
-          playerCompany.models.find((m) => m.id === salesMarketingModelId) ?? null
-        }
-        onClose={() => setSalesMarketingModelId(null)}
-      />
     </div>
   );
 };

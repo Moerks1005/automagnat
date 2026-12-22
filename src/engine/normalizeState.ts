@@ -167,6 +167,58 @@ function normalizeCompany(
   return company;
 }
 
+/** Everything after the brand in the names that rivals give their models, parts and plants */
+const RIVAL_NAME_SUFFIX =
+  /(Grand|Volks|Tourer|Serie|Geschlossene|Transporter|Typ-|2-Gang|3-Gang|Getriebe|Standard-|Fahrgestell|Chassis|Stammwerk|Fließbandwerk|\d+-Zyl\.)/;
+
+function replaceInStrings<T>(value: T, replacements: Array<[string, string]>): T {
+  if (typeof value === 'string') {
+    return replacements.reduce<string>((text, [from, to]) => text.split(from).join(to), value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((entry) => replaceInStrings(entry, replacements)) as T;
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, replaceInStrings(entry, replacements)])
+    ) as T;
+  }
+  return value;
+}
+
+/** Saves from before the brand renaming still carry real-world company and model names */
+function renameLegacyBrands(state: GameState, dataset: StaticGameDataset): void {
+  const replacements: Array<[string, string]> = [];
+
+  for (const ai of state.aiCompanies) {
+    const mfr = dataset.manufacturers.find((m) => m.id === ai.id);
+    if (!mfr) continue;
+    const mergedFrom = dataset.manufacturers.find(
+      (m) =>
+        m.mergerRule?.mergeWithId === ai.id && state.triggeredEventIds.includes(`merged_${m.id}`)
+    );
+    const currentName = mergedFrom?.mergerRule?.resultingName ?? mfr.defaultName;
+    if (ai.name === currentName) continue;
+    if (ai.name) replacements.push([ai.name, currentName]);
+    ai.name = currentName;
+
+    for (const item of [...ai.models, ...ai.components, ...ai.factories]) {
+      const suffixStart = item.name.search(RIVAL_NAME_SUFFIX);
+      if (suffixStart <= 0) continue;
+      const renamed = `${mfr.shortName} ${item.name.slice(suffixStart)}`;
+      replacements.push([item.name, renamed]);
+      item.name = renamed;
+    }
+  }
+
+  if (replacements.length === 0) return;
+  // Longest first, so that "Example Tourer 1900 Spezial" is not caught by "Example Tourer 1900"
+  replacements.sort((a, b) => b[0].length - a[0].length);
+  state.annualTop10History = replaceInStrings(state.annualTop10History, replacements);
+  for (const ai of state.aiCompanies) ai.models = replaceInStrings(ai.models, replacements);
+  if (state.magazine) state.magazine = replaceInStrings(state.magazine, replacements);
+}
+
 export function normalizeGameState(state: GameState, dataset: StaticGameDataset): GameState {
   if (!Array.isArray(state.annualTop10History)) {
     state.annualTop10History = [];
@@ -177,6 +229,8 @@ export function normalizeGameState(state: GameState, dataset: StaticGameDataset)
   for (const ai of state.aiCompanies) {
     normalizeCompany(ai, state, era, dataset);
   }
+
+  renameLegacyBrands(state, dataset);
 
   if (!state.magazine) {
     createInitialMagazineState(state, dataset);

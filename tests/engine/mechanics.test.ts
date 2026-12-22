@@ -895,7 +895,7 @@ describe('Automagnat Core Engine Mechanics', () => {
     expect(updatedModel.regionalPrices['france_benelux']).not.toBe(1800);
   });
 
-  it('executes the historical 1926 Daimler-Benz merger by 1926 Q3', () => {
+  it('executes the historical 1926 Dahlheimer-Behrend merger by 1926 Q3', () => {
     let state = createInitialGameState(
       {
         companyName: 'Observer Motors',
@@ -919,12 +919,12 @@ describe('Automagnat Core Engine Mechanics', () => {
     expect(state.aiCompanies.some((c) => c.id === 'mfr_daimler')).toBe(false);
     const daimlerBenz = state.aiCompanies.find((c) => c.id === 'mfr_benz');
     expect(daimlerBenz).toBeDefined();
-    expect(daimlerBenz?.name).toBe('Daimler-Benz AG');
+    expect(daimlerBenz?.name).toBe('Dahlheimer-Behrend AG');
     expect(state.triggeredEventIds).toContain('merged_mfr_daimler');
 
     const mergerHighlight = run.reports
       .flatMap((r) => r.aiHighlights)
-      .find((h) => h.includes('Daimler-Benz AG'));
+      .find((h) => h.includes('Dahlheimer-Behrend AG'));
     expect(mergerHighlight).toBeDefined();
   });
 });

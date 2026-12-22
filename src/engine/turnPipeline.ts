@@ -28,12 +28,22 @@ import {
   processMacroEventsAndTriggers,
   resolveBoardEventChoice,
 } from './modules/events';
-import { computeCreditSpreadPct, finalizeQuarterFinances } from './modules/finance';
+import {
+  computeAvailableCreditUsd,
+  computeCreditSpreadPct,
+  finalizeQuarterFinances,
+} from './modules/finance';
 import { updateCompanyBrandImages } from './modules/image';
 import { executeManagers } from './modules/managers';
 import { runGlobalMarketSimulation } from './modules/market';
 import { evaluateModelMediaReviewWithRng } from './modules/mediaReview';
-import { expirePatents, grantPatentIfEligible, settlePatentRoyalties } from './modules/patents';
+import {
+  computePatentLicenseFeeUsd,
+  expirePatents,
+  getMissingPrerequisites,
+  grantPatentIfEligible,
+  settlePatentRoyalties,
+} from './modules/patents';
 import { advanceFactoriesAndProduce } from './modules/production';
 import { evaluateQualityRecallsAndScandals } from './modules/qualityRisk';
 import {
@@ -82,6 +92,10 @@ function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDef
   return fallback;
 }
 
+function formatUsd(amount: number): string {
+  return `$${Math.round(amount).toLocaleString('de-DE')}`;
+}
+
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
@@ -109,7 +123,7 @@ function getPlayerRdSpeedMultiplier(
   return mult;
 }
 
-function getRetoolingCostDiscount(company: CompanyState, dataset: StaticGameDataset): number {
+function getUmrüstungCostDiscount(company: CompanyState, dataset: StaticGameDataset): number {
   const prodMgr = company.managers.production;
   if (!prodMgr || !prodMgr.enabled) return 0;
   const arch = dataset.managers.find((m) => m.id === prodMgr.archetypeId);
@@ -198,7 +212,12 @@ function applyPlayerCommandsInternal(
   state: GameState,
   commands: PlayerCommand[],
   dataset: StaticGameDataset
-): { cashDeltaUsd: number; eventCashDeltaUsd: number; manualOverrideKeys: Set<string> } {
+): {
+  cashDeltaUsd: number;
+  eventCashDeltaUsd: number;
+  manualOverrideKeys: Set<string>;
+  rejectedCommands: string[];
+} {
   const player = state.playerCompany;
   const era = resolveEraFromDataset(dataset, state.date.year);
   const currentQ = state.date.totalQuartersElapsed;
@@ -206,6 +225,14 @@ function applyPlayerCommandsInternal(
   let cashDeltaUsd = 0;
   let eventCashDeltaUsd = 0;
   let cmdSeq = 0;
+  const rejectedCommands: string[] = [];
+  const canAfford = (costUsd: number, label: string): boolean => {
+    if (costUsd <= 0 || player.cashUsd >= costUsd) return true;
+    rejectedCommands.push(
+      `${label}: zu wenig Geld in der Kasse (nötig: ${formatUsd(costUsd)}, vorhanden: ${formatUsd(player.cashUsd)}).`
+    );
+    return false;
+  };
 
   for (const cmd of commands) {
     cmdSeq += 1;
@@ -425,6 +452,7 @@ function applyPlayerCommandsInternal(
               dataset,
               wageIndex
             );
+            if (!canAfford(setupCostUsd, 'Ausbau des Händlernetzes')) break;
             if (setupCostUsd > 0) {
               player.cashUsd -= setupCostUsd;
               cashDeltaUsd -= setupCostUsd;
@@ -454,6 +482,7 @@ function applyPlayerCommandsInternal(
         ) {
           const wageIndex = state.regionStates[regionId]?.macro.wageIndex ?? 1.0;
           const upgradeCost = computeServiceLevelChangeCost(current, serviceLevel, wageIndex);
+          if (!canAfford(upgradeCost, 'Ausbau der Werkstätten')) break;
           if (upgradeCost > 0) {
             player.cashUsd -= upgradeCost;
             cashDeltaUsd -= upgradeCost;
@@ -519,7 +548,9 @@ function applyPlayerCommandsInternal(
             player.components,
             era,
             dataset,
-            state.commodityPrices
+            state.commodityPrices,
+            player,
+            state.date.year
           );
         }
         break;
@@ -643,7 +674,22 @@ function applyPlayerCommandsInternal(
           const blockedRegional =
             patent.policy === 'regional_exclusive' &&
             owner?.homeRegionId === player.homeRegionId;
-          if (!blockedRegional) {
+          const techDef = dataset.technologies.find((t) => t.id === patent.techId);
+          const missing = getMissingPrerequisites(techDef, player.unlockedTechIds, dataset);
+          const alreadyLicensed = patent.licenseeCompanyIds.includes(player.id);
+          if (!blockedRegional && !alreadyLicensed) {
+            if (missing.length > 0) {
+              rejectedCommands.push(
+                `Lizenz „${techDef?.name ?? patent.techId}“: Es fehlt noch ${missing.join(', ')}.`
+              );
+              break;
+            }
+            const fee = computePatentLicenseFeeUsd(techDef);
+            if (!canAfford(fee, `Lizenz „${techDef?.name ?? patent.techId}“`)) break;
+            player.cashUsd -= fee;
+            cashDeltaUsd -= fee;
+            eventCashDeltaUsd -= fee;
+            if (owner) owner.cashUsd += fee;
             if (!patent.licenseeCompanyIds.includes(player.id)) {
               patent.licenseeCompanyIds.push(player.id);
             }
@@ -659,6 +705,7 @@ function applyPlayerCommandsInternal(
         const tierCfg = FACTORY_TIERS[cmd.payload.tier];
         if (tierCfg && tierCfg.availableFromYear <= state.date.year) {
           const cost = tierCfg.buildCostUsd;
+          if (!canAfford(cost, `Neubau „${cmd.payload.name.trim() || 'Werk'}“`)) break;
           player.cashUsd -= cost;
           cashDeltaUsd -= cost;
           const fac: FactoryState = {
@@ -689,8 +736,9 @@ function applyPlayerCommandsInternal(
           factory.status === 'active' &&
           targetCfg.availableFromYear <= state.date.year
         ) {
-          const discount = getRetoolingCostDiscount(player, dataset);
+          const discount = getUmrüstungCostDiscount(player, dataset);
           const cost = Math.round(targetCfg.buildCostUsd * 0.72 * (1 - discount));
+          if (!canAfford(cost, `Ausbau „${factory.name}“`)) break;
           player.cashUsd -= cost;
           cashDeltaUsd -= cost;
           factory.status = 'retooling';
@@ -725,6 +773,10 @@ function applyPlayerCommandsInternal(
             factory.targetProductionUnits = 0;
             factory.variantProductionSplit = undefined;
           } else {
+            // A freshly assigned plant starts at full capacity instead of silently building nothing
+            if (factory.targetProductionUnits <= 0) {
+              factory.targetProductionUnits = factory.capacityPerQuarter;
+            }
             if (!sameFamily) {
               factory.variantProductionSplit = undefined;
             }
@@ -768,7 +820,16 @@ function applyPlayerCommandsInternal(
       }
 
       case 'takeLoan': {
-        const principal = Math.max(0, Math.round(cmd.payload.principalUsd));
+        const requested = Math.max(0, Math.round(cmd.payload.principalUsd));
+        const availableCredit = computeAvailableCreditUsd(player);
+        const principal = Math.min(requested, availableCredit);
+        if (requested > principal) {
+          rejectedCommands.push(
+            principal > 0
+              ? `Kredit gekürzt: Die Bank gewährt nur ${formatUsd(principal)} statt ${formatUsd(requested)}.`
+              : 'Kredit abgelehnt: Ihr Kreditrahmen ist ausgeschöpft.'
+          );
+        }
         const termQuarters = Math.max(4, Math.round(cmd.payload.termQuarters));
         if (principal > 0) {
           const spread = computeCreditSpreadPct(player.creditRatingScore, player);
@@ -865,7 +926,7 @@ function applyPlayerCommandsInternal(
     }
   }
 
-  return { cashDeltaUsd, eventCashDeltaUsd, manualOverrideKeys };
+  return { cashDeltaUsd, eventCashDeltaUsd, manualOverrideKeys, rejectedCommands };
 }
 
 export function applyPlayerCommands(
@@ -914,7 +975,7 @@ export function stepQuarter(
   nextState.date.currentEraId = currentEra.id;
 
   // Apply queued player commands before running the 12-stage turn
-  const { eventCashDeltaUsd, manualOverrideKeys } = applyPlayerCommandsInternal(
+  const { eventCashDeltaUsd, manualOverrideKeys, rejectedCommands } = applyPlayerCommandsInternal(
     nextState,
     commands,
     dataset
@@ -961,10 +1022,10 @@ export function stepQuarter(
     }
   }
 
-  const aiSpawnLogs = spawnNewAiManufacturers(nextState, dataset);
+  const { logs: aiSpawnLogs, brandNews } = spawnNewAiManufacturers(nextState, dataset);
 
   // Stage 2: R&D Progress, Inventions & Patents
-  const patentNews: string[] = [...expirePatents(nextState)];
+  const patentNews: string[] = [...expirePatents(nextState, dataset)];
   const playerRdMult = getPlayerRdSpeedMultiplier(
     nextState.playerCompany,
     dataset,
@@ -1422,6 +1483,7 @@ export function stepQuarter(
         revenueUsd: saleStat.revenue,
         grossProfitUsd: Math.round(saleStat.revenue - saleStat.units * (m.unitCostUsd + optCost)),
         topRegionId: saleStat.topRegionId,
+        diagnostics: marketRes.playerDiagnostics[m.id],
       };
     });
 
@@ -1517,6 +1579,8 @@ export function stepQuarter(
     patentNews,
     supplierNews,
     aiHighlights,
+    brandNews: brandNews.length > 0 ? brandNews : undefined,
+    rejectedCommands: rejectedCommands.length > 0 ? rejectedCommands : undefined,
     skillPointsEarned,
     mediaReviews: mediaReviews.length > 0 ? mediaReviews : undefined,
     magazineComparisonTests:

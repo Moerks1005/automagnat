@@ -1,9 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2,
-  Globe2,
   Megaphone,
-  Tag,
   Trash2,
 } from 'lucide-react';
 import {
@@ -22,15 +19,59 @@ import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { BottomSheet } from './BottomSheet';
 import { MediaReviewCard } from './MediaReviewCard';
+import { SalesForecastCard } from './SalesForecastCard';
+import { Term } from './Term';
 import {
   EraCard,
   SegmentedTabs,
   SliderField,
   StatPill,
-  TrafficBadge,
   formatCurrency,
   formatNumber,
 } from './UiPrimitives';
+
+interface PriceInputProps {
+  value: number;
+  onCommit: (price: number) => void;
+  id?: string;
+  ariaLabel?: string;
+  className?: string;
+}
+
+/** Takes over the price as soon as the field is left or confirmed */
+const PriceInput: React.FC<PriceInputProps> = ({
+  value,
+  onCommit,
+  id,
+  ariaLabel,
+  className = 'min-w-0 flex-1',
+}) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    const parsed = Number(draft);
+    if (draft !== null && Number.isFinite(parsed) && parsed > 0 && parsed !== value) {
+      onCommit(parsed);
+    }
+    setDraft(null);
+  };
+  return (
+    <input
+      id={id}
+      type="number"
+      inputMode="numeric"
+      min={50}
+      step={10}
+      aria-label={ariaLabel}
+      value={draft ?? String(Math.round(value))}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+      className={`font-mono-num min-h-[44px] rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--bg-elevated)] px-2.5 text-sm font-bold text-[var(--text-primary)] ${className}`}
+    />
+  );
+};
 
 export interface ModelSalesMarketingSheetProps {
   model: VehicleModel | null;
@@ -50,8 +91,6 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
   const activePack = useNamePackStore((s) => s.activePack);
 
   const [tab, setTab] = useState<'pricing' | 'campaigns' | 'press'>(initialTab);
-  const [globalPriceInput, setGlobalPriceInput] = useState<number>(900);
-  const [regionalInputs, setRegionalInputs] = useState<Record<string, number>>({});
 
   // Campaign builder state
   const [campType, setCampType] = useState<MarketingCampaignType>('print_posters');
@@ -67,38 +106,30 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
   // Compute effective model pricing & toggles including pending commands
   const effectivePricing = useMemo(() => {
     if (!model) {
-      return { prices: {}, enabled: {} as Record<string, boolean>, globalPending: false };
+      return {
+        prices: {} as Record<string, number>,
+        enabled: {} as Record<string, boolean>,
+      };
     }
     const prices: Record<string, number> = { ...model.regionalPrices };
     const enabled: Record<string, boolean> = { ...model.regionalSalesEnabled };
-    let globalPending = false;
 
     for (const cmd of pendingCommands) {
       if (cmd.type === 'setModelGlobalPrice' && cmd.payload.modelId === model.id) {
         for (const r of STATIC_DATASET.regions) {
           prices[r.id] = cmd.payload.priceUsd;
         }
-        globalPending = true;
       } else if (cmd.type === 'setModelPrice' && cmd.payload.modelId === model.id) {
         prices[cmd.payload.regionId] = cmd.payload.priceUsd;
       } else if (cmd.type === 'toggleModelRegion' && cmd.payload.modelId === model.id) {
         enabled[cmd.payload.regionId] = cmd.payload.enabled;
       }
     }
-    return { prices, enabled, globalPending };
+    return { prices, enabled };
   }, [model, pendingCommands]);
 
   useEffect(() => {
     if (!model || !gameState) return;
-    const enabledPrices = Object.entries(effectivePricing.prices)
-      .filter(([rId]) => effectivePricing.enabled[rId] !== false)
-      .map(([, p]) => p);
-    const avg =
-      enabledPrices.length > 0
-        ? Math.round(enabledPrices.reduce((s, p) => s + p, 0) / enabledPrices.length)
-        : Math.round(model.unitCostUsd * 1.4);
-    setGlobalPriceInput(avg);
-    setRegionalInputs({ ...effectivePricing.prices });
     setCampRegionId(gameState.playerCompany.homeRegionId);
   }, [model?.id]);
 
@@ -122,12 +153,6 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
 
   const applyGlobalPrice = (targetPrice: number) => {
     const clean = Math.max(50, Math.round(targetPrice));
-    setGlobalPriceInput(clean);
-    const nextReg: Record<string, number> = {};
-    for (const r of STATIC_DATASET.regions) {
-      nextReg[r.id] = clean;
-    }
-    setRegionalInputs(nextReg);
     upsertCommand(
       (c) =>
         (c.type === 'setModelGlobalPrice' || c.type === 'setModelPrice') &&
@@ -228,6 +253,26 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
     return Math.round(vals.reduce((s, p) => s + p, 0) / vals.length);
   })();
   const avgMarginUsd = avgEnabledPrice - model.unitCostUsd;
+  const sliderMin = Math.floor((model.unitCostUsd * 0.9) / 10) * 10;
+  const sliderMax = Math.max(
+    Math.ceil((model.unitCostUsd * 3) / 10) * 10,
+    Math.ceil(avgEnabledPrice / 10) * 10
+  );
+  const isPriceOrder = (cmd: PlayerCommand) =>
+    (cmd.type === 'setModelGlobalPrice' || cmd.type === 'setModelPrice') &&
+    cmd.payload.modelId === model.id;
+  const hasPriceOrders = pendingCommands.some(isPriceOrder);
+  const resetPrices = () => {
+    const cur = useGameStore.getState().pendingCommands;
+    for (let i = cur.length - 1; i >= 0; i--) {
+      if (isPriceOrder(cur[i])) removePendingCommand(i);
+    }
+  };
+  const enabledRegionCount = STATIC_DATASET.regions.filter(
+    (r) => effectivePricing.enabled[r.id] !== false
+  ).length;
+  const hasRegionalPrices =
+    new Set(STATIC_DATASET.regions.map((r) => effectivePricing.prices[r.id])).size > 1;
 
   return (
     <BottomSheet
@@ -236,7 +281,7 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
         if (!open) onClose();
       }}
       title={model.name}
-      subtitle={`Stückkosten ${formatCurrency(model.unitCostUsd)} · Ø Preis ${formatCurrency(avgEnabledPrice)} · Absatz ${formatNumber(model.lastQuarterUnitsSold)} Stk/Q`}
+      subtitle={`Zuletzt ${formatNumber(model.lastQuarterUnitsSold)} verkauft`}
       footer={
         <button
           type="button"
@@ -253,172 +298,135 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
           onChange={setTab}
           size="sm"
           options={[
-            { value: 'pricing', label: 'Preise & Märkte' },
+            { value: 'pricing', label: 'Preis' },
             {
               value: 'campaigns',
-              label: 'Kampagnen',
+              label: 'Werbung',
               badge:
                 activeCampaigns.length + queuedCampaignStarts.length > 0
                   ? activeCampaigns.length + queuedCampaignStarts.length
                   : undefined,
             },
-            { value: 'press', label: 'Presse & Analyse' },
+            { value: 'press', label: 'Presse' },
           ]}
         />
 
         {tab === 'pricing' && (
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-2">
-              <StatPill label="Stückkosten" value={formatCurrency(model.unitCostUsd)} />
-              <StatPill label="Ø Verkaufspreis" value={formatCurrency(avgEnabledPrice)} />
+              <StatPill label={<Term id="unitCost" />} value={formatCurrency(model.unitCostUsd)} />
+              <StatPill label="Ø Preis" value={formatCurrency(avgEnabledPrice)} />
               <StatPill
-                label="Ø Marge"
+                label="Pro Auto übrig"
                 value={formatCurrency(avgMarginUsd, { signed: true })}
                 tone={avgMarginUsd >= 100 ? 'good' : avgMarginUsd >= 0 ? 'warn' : 'bad'}
               />
             </div>
 
-            {/* Global Price Quick Set */}
+            <SliderField
+              label="Verkaufspreis in allen Regionen"
+              value={avgEnabledPrice}
+              min={sliderMin}
+              max={sliderMax}
+              step={10}
+              formatValue={(v) => formatCurrency(v)}
+              leftLabel={formatCurrency(sliderMin)}
+              rightLabel={formatCurrency(sliderMax)}
+              onChange={applyGlobalPrice}
+            />
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="global-price-input"
+                className="font-ui shrink-0 text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Genauer Preis ($)
+              </label>
+              <PriceInput
+                id="global-price-input"
+                value={avgEnabledPrice}
+                onCommit={applyGlobalPrice}
+              />
+              {hasPriceOrders && (
+                <button
+                  type="button"
+                  onClick={resetPrices}
+                  className="era-btn era-btn-secondary min-h-[44px] shrink-0 px-3 text-xs"
+                >
+                  Zurücksetzen
+                </button>
+              )}
+            </div>
+
+            {model.status === 'active' ? (
+              <SalesForecastCard
+                gameState={gameState}
+                commands={pendingCommands}
+                modelId={model.id}
+                onPickPriceFactor={(factor) => applyGlobalPrice(avgEnabledPrice * factor)}
+              />
+            ) : (
+              <p className="font-ui text-xs leading-snug text-[var(--text-secondary)]">
+                Eine Vorschau gibt es, sobald das Modell fertig entwickelt ist und verkauft wird.
+              </p>
+            )}
+
             <EraCard
-              title="Weltpreis für alle Märkte"
-              subtitle="Passt den Listenpreis in allen 14 Regionen sofort für die nächste Quartalsrunde an"
-              variant="accent"
+              collapsible
+              defaultOpen={hasRegionalPrices}
+              title="Preise einzelner Regionen"
+              subtitle={`Verkauf in ${enabledRegionCount} von ${STATIC_DATASET.regions.length} Regionen freigegeben`}
             >
-              <div className="space-y-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {[1.2, 1.35, 1.5, 1.75].map((mult) => {
-                    const preset = Math.max(50, Math.round((model.unitCostUsd * mult) / 10) * 10);
-                    return (
-                      <button
-                        key={mult}
-                        type="button"
-                        onClick={() => setGlobalPriceInput(preset)}
-                        className="min-h-[36px] rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-num text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
-                      >
-                        +{Math.round((mult - 1) * 100)}% ({formatCurrency(preset)})
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="space-y-2">
+                {STATIC_DATASET.regions.map((region) => {
+                  const regName = resolveRegionName(region.id, activePack, region.defaultName);
+                  const enabled = effectivePricing.enabled[region.id] !== false;
+                  const activePrice =
+                    effectivePricing.prices[region.id] ?? Math.round(model.unitCostUsd * 1.35);
+                  const compliance = model.complianceByRegion[region.id];
+                  const stock = Math.round(
+                    playerCompany.regionalInventory[region.id]?.[model.id] ?? 0
+                  );
+                  const hasDealers = (playerCompany.dealerPresence[region.id] ?? 0) > 0.005;
 
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="flex flex-1 items-center gap-2">
-                    <label
-                      htmlFor="global-price-input"
-                      className="font-ui text-xs font-semibold text-[var(--text-secondary)] shrink-0"
+                  return (
+                    <div
+                      key={region.id}
+                      className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-2 last:border-b-0 last:pb-0"
                     >
-                      Preis ($):
-                    </label>
-                    <input
-                      id="global-price-input"
-                      type="number"
-                      min={50}
-                      step={10}
-                      value={globalPriceInput}
-                      onChange={(e) => setGlobalPriceInput(Math.max(50, Number(e.target.value) || 50))}
-                      className="font-mono-num min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--bg-elevated)] px-3 text-sm font-bold text-[var(--text-primary)]"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => applyGlobalPrice(globalPriceInput)}
-                    className="era-btn era-btn-primary min-h-[44px] shrink-0 px-4 text-xs"
-                  >
-                    <Globe2 className="h-4 w-4" />
-                    <span>Weltpreis setzen</span>
-                  </button>
-                </div>
-
-                {effectivePricing.globalPending && (
-                  <div className="flex items-center gap-1.5 font-ui text-xs font-semibold text-[var(--status-green-text)]">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    <span>Weltpreis für die nächste Simulation vorgemerkt.</span>
-                  </div>
-                )}
-              </div>
-            </EraCard>
-
-            {/* Per-Region Prices & Toggles */}
-            <div className="space-y-2">
-              <h4 className="font-display text-sm font-bold text-[var(--text-primary)]">
-                Regionale Preise & Vertriebsfreigabe
-              </h4>
-              {STATIC_DATASET.regions.map((region) => {
-                const regName = resolveRegionName(region.id, activePack, region.defaultName);
-                const enabled = effectivePricing.enabled[region.id] !== false;
-                const activePrice = effectivePricing.prices[region.id] ?? Math.round(model.unitCostUsd * 1.35);
-                const inputPrice = regionalInputs[region.id] ?? activePrice;
-                const compliance = model.complianceByRegion[region.id];
-                const stock = Math.round(playerCompany.regionalInventory[region.id]?.[model.id] ?? 0);
-                const margin = activePrice - model.unitCostUsd;
-                const priceDirty = Math.round(inputPrice) !== Math.round(activePrice);
-
-                return (
-                  <div
-                    key={region.id}
-                    className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="font-ui flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
-                          <span className="truncate">{regName}</span>
-                          {compliance?.status === 'banned' && (
-                            <TrafficBadge status="red" label="Gesperrt" />
-                          )}
-                          {compliance?.status === 'penalized' && (
-                            <TrafficBadge status="yellow" label="Strafzoll" />
-                          )}
+                      <div className="min-w-0 flex-1 basis-32">
+                        <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
+                          {regName}
                         </div>
-                        <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
-                          Lager: {formatNumber(stock)} · Marge: {formatCurrency(margin, { signed: true })}
+                        <div className="font-ui text-[11px] text-[var(--text-muted)]">
+                          {hasDealers ? `${formatNumber(stock)} im Lager` : 'Noch keine Händler'}
+                          {compliance?.status === 'banned' && ' · Verkauf verboten'}
+                          {compliance?.status === 'penalized' &&
+                            ` · Abgabe ${formatCurrency(compliance.penaltyPerUnitUsd)} pro Auto`}
                         </div>
                       </div>
-
+                      <PriceInput
+                        value={activePrice}
+                        ariaLabel={`Preis in ${regName}`}
+                        className="w-24"
+                        onCommit={(price) => applyRegionalPrice(region.id, price)}
+                      />
                       <button
                         type="button"
+                        aria-pressed={enabled}
                         onClick={() => toggleRegion(region.id, !enabled)}
-                        className={`min-h-[36px] rounded-[var(--radius-control)] border px-2.5 py-1 font-ui text-[11px] font-bold transition-colors ${
+                        className={`font-ui min-h-[44px] w-20 rounded-[var(--radius-control)] border px-1.5 text-[11px] font-bold ${
                           enabled
                             ? 'border-[var(--status-green-border)] bg-[var(--status-green-bg)] text-[var(--status-green-text)]'
                             : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                         }`}
                       >
-                        {enabled ? 'Vertrieb aktiv' : 'Pausiert'}
+                        {enabled ? 'Verkauf' : 'Gesperrt'}
                       </button>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={50}
-                        step={10}
-                        value={inputPrice}
-                        onChange={(e) =>
-                          setRegionalInputs((prev) => ({
-                            ...prev,
-                            [region.id]: Math.max(50, Number(e.target.value) || 50),
-                          }))
-                        }
-                        aria-label={`Preis für ${regName}`}
-                        className="font-mono-num min-h-[40px] flex-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-semibold text-[var(--text-primary)]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => applyRegionalPrice(region.id, inputPrice)}
-                        className={`min-h-[40px] rounded-[var(--radius-control)] border px-3 font-ui text-xs font-semibold ${
-                          priceDirty
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        <Tag className="mr-1 inline h-3 w-3" />
-                        Übernehmen
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            </EraCard>
           </div>
         )}
 
@@ -449,7 +457,7 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
                             {meta?.label ?? camp.type}
                           </div>
                           <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
-                            {scopeLabel} · {formatCurrency(camp.quarterlyBudgetUsd)}/Q · noch{' '}
+                            {scopeLabel} · {formatCurrency(camp.quarterlyBudgetUsd)} pro Quartal · noch{' '}
                             {camp.quartersRemaining}/{camp.quartersTotal} Q
                           </div>
                         </div>
@@ -491,7 +499,7 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
                             Vorgemerkt: {meta?.label ?? cmd.payload.type}
                           </div>
                           <div className="font-mono-num text-[11px]">
-                            {scopeLabel} · {formatCurrency(cmd.payload.quarterlyBudgetUsd)}/Q ·{' '}
+                            {scopeLabel} · {formatCurrency(cmd.payload.quarterlyBudgetUsd)} pro Quartal ·{' '}
                             {cmd.payload.durationQuarters} Q
                           </div>
                         </div>
@@ -537,7 +545,7 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
                           {meta.description}
                         </div>
                         <div className="font-mono-num mt-1 text-[10px] font-semibold text-[var(--accent-text)]">
-                          Empfohlen: {formatCurrency(meta.defaultBudgetUsd)}/Q
+                          Empfohlen: {formatCurrency(meta.defaultBudgetUsd)} pro Quartal
                         </div>
                       </button>
                     );
@@ -581,7 +589,7 @@ export const ModelSalesMarketingSheet: React.FC<ModelSalesMarketingSheetProps> =
                   step={100}
                   value={campBudget}
                   onChange={setCampBudget}
-                  formatValue={(v) => `${formatCurrency(v)}/Q`}
+                  formatValue={(v) => `${formatCurrency(v)}`}
                   leftLabel={formatCurrency(selectedCampMeta.minBudgetUsd)}
                   rightLabel={formatCurrency(selectedCampMeta.maxBudgetUsd)}
                 />

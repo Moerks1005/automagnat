@@ -132,7 +132,7 @@ export const SkillTreePanel: React.FC = () => {
           />
           <StatPill
             label="Fachkräfte-Löhne"
-            value={`${formatCurrency(quarterlyWages, { compact: true })}/Q`}
+            value={`${formatCurrency(quarterlyWages, { compact: true })}`}
             tone={quarterlyWages >= 10000 ? 'warn' : 'default'}
           />
           <StatPill
@@ -143,7 +143,7 @@ export const SkillTreePanel: React.FC = () => {
 
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-[11px] font-ui text-[var(--text-secondary)]">
           <span>
-            QS-Limit: <strong className="font-mono-num text-[var(--text-primary)]">{Math.round(caps.maxQaLevel * 100)} %</strong>
+            Obergrenze der Prüfung: <strong className="font-mono-num text-[var(--text-primary)]">{Math.round(caps.maxQaLevel * 100)} %</strong>
             {' · '}
             Testprognose: <strong className="font-mono-num text-[var(--text-primary)]">±{caps.reviewRangeHalfWidth.toFixed(2).replace('.', ',')} Noten</strong>
           </span>
@@ -426,7 +426,7 @@ export const SkillTreePanel: React.FC = () => {
                       </div>
                       <div className="text-right shrink-0">
                         <div className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
-                          {formatCurrency(wageNow)}/Q
+                          {formatCurrency(wageNow)} pro Quartal
                         </div>
                         <div className="font-ui text-[10px] text-[var(--text-muted)]">
                           Stufe {currentTier}/4
@@ -534,7 +534,7 @@ export const SkillTreePanel: React.FC = () => {
                               )}
                             </div>
                             <div className="font-mono-num text-[10px] opacity-90">
-                              {formatCurrency(tierWage, { compact: true })}/Q
+                              {formatCurrency(tierWage, { compact: true })} pro Quartal
                             </div>
                             {!unlocked ? (
                               <div className="font-ui text-[9px] text-[var(--status-red-text)] truncate w-full">

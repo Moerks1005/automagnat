@@ -1907,7 +1907,7 @@ export function advanceCompanyRd(
       if (wasFacelift) {
         model.ageQuarters = 0;
         model.faceliftCount += 1;
-        logs.push(`Facelift abgeschlossen: ${model.name}`);
+        logs.push(`Überarbeitung fertig: ${model.name}`);
       } else {
         if (currentYear !== undefined && model.launchedYear === undefined) {
           model.launchedYear = currentYear;

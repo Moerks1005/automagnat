@@ -1,4 +1,5 @@
 import React, { useCallback, useId, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 
 export function formatCurrency(
   amountUsd: number,
@@ -54,12 +55,15 @@ export function formatNumber(
 }
 
 export interface EraCardProps {
-  title?: string;
-  subtitle?: string;
+  title?: React.ReactNode;
+  subtitle?: React.ReactNode;
   headerRight?: React.ReactNode;
   variant?: 'default' | 'accent' | 'subtle';
   className?: string;
   onClick?: () => void;
+  /** Header folds the content away; the subtitle should then say what is inside */
+  collapsible?: boolean;
+  defaultOpen?: boolean;
   children: React.ReactNode;
 }
 
@@ -70,8 +74,12 @@ export const EraCard: React.FC<EraCardProps> = ({
   variant = 'default',
   className = '',
   onClick,
+  collapsible = false,
+  defaultOpen = false,
   children,
 }) => {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+  const contentId = useId();
   const variantClass =
     variant === 'accent'
       ? 'era-card-accent'
@@ -83,18 +91,58 @@ export const EraCard: React.FC<EraCardProps> = ({
     ? 'cursor-pointer text-left w-full active:scale-[0.99] transition-transform'
     : '';
 
+  if (collapsible) {
+    return (
+      <section className={`${variantClass} ${className}`}>
+        <div className="flex items-center gap-2 pr-3.5 sm:pr-4">
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            aria-controls={contentId}
+            onClick={() => setIsOpen((v) => !v)}
+            className="flex min-h-[52px] min-w-0 flex-1 cursor-pointer items-center gap-2 py-2.5 pl-3.5 text-left sm:pl-4"
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={`h-4 w-4 shrink-0 text-[var(--accent-text)] transition-transform ${isOpen ? '' : '-rotate-90'}`}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="font-display block text-[15px] font-bold leading-tight text-[var(--text-primary)]">
+                {title}
+              </span>
+              {subtitle && (
+                <span className="font-ui mt-0.5 block text-xs leading-snug text-[var(--text-muted)]">
+                  {subtitle}
+                </span>
+              )}
+            </span>
+          </button>
+          {headerRight && <div className="shrink-0">{headerRight}</div>}
+        </div>
+        {isOpen && (
+          <div
+            id={contentId}
+            className="min-w-0 border-t border-[var(--border-subtle)] p-3.5 sm:p-4"
+          >
+            {children}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   const content = (
     <div className="p-3.5 sm:p-4">
       {(title || subtitle || headerRight) && (
         <div className="mb-3 flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
           <div className="min-w-0 flex-1">
             {title && (
-              <h3 className="font-display text-base font-bold leading-tight text-[var(--text-primary)] truncate">
+              <h3 className="font-display text-base font-bold leading-tight text-[var(--text-primary)]">
                 {title}
               </h3>
             )}
             {subtitle && (
-              <p className="font-ui mt-0.5 text-xs text-[var(--text-muted)] line-clamp-2">
+              <p className="font-ui mt-0.5 text-xs text-[var(--text-muted)]">
                 {subtitle}
               </p>
             )}
@@ -459,7 +507,7 @@ export const TrafficBadge: React.FC<TrafficBadgeProps> = ({
 };
 
 export interface StatPillProps {
-  label: string;
+  label: React.ReactNode;
   value: string | number;
   trend?: 'up' | 'down' | 'neutral';
   tone?: 'default' | 'good' | 'warn' | 'bad' | 'accent';
@@ -570,18 +618,22 @@ export function SegmentedTabs<T extends string>({
             aria-selected={isActive}
             disabled={opt.disabled}
             onClick={() => onChange(opt.value)}
-            className={`font-ui flex min-h-[44px] items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-2 font-semibold transition-colors ${
-              size === 'sm' ? 'text-xs' : 'text-xs sm:text-sm'
+            className={`font-ui relative flex min-h-[44px] min-w-0 items-center justify-center rounded-[calc(var(--radius-control)-2px)] px-0.5 text-center font-semibold leading-tight transition-colors ${
+              options.length >= 4
+                ? 'text-[11px] tracking-tight sm:text-xs'
+                : size === 'sm'
+                  ? 'text-xs'
+                  : 'text-xs sm:text-sm'
             } ${
               isActive
                 ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] shadow-sm'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]'
             } ${opt.disabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'}`}
           >
-            <span className="truncate">{opt.label}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{opt.label}</span>
             {opt.badge !== undefined && (
               <span
-                className={`font-mono-num rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                className={`font-mono-num absolute right-0.5 top-0.5 rounded-full border border-[var(--border-subtle)] px-1 py-0.5 text-[9px] leading-none ${
                   isActive
                     ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                     : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'

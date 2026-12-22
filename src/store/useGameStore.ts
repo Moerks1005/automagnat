@@ -81,6 +81,18 @@ export interface GameStoreState {
   resetError: () => void;
 }
 
+/** Keeps open decisions and the last report across reloads; losing them must never block play */
+function persistSession(state: GameStoreState): void {
+  if (!state.gameState || !state.currentSaveId) return;
+  saveService
+    .saveSession(state.currentSaveId, {
+      quarterIndex: state.gameState.date.totalQuartersElapsed,
+      pendingCommands: state.pendingCommands,
+      lastReport: state.lastReport,
+    })
+    .catch((err: unknown) => console.warn('Sitzung konnte nicht gespeichert werden', err));
+}
+
 export const useGameStore = create<GameStoreState>((set, get) => ({
   gameState: null,
   lastReport: null,
@@ -101,13 +113,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
 
       const historySnapshots = await saveService.getHistorySnapshots(loaded.saveId);
+      const session = await saveService.loadSession(loaded.saveId, loaded.state);
       syncDocumentEraAttribute(loaded.state);
       set({
         gameState: loaded.state,
         currentSaveId: loaded.saveId,
         historySnapshots,
-        lastReport: null,
-        pendingCommands: [],
+        lastReport: session.lastReport,
+        pendingCommands: session.pendingCommands,
         isProcessing: false,
       });
       return true;
@@ -165,11 +178,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         throw new Error(`Spielstand "${saveId}" existiert nicht mehr.`);
       }
       const historySnapshots = await saveService.getHistorySnapshots(saveId);
+      const session = await saveService.loadSession(saveId, state);
       syncDocumentEraAttribute(state);
       set({
         gameState: state,
-        lastReport: null,
-        pendingCommands: [],
+        lastReport: session.lastReport,
+        pendingCommands: session.pendingCommands,
         historySnapshots,
         currentSaveId: saveId,
         isProcessing: false,
@@ -280,3 +294,18 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   resetError: () => set({ error: null }),
 }));
+
+let persistTimer: number | undefined;
+
+useGameStore.subscribe((state, prev) => {
+  if (state.isProcessing) return;
+  if (
+    state.pendingCommands !== prev.pendingCommands ||
+    state.lastReport !== prev.lastReport ||
+    state.gameState !== prev.gameState
+  ) {
+    // Dragging a slider changes the orders many times per second
+    window.clearTimeout(persistTimer);
+    persistTimer = window.setTimeout(() => persistSession(useGameStore.getState()), 150);
+  }
+});

@@ -301,7 +301,8 @@ describe('Automagnat Expanded Features', () => {
               cutCornersActive: false,
               subsystemTechIds: [],
               supplierKitIds: [],
-              initialPriceUsd: 1350,
+              // Rivals ask fair prices, so an overpriced car would sell nothing at any grade
+              initialPriceUsd: 850,
               enabledRegionIds: ['central_europe'],
             },
           },

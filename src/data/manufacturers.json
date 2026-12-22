@@ -1,8 +1,8 @@
 [
   {
     "id": "mfr_benz",
-    "defaultName": "Benz & Cie.",
-    "shortName": "BENZ",
+    "defaultName": "Carl Behrend & Cie.",
+    "shortName": "BEHR",
     "foundedYear": 1900,
     "homeRegionId": "central_europe",
     "brandColor": "#1E3A5F",
@@ -11,7 +11,7 @@
       "massMarket": 0.35,
       "luxuryFocus": 0.72,
       "innovation": 0.85,
-      "aggressiveness": 0.40,
+      "aggressiveness": 0.4,
       "riskAppetite": 0.15
     },
     "startingImage": {
@@ -23,8 +23,8 @@
   },
   {
     "id": "mfr_daimler",
-    "defaultName": "Daimler-Motoren-Gesellschaft",
-    "shortName": "DMG",
+    "defaultName": "Dahlheimer-Motoren-Gesellschaft",
+    "shortName": "DHG",
     "foundedYear": 1900,
     "homeRegionId": "central_europe",
     "brandColor": "#475569",
@@ -32,7 +32,7 @@
     "personality": {
       "massMarket": 0.25,
       "luxuryFocus": 0.86,
-      "innovation": 0.90,
+      "innovation": 0.9,
       "aggressiveness": 0.48,
       "riskAppetite": 0.18
     },
@@ -46,13 +46,13 @@
       "year": 1926,
       "quarter": 2,
       "mergeWithId": "mfr_benz",
-      "resultingName": "Daimler-Benz AG"
+      "resultingName": "Dahlheimer-Behrend AG"
     }
   },
   {
     "id": "mfr_ford",
-    "defaultName": "Ford Motor Company",
-    "shortName": "FORD",
+    "defaultName": "Firth Motor Company",
+    "shortName": "FIRTH",
     "foundedYear": 1903,
     "homeRegionId": "us_midwest",
     "brandColor": "#003478",
@@ -69,12 +69,13 @@
       "sportiness": 25,
       "reliability": 68,
       "innovation": 65
-    }
+    },
+    "foundingStory": "Ein Ingenieur aus Detroit will das Auto für jedermann bauen."
   },
   {
     "id": "mfr_gm",
-    "defaultName": "General Motors",
-    "shortName": "GM",
+    "defaultName": "Consolidated Motors",
+    "shortName": "CONMO",
     "foundedYear": 1908,
     "homeRegionId": "us_midwest",
     "brandColor": "#1D4ED8",
@@ -91,12 +92,13 @@
       "sportiness": 42,
       "reliability": 62,
       "innovation": 66
-    }
+    },
+    "foundingStory": "Ein Kutschenfabrikant kauft Automarken und bündelt sie zu einem Konzern."
   },
   {
     "id": "mfr_cadillac",
-    "defaultName": "Cadillac Automobile Co.",
-    "shortName": "CAD",
+    "defaultName": "Champlain Automobile Co.",
+    "shortName": "CHAMP",
     "foundedYear": 1902,
     "homeRegionId": "us_midwest",
     "brandColor": "#7C2D12",
@@ -106,19 +108,20 @@
       "luxuryFocus": 0.88,
       "innovation": 0.88,
       "aggressiveness": 0.45,
-      "riskAppetite": 0.20
+      "riskAppetite": 0.2
     },
     "startingImage": {
       "prestige": 72,
       "sportiness": 38,
       "reliability": 78,
       "innovation": 76
-    }
+    },
+    "foundingStory": "Präzision wie im Uhrwerk: Teile, die ohne Nacharbeit austauschbar sind."
   },
   {
     "id": "mfr_renault",
-    "defaultName": "Société Renault Frères",
-    "shortName": "REN",
+    "defaultName": "Société Renardin Frères",
+    "shortName": "RENAR",
     "foundedYear": 1900,
     "homeRegionId": "france_benelux",
     "brandColor": "#B45309",
@@ -139,8 +142,8 @@
   },
   {
     "id": "mfr_peugeot",
-    "defaultName": "Automobiles Peugeot",
-    "shortName": "PEUG",
+    "defaultName": "Automobiles Pégard",
+    "shortName": "PEGA",
     "foundedYear": 1900,
     "homeRegionId": "france_benelux",
     "brandColor": "#0F4C81",
@@ -161,8 +164,8 @@
   },
   {
     "id": "mfr_fiat",
-    "defaultName": "F.I.A.T. Torino",
-    "shortName": "FIAT",
+    "defaultName": "Fabbrica Taurina Automobili",
+    "shortName": "F.T.A.",
     "foundedYear": 1900,
     "homeRegionId": "southern_europe",
     "brandColor": "#991B1B",
@@ -183,8 +186,8 @@
   },
   {
     "id": "mfr_opel",
-    "defaultName": "Adam Opel AG",
-    "shortName": "OPEL",
+    "defaultName": "Gebrüder Opitz AG",
+    "shortName": "OPITZ",
     "foundedYear": 1900,
     "homeRegionId": "central_europe",
     "brandColor": "#D97706",
@@ -205,16 +208,16 @@
   },
   {
     "id": "mfr_austin",
-    "defaultName": "Austin Motor Company",
-    "shortName": "AUST",
+    "defaultName": "Aldwin Motor Company",
+    "shortName": "ALDW",
     "foundedYear": 1905,
     "homeRegionId": "uk_ireland",
     "brandColor": "#14532D",
     "startingCashUsd": 115000,
     "personality": {
-      "massMarket": 0.80,
+      "massMarket": 0.8,
       "luxuryFocus": 0.28,
-      "innovation": 0.60,
+      "innovation": 0.6,
       "aggressiveness": 0.64,
       "riskAppetite": 0.24
     },
@@ -223,12 +226,13 @@
       "sportiness": 32,
       "reliability": 66,
       "innovation": 52
-    }
+    },
+    "foundingStory": "Ein früherer Werkleiter macht sich nahe Birmingham selbstständig."
   },
   {
     "id": "mfr_rolls_royce",
-    "defaultName": "Rolls-Royce Limited",
-    "shortName": "RR",
+    "defaultName": "Rhodes & Rowland Limited",
+    "shortName": "RHODES",
     "foundedYear": 1904,
     "homeRegionId": "uk_ireland",
     "brandColor": "#1F2937",
@@ -237,7 +241,7 @@
       "massMarket": 0.05,
       "luxuryFocus": 0.98,
       "innovation": 0.74,
-      "aggressiveness": 0.20,
+      "aggressiveness": 0.2,
       "riskAppetite": 0.05
     },
     "startingImage": {
@@ -245,19 +249,20 @@
       "sportiness": 35,
       "reliability": 92,
       "innovation": 68
-    }
+    },
+    "foundingStory": "Ein Techniker und ein Kaufmann wollen das beste Auto der Welt bauen."
   },
   {
     "id": "mfr_packard",
-    "defaultName": "Packard Motor Car Co.",
-    "shortName": "PACK",
+    "defaultName": "Packwood Motor Car Co.",
+    "shortName": "PACKW",
     "foundedYear": 1900,
     "homeRegionId": "us_midwest",
     "brandColor": "#7F1D1D",
     "startingCashUsd": 150000,
     "personality": {
       "massMarket": 0.18,
-      "luxuryFocus": 0.90,
+      "luxuryFocus": 0.9,
       "innovation": 0.76,
       "aggressiveness": 0.42,
       "riskAppetite": 0.14
@@ -271,8 +276,8 @@
   },
   {
     "id": "mfr_skoda",
-    "defaultName": "Laurin & Klement (Škoda)",
-    "shortName": "SKOD",
+    "defaultName": "Lorenc & Kliment",
+    "shortName": "LOKLI",
     "foundedYear": 1900,
     "homeRegionId": "central_europe",
     "brandColor": "#047857",
@@ -293,14 +298,14 @@
   },
   {
     "id": "mfr_dodge",
-    "defaultName": "Dodge Brothers Company",
-    "shortName": "DODG",
+    "defaultName": "Dobbs Brothers Company",
+    "shortName": "DOBBS",
     "foundedYear": 1914,
     "homeRegionId": "us_midwest",
     "brandColor": "#B91C1C",
     "startingCashUsd": 190000,
     "personality": {
-      "massMarket": 0.80,
+      "massMarket": 0.8,
       "luxuryFocus": 0.32,
       "innovation": 0.74,
       "aggressiveness": 0.78,
@@ -311,12 +316,13 @@
       "sportiness": 48,
       "reliability": 74,
       "innovation": 64
-    }
+    },
+    "foundingStory": "Zwei Brüder, bisher Zulieferer, bauen jetzt unter eigenem Namen."
   },
   {
     "id": "mfr_citroen",
-    "defaultName": "Automobiles Citroën",
-    "shortName": "CITR",
+    "defaultName": "Automobiles Limonet",
+    "shortName": "LIMO",
     "foundedYear": 1919,
     "homeRegionId": "france_benelux",
     "brandColor": "#1E40AF",
@@ -333,20 +339,21 @@
       "sportiness": 42,
       "reliability": 60,
       "innovation": 82
-    }
+    },
+    "foundingStory": "Ein Zahnradfabrikant stellt seine Rüstungswerke auf Volkswagen um."
   },
   {
     "id": "mfr_chrysler",
-    "defaultName": "Chrysler Corporation",
-    "shortName": "CHRY",
+    "defaultName": "Cresswell Corporation",
+    "shortName": "CRESS",
     "foundedYear": 1925,
     "homeRegionId": "us_midwest",
     "brandColor": "#0369A1",
     "startingCashUsd": 240000,
     "personality": {
-      "massMarket": 0.70,
+      "massMarket": 0.7,
       "luxuryFocus": 0.62,
-      "innovation": 0.90,
+      "innovation": 0.9,
       "aggressiveness": 0.82,
       "riskAppetite": 0.36
     },
@@ -355,6 +362,778 @@
       "sportiness": 56,
       "reliability": 68,
       "innovation": 84
+    },
+    "foundingStory": "Ein Sanierer übernimmt eine kranke Marke und setzt auf Technik."
+  },
+  {
+    "id": "mfr_oldham",
+    "defaultName": "Oldham Motor Works",
+    "shortName": "OLDH",
+    "foundedYear": 1901,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#7C5E10",
+    "startingCashUsd": 125000,
+    "personality": {
+      "massMarket": 0.82,
+      "luxuryFocus": 0.22,
+      "innovation": 0.7,
+      "aggressiveness": 0.66,
+      "riskAppetite": 0.3
+    },
+    "startingImage": {
+      "prestige": 40,
+      "sportiness": 30,
+      "reliability": 60,
+      "innovation": 62
+    },
+    "foundingStory": "Der kleine Zweisitzer mit geschwungenem Bug soll in Serie gehen."
+  },
+  {
+    "id": "mfr_perrin",
+    "defaultName": "Perrin-Dart Motor Car Co.",
+    "shortName": "PERRIN",
+    "foundedYear": 1901,
+    "homeRegionId": "us_northeast",
+    "brandColor": "#4C1D95",
+    "startingCashUsd": 150000,
+    "personality": {
+      "massMarket": 0.12,
+      "luxuryFocus": 0.9,
+      "innovation": 0.7,
+      "aggressiveness": 0.35,
+      "riskAppetite": 0.12
+    },
+    "startingImage": {
+      "prestige": 76,
+      "sportiness": 48,
+      "reliability": 78,
+      "innovation": 62
+    },
+    "foundingStory": "Aus einer Vogelkäfigfabrik in Buffalo wird eine Luxusmarke."
+  },
+  {
+    "id": "mfr_habicht",
+    "defaultName": "Habicht Fahrradwerke",
+    "shortName": "HABI",
+    "foundedYear": 1901,
+    "homeRegionId": "central_europe",
+    "brandColor": "#57534E",
+    "startingCashUsd": 120000,
+    "personality": {
+      "massMarket": 0.62,
+      "luxuryFocus": 0.42,
+      "innovation": 0.6,
+      "aggressiveness": 0.48,
+      "riskAppetite": 0.22
+    },
+    "startingImage": {
+      "prestige": 46,
+      "sportiness": 40,
+      "reliability": 68,
+      "innovation": 54
+    },
+    "foundingStory": "Eine Frankfurter Fahrradfabrik steigt ins Autogeschäft ein."
+  },
+  {
+    "id": "mfr_stoudt",
+    "defaultName": "Stoudt Brothers Wagon Works",
+    "shortName": "STOUDT",
+    "foundedYear": 1902,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#92400E",
+    "startingCashUsd": 150000,
+    "personality": {
+      "massMarket": 0.7,
+      "luxuryFocus": 0.45,
+      "innovation": 0.58,
+      "aggressiveness": 0.55,
+      "riskAppetite": 0.18
+    },
+    "startingImage": {
+      "prestige": 52,
+      "sportiness": 30,
+      "reliability": 74,
+      "innovation": 50
+    },
+    "foundingStory": "Der größte Wagenbauer Amerikas motorisiert seine Kutschen."
+  },
+  {
+    "id": "mfr_burwick",
+    "defaultName": "Burwick Motor Company",
+    "shortName": "BURW",
+    "foundedYear": 1903,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#065F46",
+    "startingCashUsd": 135000,
+    "personality": {
+      "massMarket": 0.68,
+      "luxuryFocus": 0.48,
+      "innovation": 0.74,
+      "aggressiveness": 0.66,
+      "riskAppetite": 0.3
+    },
+    "startingImage": {
+      "prestige": 48,
+      "sportiness": 44,
+      "reliability": 68,
+      "innovation": 64
+    },
+    "foundingStory": "Ein Badewannenfabrikant setzt auf hängende Ventile."
+  },
+  {
+    "id": "mfr_lausch",
+    "defaultName": "A. Lausch & Cie. Motorwagenwerke",
+    "shortName": "LAUSCH",
+    "foundedYear": 1904,
+    "homeRegionId": "central_europe",
+    "brandColor": "#334155",
+    "startingCashUsd": 140000,
+    "personality": {
+      "massMarket": 0.15,
+      "luxuryFocus": 0.86,
+      "innovation": 0.82,
+      "aggressiveness": 0.4,
+      "riskAppetite": 0.2
+    },
+    "startingImage": {
+      "prestige": 72,
+      "sportiness": 54,
+      "reliability": 72,
+      "innovation": 72
+    },
+    "foundingStory": "Ein eigensinniger Konstrukteur gründet in Zwickau seine Luxusmarke.",
+    "mergerRule": {
+      "year": 1932,
+      "quarter": 2,
+      "mergeWithId": "mfr_kleinwunder",
+      "resultingName": "Sächsische Auto-Allianz AG"
     }
+  },
+  {
+    "id": "mfr_ibero",
+    "defaultName": "Ibero-Helvetia",
+    "shortName": "IBERO",
+    "foundedYear": 1904,
+    "homeRegionId": "southern_europe",
+    "brandColor": "#B45309",
+    "startingCashUsd": 150000,
+    "personality": {
+      "massMarket": 0.1,
+      "luxuryFocus": 0.92,
+      "innovation": 0.84,
+      "aggressiveness": 0.42,
+      "riskAppetite": 0.24
+    },
+    "startingImage": {
+      "prestige": 78,
+      "sportiness": 70,
+      "reliability": 72,
+      "innovation": 74
+    },
+    "foundingStory": "Schweizer Technik, spanisches Kapital: ein Luxuswagen aus Barcelona."
+  },
+  {
+    "id": "mfr_alabarda",
+    "defaultName": "Alabarda Torino",
+    "shortName": "ALAB",
+    "foundedYear": 1906,
+    "homeRegionId": "southern_europe",
+    "brandColor": "#1E3A8A",
+    "startingCashUsd": 140000,
+    "personality": {
+      "massMarket": 0.32,
+      "luxuryFocus": 0.68,
+      "innovation": 0.9,
+      "aggressiveness": 0.48,
+      "riskAppetite": 0.3
+    },
+    "startingImage": {
+      "prestige": 60,
+      "sportiness": 66,
+      "reliability": 66,
+      "innovation": 80
+    },
+    "foundingStory": "Ein Rennfahrer verlässt seinen Arbeitgeber und baut selbst."
+  },
+  {
+    "id": "mfr_macauley",
+    "defaultName": "MacAuley Motor Car Co.",
+    "shortName": "MACAU",
+    "foundedYear": 1907,
+    "homeRegionId": "canada",
+    "brandColor": "#9F1239",
+    "startingCashUsd": 130000,
+    "personality": {
+      "massMarket": 0.7,
+      "luxuryFocus": 0.4,
+      "innovation": 0.55,
+      "aggressiveness": 0.5,
+      "riskAppetite": 0.18
+    },
+    "startingImage": {
+      "prestige": 46,
+      "sportiness": 32,
+      "reliability": 70,
+      "innovation": 50
+    },
+    "foundingStory": "Kanadas großer Kutschenbauer rollt jetzt mit Motor."
+  },
+  {
+    "id": "mfr_baltrus",
+    "defaultName": "Baltrus Wagenwerke",
+    "shortName": "BALTR",
+    "foundedYear": 1908,
+    "homeRegionId": "eastern_europe",
+    "brandColor": "#3F6212",
+    "startingCashUsd": 135000,
+    "personality": {
+      "massMarket": 0.45,
+      "luxuryFocus": 0.55,
+      "innovation": 0.6,
+      "aggressiveness": 0.42,
+      "riskAppetite": 0.22
+    },
+    "startingImage": {
+      "prestige": 50,
+      "sportiness": 42,
+      "reliability": 72,
+      "innovation": 52
+    },
+    "foundingStory": "Eine Waggonfabrik in Riga baut robuste Wagen für schlechte Straßen."
+  },
+  {
+    "id": "mfr_wallis",
+    "defaultName": "Wallis-Highland Company",
+    "shortName": "WALLIS",
+    "foundedYear": 1908,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#0E7490",
+    "startingCashUsd": 160000,
+    "personality": {
+      "massMarket": 0.88,
+      "luxuryFocus": 0.24,
+      "innovation": 0.6,
+      "aggressiveness": 0.8,
+      "riskAppetite": 0.42
+    },
+    "startingImage": {
+      "prestige": 38,
+      "sportiness": 32,
+      "reliability": 60,
+      "innovation": 52
+    },
+    "foundingStory": "Ein Autohändler rettet seinen Lieferanten und wird selbst Hersteller."
+  },
+  {
+    "id": "mfr_bellucci",
+    "defaultName": "Automobiles Bellucci",
+    "shortName": "BELLU",
+    "foundedYear": 1909,
+    "homeRegionId": "france_benelux",
+    "brandColor": "#1D4ED8",
+    "startingCashUsd": 145000,
+    "personality": {
+      "massMarket": 0.06,
+      "luxuryFocus": 0.86,
+      "innovation": 0.9,
+      "aggressiveness": 0.3,
+      "riskAppetite": 0.28
+    },
+    "startingImage": {
+      "prestige": 74,
+      "sportiness": 90,
+      "reliability": 58,
+      "innovation": 80
+    },
+    "foundingStory": "Ein Künstler unter den Ingenieuren gründet im Elsass seine Werkstatt."
+  },
+  {
+    "id": "mfr_potomac",
+    "defaultName": "Potomac Motor Car Company",
+    "shortName": "POTO",
+    "foundedYear": 1909,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#A16207",
+    "startingCashUsd": 160000,
+    "personality": {
+      "massMarket": 0.74,
+      "luxuryFocus": 0.4,
+      "innovation": 0.66,
+      "aggressiveness": 0.7,
+      "riskAppetite": 0.28
+    },
+    "startingImage": {
+      "prestige": 46,
+      "sportiness": 46,
+      "reliability": 66,
+      "innovation": 58
+    },
+    "foundingStory": "Ein Kaufhausbesitzer finanziert ein Auto für unter 1.000 Dollar."
+  },
+  {
+    "id": "mfr_sonor",
+    "defaultName": "Sonor Automobilwerke",
+    "shortName": "SONOR",
+    "foundedYear": 1910,
+    "homeRegionId": "central_europe",
+    "brandColor": "#7F1D1D",
+    "startingCashUsd": 145000,
+    "personality": {
+      "massMarket": 0.24,
+      "luxuryFocus": 0.72,
+      "innovation": 0.84,
+      "aggressiveness": 0.48,
+      "riskAppetite": 0.24
+    },
+    "startingImage": {
+      "prestige": 62,
+      "sportiness": 64,
+      "reliability": 70,
+      "innovation": 74
+    },
+    "foundingStory": "Der Gründer von Lausch zerstreitet sich mit seiner Firma und fängt neu an.",
+    "mergerRule": {
+      "year": 1932,
+      "quarter": 2,
+      "mergeWithId": "mfr_kleinwunder",
+      "resultingName": "Sächsische Auto-Allianz AG"
+    }
+  },
+  {
+    "id": "mfr_ambra",
+    "defaultName": "Ambra Milano",
+    "shortName": "AMBRA",
+    "foundedYear": 1910,
+    "homeRegionId": "southern_europe",
+    "brandColor": "#881337",
+    "startingCashUsd": 145000,
+    "personality": {
+      "massMarket": 0.24,
+      "luxuryFocus": 0.64,
+      "innovation": 0.82,
+      "aggressiveness": 0.52,
+      "riskAppetite": 0.34
+    },
+    "startingImage": {
+      "prestige": 58,
+      "sportiness": 84,
+      "reliability": 58,
+      "innovation": 70
+    },
+    "foundingStory": "Mailänder Investoren übernehmen ein Montagewerk und träumen vom Rennsport."
+  },
+  {
+    "id": "mfr_chevalin",
+    "defaultName": "Chevalin Motor Company",
+    "shortName": "CHEVA",
+    "foundedYear": 1911,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#B45309",
+    "startingCashUsd": 180000,
+    "personality": {
+      "massMarket": 0.92,
+      "luxuryFocus": 0.24,
+      "innovation": 0.72,
+      "aggressiveness": 0.9,
+      "riskAppetite": 0.34
+    },
+    "startingImage": {
+      "prestige": 40,
+      "sportiness": 42,
+      "reliability": 66,
+      "innovation": 62
+    },
+    "foundingStory": "Ein Rennfahrer leiht seinen Namen einer Marke, die Firth angreifen soll."
+  },
+  {
+    "id": "mfr_ashmar",
+    "defaultName": "Ashton & Marlow Ltd.",
+    "shortName": "ASHM",
+    "foundedYear": 1913,
+    "homeRegionId": "uk_ireland",
+    "brandColor": "#14532D",
+    "startingCashUsd": 140000,
+    "personality": {
+      "massMarket": 0.08,
+      "luxuryFocus": 0.82,
+      "innovation": 0.72,
+      "aggressiveness": 0.34,
+      "riskAppetite": 0.24
+    },
+    "startingImage": {
+      "prestige": 66,
+      "sportiness": 82,
+      "reliability": 60,
+      "innovation": 64
+    },
+    "foundingStory": "Zwei Londoner bauen Sportwagen für das Bergrennen am Wochenende."
+  },
+  {
+    "id": "mfr_morrow",
+    "defaultName": "Morrow Motors Limited",
+    "shortName": "MORROW",
+    "foundedYear": 1913,
+    "homeRegionId": "uk_ireland",
+    "brandColor": "#1E40AF",
+    "startingCashUsd": 165000,
+    "personality": {
+      "massMarket": 0.86,
+      "luxuryFocus": 0.24,
+      "innovation": 0.58,
+      "aggressiveness": 0.78,
+      "riskAppetite": 0.26
+    },
+    "startingImage": {
+      "prestige": 40,
+      "sportiness": 34,
+      "reliability": 68,
+      "innovation": 52
+    },
+    "foundingStory": "Ein Fahrradmechaniker aus Oxford kauft Teile zu und montiert günstig."
+  },
+  {
+    "id": "mfr_kenosha",
+    "defaultName": "Kenosha Motors Company",
+    "shortName": "KENO",
+    "foundedYear": 1916,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#0F766E",
+    "startingCashUsd": 200000,
+    "personality": {
+      "massMarket": 0.66,
+      "luxuryFocus": 0.48,
+      "innovation": 0.7,
+      "aggressiveness": 0.6,
+      "riskAppetite": 0.18
+    },
+    "startingImage": {
+      "prestige": 52,
+      "sportiness": 38,
+      "reliability": 76,
+      "innovation": 62
+    },
+    "foundingStory": "Ein früherer Konzernchef kauft sich seine eigene Autofabrik."
+  },
+  {
+    "id": "mfr_cricklewood",
+    "defaultName": "Cricklewood Motors",
+    "shortName": "CRICK",
+    "foundedYear": 1919,
+    "homeRegionId": "uk_ireland",
+    "brandColor": "#064E3B",
+    "startingCashUsd": 160000,
+    "personality": {
+      "massMarket": 0.05,
+      "luxuryFocus": 0.86,
+      "innovation": 0.76,
+      "aggressiveness": 0.38,
+      "riskAppetite": 0.26
+    },
+    "startingImage": {
+      "prestige": 72,
+      "sportiness": 88,
+      "reliability": 72,
+      "innovation": 70
+    },
+    "foundingStory": "Ein Flugmotorenbauer will einen schnellen Wagen, einen guten Wagen."
+  },
+  {
+    "id": "mfr_madison",
+    "defaultName": "Madison Motor Company",
+    "shortName": "MADI",
+    "foundedYear": 1920,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#1F2937",
+    "startingCashUsd": 210000,
+    "personality": {
+      "massMarket": 0.08,
+      "luxuryFocus": 0.92,
+      "innovation": 0.76,
+      "aggressiveness": 0.4,
+      "riskAppetite": 0.18
+    },
+    "startingImage": {
+      "prestige": 80,
+      "sportiness": 44,
+      "reliability": 80,
+      "innovation": 68
+    },
+    "foundingStory": "Der Champlain-Gründer beginnt mit 74 Jahren noch einmal von vorn."
+  },
+  {
+    "id": "mfr_dornberg",
+    "defaultName": "Dornberg Motors",
+    "shortName": "DORNB",
+    "foundedYear": 1920,
+    "homeRegionId": "us_midwest",
+    "brandColor": "#6B21A8",
+    "startingCashUsd": 200000,
+    "personality": {
+      "massMarket": 0.05,
+      "luxuryFocus": 0.94,
+      "innovation": 0.9,
+      "aggressiveness": 0.36,
+      "riskAppetite": 0.34
+    },
+    "startingImage": {
+      "prestige": 80,
+      "sportiness": 88,
+      "reliability": 66,
+      "innovation": 84
+    },
+    "foundingStory": "Zwei Brüder bringen Rennsporttechnik in die Luxusklasse."
+  },
+  {
+    "id": "mfr_beskid",
+    "defaultName": "Beskid-Werke",
+    "shortName": "BESKID",
+    "foundedYear": 1920,
+    "homeRegionId": "eastern_europe",
+    "brandColor": "#78350F",
+    "startingCashUsd": 170000,
+    "personality": {
+      "massMarket": 0.6,
+      "luxuryFocus": 0.4,
+      "innovation": 0.92,
+      "aggressiveness": 0.52,
+      "riskAppetite": 0.28
+    },
+    "startingImage": {
+      "prestige": 46,
+      "sportiness": 46,
+      "reliability": 74,
+      "innovation": 84
+    },
+    "foundingStory": "Ein Querdenker entwickelt luftgekühlte Wagen mit Zentralrohr."
+  },
+  {
+    "id": "mfr_ennstal",
+    "defaultName": "Ennstaler Automobilwerke",
+    "shortName": "ENNST",
+    "foundedYear": 1920,
+    "homeRegionId": "central_europe",
+    "brandColor": "#166534",
+    "startingCashUsd": 180000,
+    "personality": {
+      "massMarket": 0.64,
+      "luxuryFocus": 0.44,
+      "innovation": 0.68,
+      "aggressiveness": 0.54,
+      "riskAppetite": 0.22
+    },
+    "startingImage": {
+      "prestige": 50,
+      "sportiness": 46,
+      "reliability": 72,
+      "innovation": 64
+    },
+    "foundingStory": "Eine Waffenfabrik braucht nach dem Krieg ein neues Produkt."
+  },
+  {
+    "id": "mfr_meybrink",
+    "defaultName": "Meybrink-Motorenbau",
+    "shortName": "MEYB",
+    "foundedYear": 1921,
+    "homeRegionId": "central_europe",
+    "brandColor": "#111827",
+    "startingCashUsd": 210000,
+    "personality": {
+      "massMarket": 0.03,
+      "luxuryFocus": 0.98,
+      "innovation": 0.88,
+      "aggressiveness": 0.28,
+      "riskAppetite": 0.14
+    },
+    "startingImage": {
+      "prestige": 86,
+      "sportiness": 46,
+      "reliability": 86,
+      "innovation": 80
+    },
+    "foundingStory": "Ein Luftschiffmotorenbauer wendet sich der absoluten Oberklasse zu."
+  },
+  {
+    "id": "mfr_morandini",
+    "defaultName": "Fratelli Morandini",
+    "shortName": "MORAN",
+    "foundedYear": 1926,
+    "homeRegionId": "southern_europe",
+    "brandColor": "#9A3412",
+    "startingCashUsd": 180000,
+    "personality": {
+      "massMarket": 0.04,
+      "luxuryFocus": 0.8,
+      "innovation": 0.84,
+      "aggressiveness": 0.4,
+      "riskAppetite": 0.34
+    },
+    "startingImage": {
+      "prestige": 66,
+      "sportiness": 92,
+      "reliability": 54,
+      "innovation": 76
+    },
+    "foundingStory": "Brüder aus Bologna bauen Rennwagen und verkaufen sie an Privatfahrer."
+  },
+  {
+    "id": "mfr_rolvik",
+    "defaultName": "AB Rolvik",
+    "shortName": "ROLVIK",
+    "foundedYear": 1927,
+    "homeRegionId": "nordics",
+    "brandColor": "#1E3A5F",
+    "startingCashUsd": 210000,
+    "personality": {
+      "massMarket": 0.62,
+      "luxuryFocus": 0.48,
+      "innovation": 0.74,
+      "aggressiveness": 0.48,
+      "riskAppetite": 0.14
+    },
+    "startingImage": {
+      "prestige": 52,
+      "sportiness": 34,
+      "reliability": 86,
+      "innovation": 66
+    },
+    "foundingStory": "Kugellagerleute aus Göteborg wollen ein Auto für schwedische Straßen."
+  },
+  {
+    "id": "mfr_kleinwunder",
+    "defaultName": "Kleinwunder Motorenwerke",
+    "shortName": "KWM",
+    "foundedYear": 1928,
+    "homeRegionId": "central_europe",
+    "brandColor": "#15803D",
+    "startingCashUsd": 210000,
+    "personality": {
+      "massMarket": 0.92,
+      "luxuryFocus": 0.12,
+      "innovation": 0.84,
+      "aggressiveness": 0.74,
+      "riskAppetite": 0.38
+    },
+    "startingImage": {
+      "prestige": 36,
+      "sportiness": 44,
+      "reliability": 60,
+      "innovation": 76
+    },
+    "foundingStory": "Der größte Motorradhersteller der Welt bringt einen Zweitakt-Kleinwagen."
+  },
+  {
+    "id": "mfr_isar",
+    "defaultName": "Isar-Motorenwerke",
+    "shortName": "ISAR",
+    "foundedYear": 1928,
+    "homeRegionId": "central_europe",
+    "brandColor": "#0369A1",
+    "startingCashUsd": 220000,
+    "personality": {
+      "massMarket": 0.38,
+      "luxuryFocus": 0.56,
+      "innovation": 0.84,
+      "aggressiveness": 0.54,
+      "riskAppetite": 0.2
+    },
+    "startingImage": {
+      "prestige": 56,
+      "sportiness": 72,
+      "reliability": 74,
+      "innovation": 76
+    },
+    "foundingStory": "Ein Münchner Flugmotorenbauer kauft eine Kleinwagenfabrik in Thüringen."
+  },
+  {
+    "id": "mfr_sparrow",
+    "defaultName": "Sparrow Cars Limited",
+    "shortName": "SPARR",
+    "foundedYear": 1931,
+    "homeRegionId": "uk_ireland",
+    "brandColor": "#365314",
+    "startingCashUsd": 200000,
+    "personality": {
+      "massMarket": 0.42,
+      "luxuryFocus": 0.66,
+      "innovation": 0.66,
+      "aggressiveness": 0.6,
+      "riskAppetite": 0.28
+    },
+    "startingImage": {
+      "prestige": 56,
+      "sportiness": 74,
+      "reliability": 58,
+      "innovation": 62
+    },
+    "foundingStory": "Ein Beiwagenbauer aus Coventry verkauft elegante Wagen zum halben Preis."
+  },
+  {
+    "id": "mfr_naw",
+    "defaultName": "Nischegoroder Autowerk",
+    "shortName": "NAW",
+    "foundedYear": 1932,
+    "homeRegionId": "eastern_europe",
+    "brandColor": "#991B1B",
+    "startingCashUsd": 260000,
+    "personality": {
+      "massMarket": 0.95,
+      "luxuryFocus": 0.08,
+      "innovation": 0.42,
+      "aggressiveness": 0.62,
+      "riskAppetite": 0.1
+    },
+    "startingImage": {
+      "prestige": 28,
+      "sportiness": 16,
+      "reliability": 68,
+      "innovation": 38
+    },
+    "foundingStory": "Ein Staatsbetrieb soll ein ganzes Land motorisieren."
+  },
+  {
+    "id": "mfr_hinode",
+    "defaultName": "Hinode Jidosha",
+    "shortName": "HINODE",
+    "foundedYear": 1933,
+    "homeRegionId": "east_asia",
+    "brandColor": "#BE123C",
+    "startingCashUsd": 220000,
+    "personality": {
+      "massMarket": 0.88,
+      "luxuryFocus": 0.16,
+      "innovation": 0.68,
+      "aggressiveness": 0.66,
+      "riskAppetite": 0.2
+    },
+    "startingImage": {
+      "prestige": 34,
+      "sportiness": 30,
+      "reliability": 70,
+      "innovation": 58
+    },
+    "foundingStory": "In Yokohama entsteht Japans erste Großserie für Kleinwagen."
+  },
+  {
+    "id": "mfr_tomoda",
+    "defaultName": "Tomoda Jidosha",
+    "shortName": "TOMO",
+    "foundedYear": 1935,
+    "homeRegionId": "east_asia",
+    "brandColor": "#B91C1C",
+    "startingCashUsd": 240000,
+    "personality": {
+      "massMarket": 0.8,
+      "luxuryFocus": 0.3,
+      "innovation": 0.8,
+      "aggressiveness": 0.7,
+      "riskAppetite": 0.12
+    },
+    "startingImage": {
+      "prestige": 38,
+      "sportiness": 28,
+      "reliability": 78,
+      "innovation": 68
+    },
+    "foundingStory": "Ein Webstuhlfabrikant baut den ersten eigenen Prototyp."
   }
 ]

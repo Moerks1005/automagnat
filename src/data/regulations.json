@@ -119,7 +119,7 @@
   {
     "id": "reg_us_safety_rating_1928",
     "name": "Nordamerikanische Straßenverkehrssicherheits-Norm",
-    "description": "Steigende Reisegeschwindigkeiten führen zu offiziellen Bremsweg- und Chassis-Mindestbewertungen in USA und Kanada.",
+    "description": "Steigende Reisegeschwindigkeiten führen zu offiziellen Bremsweg- und Fahrgestell-Mindestbewertungen in USA und Kanada.",
     "regionIds": ["us_northeast", "us_midwest", "us_west_south", "canada"],
     "announceYear": 1926,
     "announceQuarter": 3,

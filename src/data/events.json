@@ -102,7 +102,7 @@
       {
         "id": "choice_1913_invest_tooling",
         "label": "Fließband-Studien & Vorrichtungen beschleunigen",
-        "description": "Investiert in Fertigungstechnik, beschleunigt F&E spürbar.",
+        "description": "Investiert in Fertigungstechnik, beschleunigt Entwicklung spürbar.",
         "isRisky": false,
         "immediateCashDeltaUsd": -25000,
         "imageDeltas": { "innovation": 6 },
@@ -355,7 +355,7 @@
       {
         "id": "choice_counter_cyclical",
         "label": "Antizyklisch in Patente & Stromlinien-Technik investieren",
-        "description": "Teuer in der Krise, beschleunigt aber F&E deutlich für den kommenden Aufschwung.",
+        "description": "Teuer in der Krise, beschleunigt aber Entwicklung deutlich für den kommenden Aufschwung.",
         "isRisky": false,
         "immediateCashDeltaUsd": -40000,
         "imageDeltas": { "innovation": 8 },
@@ -428,7 +428,7 @@
       {
         "id": "choice_1933_wind_tunnel",
         "label": "Windkanal-Programm & Langstreckentests finanzieren",
-        "description": "Steigert Innovations-Image und F&E-Geschwindigkeit in der Stromlinien-Ära.",
+        "description": "Steigert Innovations-Image und Entwicklungstempo in der Stromlinien-Ära.",
         "isRisky": false,
         "immediateCashDeltaUsd": -35000,
         "imageDeltas": { "innovation": 8, "sportiness": 5 },

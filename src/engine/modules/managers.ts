@@ -185,7 +185,7 @@ export function executeManagers(
           factory.targetProductionUnits = desiredProduction;
           logs.push({
             role: 'production',
-            message: `Produktionsziel in „${factory.name}“ (${model.name}) angepasst: ${prev} → ${desiredProduction} Stk/Q.`,
+            message: `Produktionsziel in „${factory.name}“ (${model.name}) angepasst: ${prev} → ${desiredProduction} pro Quartal.`,
           });
         }
       }
@@ -293,7 +293,7 @@ export function executeManagers(
                   company.models[idx] = updatedModel;
                   logs.push({
                     role: 'rd',
-                    message: `CTO startet Compliance-Facelift für „${model.name}“ (Nachrüstung: ${unlockedHelperTech.name}).`,
+                    message: `Entwicklungsleitung überarbeitet „${model.name}“ (Nachrüstung: ${unlockedHelperTech.name}).`,
                   });
                 }
               }

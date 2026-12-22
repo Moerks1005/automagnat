@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { STATIC_DATASET } from '../../data/index';
+import { PLAYER_STARTING_CASH } from '../../engine/initGame';
 import { getRegionMacroAtDate } from '../../engine/interpolator';
 import type { DifficultyPreset } from '../../engine/types/gameState';
 import { resolveRegionName } from '../../storage/namePackService';
@@ -19,7 +20,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore } from '../../store/useUiStore';
 import pkg from '../../../package.json';
-import { EraCard, formatCurrency, formatNumber } from '../components/UiPrimitives';
+import { EraCard, formatCurrency } from '../components/UiPrimitives';
 
 export interface NewGameWizardProps {
   canCancel?: boolean;
@@ -38,31 +39,31 @@ interface DifficultyOption {
 const DIFFICULTY_OPTIONS: DifficultyOption[] = [
   {
     id: 'realistic',
-    title: 'Realistisch & Anspruchsvoll',
-    subtitle: 'Scharfer Wettbewerb, knappe Margen in Krisen & historisches Markttempo.',
-    startCashLabel: '$85.000 Startkapital',
+    title: 'Realistisch',
+    subtitle: 'Scharfer Wettbewerb und spürbare Krisen.',
+    startCashLabel: `${formatCurrency(PLAYER_STARTING_CASH.realistic)} Startkapital`,
     badge: 'Standard',
   },
   {
     id: 'hardcore',
-    title: 'Pionier-Hardcore',
-    subtitle: 'Stärkere KI-Konkurrenz, strengeres Kreditrating und geringere Reserven.',
-    startCashLabel: '$65.000 Startkapital',
+    title: 'Schwer',
+    subtitle: 'Stärkere Rivalen, strengere Banken, weniger Geld.',
+    startCashLabel: `${formatCurrency(PLAYER_STARTING_CASH.hardcore)} Startkapital`,
   },
   {
     id: 'pioneer',
-    title: 'Erleichterter Start',
-    subtitle: 'Solideres Kapitalpolster und etwas mildere Wettbewerbsintensität.',
-    startCashLabel: '$115.000 Startkapital',
+    title: 'Leicht',
+    subtitle: 'Mehr Geld und etwas schwächere Rivalen.',
+    startCashLabel: `${formatCurrency(PLAYER_STARTING_CASH.pioneer)} Startkapital`,
   },
 ];
 
 function difficultyLabel(diff?: DifficultyPreset): string {
   switch (diff) {
     case 'hardcore':
-      return 'Pionier-Hardcore';
+      return 'Schwer';
     case 'pioneer':
-      return 'Erleichterter Start';
+      return 'Leicht';
     default:
       return 'Realistisch';
   }
@@ -322,8 +323,8 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
       <form onSubmit={(e) => void handleStartNewGame(e)} className="flex flex-col gap-3.5">
         {/* 1. Firmenname & Seed */}
         <EraCard
-          title="1. Werk gründen & Parameter"
-          subtitle="Wählen Sie Ihren Konzernnamen und einen optionalen Simulations-Seed"
+          title="1. Ihre Firma"
+          subtitle="So heißt Ihre Marke im Spiel"
           headerRight={<Factory className="h-4 w-4 text-[var(--accent-text)]" />}
         >
           <div className="flex flex-col gap-3">
@@ -345,71 +346,73 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="wizard-seed"
-                  className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
-                >
-                  Zufalls-Seed (optional, deterministisch)
-                </label>
-                <div className="mt-1 flex items-center gap-1.5">
-                  <input
-                    id="wizard-seed"
-                    type="number"
-                    inputMode="numeric"
-                    value={seedInput}
-                    onChange={(e) => setSeedInput(e.target.value)}
-                    placeholder="z.B. 190001"
-                    className="font-mono-num min-h-[44px] min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleRandomSeed}
-                    aria-label="Zufälligen Seed erzeugen"
-                    title="Zufälligen Seed erzeugen"
-                    className="era-btn era-btn-secondary shrink-0 px-3 text-xs"
+            <details>
+              <summary className="font-ui flex min-h-[44px] cursor-pointer items-center text-xs font-semibold text-[var(--accent-text)]">
+                Weitere Einstellungen
+              </summary>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="wizard-seed"
+                    className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
                   >
-                    <Dices className="h-4 w-4" />
-                    <span>Zufall</span>
-                  </button>
+                    Startzahl: Gleiche Zahl ergibt den gleichen Spielverlauf
+                  </label>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <input
+                      id="wizard-seed"
+                      type="number"
+                      inputMode="numeric"
+                      value={seedInput}
+                      onChange={(e) => setSeedInput(e.target.value)}
+                      placeholder="z.B. 190001"
+                      className="font-mono-num min-h-[44px] min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleRandomSeed}
+                      aria-label="Zufällige Startzahl"
+                      title="Zufällige Startzahl"
+                      className="era-btn era-btn-secondary shrink-0 px-3 text-xs"
+                    >
+                      <Dices className="h-4 w-4" />
+                      <span>Zufall</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="wizard-namepack"
+                    className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
+                  >
+                    Namen der Hersteller und Zulieferer
+                  </label>
+                  <select
+                    id="wizard-namepack"
+                    value={selectedPackId}
+                    onChange={(e) => {
+                      setSelectedPackId(e.target.value);
+                      void selectPack(e.target.value);
+                    }}
+                    className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  >
+                    {savedPacks.map((pack) => (
+                      <option key={pack.packId} value={pack.packId}>
+                        {pack.packName} ({pack.author})
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
-
-              <div>
-                <label
-                  htmlFor="wizard-namepack"
-                  className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
-                >
-                  Name-Pack (Hersteller & Zulieferer)
-                </label>
-                <select
-                  id="wizard-namepack"
-                  value={selectedPackId}
-                  onChange={(e) => {
-                    setSelectedPackId(e.target.value);
-                    void selectPack(e.target.value);
-                  }}
-                  className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
-                >
-                  {savedPacks.map((pack) => (
-                    <option key={pack.packId} value={pack.packId}>
-                      {pack.packName} ({pack.author})
-                    </option>
-                  ))}
-                </select>
-                <p className="font-ui mt-1 text-[11px] text-[var(--text-muted)] truncate">
-                  Aktiv: {currentPack.packName} · v{currentPack.version}
-                </p>
-              </div>
-            </div>
+            </details>
           </div>
         </EraCard>
 
         {/* 2. Schwierigkeitsgrad */}
         <EraCard
           title="2. Schwierigkeitsgrad"
-          subtitle="Bestimmt Startkapital, Kreditwürdigkeit und Stärke der KI-Hersteller"
+          subtitle="Bestimmt Startkapital, Kreditwürdigkeit und Stärke der Rivalen"
           headerRight={<Sparkles className="h-4 w-4 text-[var(--accent-text)]" />}
         >
           <div className="flex flex-col gap-2">
@@ -466,8 +469,8 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
 
         {/* 3. Alle 14 Startregionen */}
         <EraCard
-          title={`3. Startregion wählen (${STATIC_DATASET.regions.length} Weltregionen)`}
-          subtitle="Standort Ihres Stammwerks ab 1900 Q1 — beeinflusst Kaufkraft, Zölle, Straßenqualität und Löhne"
+          title="3. Wo steht Ihr erstes Werk?"
+          subtitle="Hier verkaufen Sie zuerst. Hohe Kaufkraft und gute Straßen machen den Start leichter."
         >
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {STATIC_DATASET.regions.map((region) => {
@@ -496,49 +499,16 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
                       <div className="font-display text-sm font-bold leading-snug text-[var(--text-primary)] truncate">
                         {displayName}
                       </div>
-                      <div className="font-ui mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-                        <span>Währung: {region.currencyLabel}</span>
-                        {region.leftHandTraffic && (
-                          <span className="rounded bg-[var(--bg-subtle)] px-1 py-0.5 text-[10px] font-semibold">
-                            Linksverkehr
-                          </span>
-                        )}
-                      </div>
                     </div>
                     {selected && (
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
                     )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5 border-t border-[var(--border-subtle)] pt-1.5 text-[11px]">
-                    <div className="min-w-0">
-                      <div className="font-ui text-[10px] text-[var(--text-muted)] truncate">
-                        Kaufkraft
-                      </div>
-                      <div className="font-mono-num font-bold text-[var(--text-primary)] truncate">
-                        {formatCurrency(macro.gdpPerCapitaUsd)}
-                      </div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-ui text-[10px] text-[var(--text-muted)] truncate">
-                        Straßen
-                      </div>
-                      <div className="font-mono-num font-bold text-[var(--text-primary)] truncate">
-                        {formatNumber(Math.round(macro.roadQuality * 100), {
-                          suffix: ' %',
-                        })}
-                      </div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-ui text-[10px] text-[var(--text-muted)] truncate">
-                        Importzoll
-                      </div>
-                      <div className="font-mono-num font-bold text-[var(--text-primary)] truncate">
-                        {formatNumber(Math.round(macro.importTariffPct), {
-                          suffix: ' %',
-                        })}
-                      </div>
-                    </div>
+                  <div className="font-ui text-xs leading-snug text-[var(--text-secondary)]">
+                    Kaufkraft {formatCurrency(macro.gdpPerCapitaUsd)} · Straßen{' '}
+                    {Math.round(macro.roadQuality * 100)} % · Zoll{' '}
+                    {Math.round(macro.importTariffPct)} %
                   </div>
                 </button>
               );
@@ -557,7 +527,7 @@ export const NewGameWizard: React.FC<NewGameWizardProps> = ({
             <span>
               {isProcessing
                 ? 'Werk wird aufgebaut...'
-                : 'Automobilwerk gründen (1900 Q1)'}
+                : 'Firma gründen und 1900 starten'}
             </span>
           </button>
         </div>

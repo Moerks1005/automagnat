@@ -296,6 +296,8 @@ export const ManufacturerDefinitionSchema = z.object({
   defaultName: z.string().min(1),
   shortName: z.string().min(1).max(10),
   foundedYear: z.number().int(),
+  foundedQuarter: QuarterSchema.optional(),
+  foundingStory: z.string().min(1).optional(),
   homeRegionId: z.string().min(1),
   brandColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   startingCashUsd: z.number().positive(),

@@ -1,14 +1,14 @@
 [
   {
     "id": "sup_bosch",
-    "defaultName": "Robert Bosch GmbH",
+    "defaultName": "Brandt Elektrotechnik",
     "foundedYear": 1900,
     "homeRegionId": "central_europe",
     "specialtyCategories": ["engine", "electronics"],
     "catalogOfferings": [
       {
         "offeringId": "bosch_magneto_1902",
-        "name": "Bosch Hochspannungs-Magnetzünder",
+        "name": "Brandt Hochspannungs-Magnetzünder",
         "componentType": "subsystem_kit",
         "availableFromYear": 1902,
         "unitPriceUsd": 22,
@@ -17,7 +17,7 @@
       },
       {
         "offeringId": "bosch_headlights_1913",
-        "name": "Bosch-Licht (Elektrische Scheinwerfer & Dynamo)",
+        "name": "Brandt-Licht (Elektrische Scheinwerfer & Dynamo)",
         "componentType": "subsystem_kit",
         "availableFromYear": 1913,
         "unitPriceUsd": 26,
@@ -26,7 +26,7 @@
       },
       {
         "offeringId": "bosch_starter_dynamo_1914",
-        "name": "Bosch Elektrisches Anlasser- & Bordnetz-Kit",
+        "name": "Brandt Elektrisches Anlasser- & Bordnetz-Kit",
         "componentType": "subsystem_kit",
         "availableFromYear": 1914,
         "unitPriceUsd": 38,
@@ -39,14 +39,14 @@
   },
   {
     "id": "sup_continental",
-    "defaultName": "Continental AG",
+    "defaultName": "Concordia Gummiwerke",
     "foundedYear": 1900,
     "homeRegionId": "central_europe",
     "specialtyCategories": ["chassis"],
     "catalogOfferings": [
       {
         "offeringId": "conti_pneumatic_1900",
-        "name": "Continental Stahl- & Luftreifen-Fahrgestell",
+        "name": "Concordia Stahl- & Luftreifen-Fahrgestell",
         "componentType": "chassis",
         "availableFromYear": 1900,
         "unitPriceUsd": 95,
@@ -55,7 +55,7 @@
       },
       {
         "offeringId": "conti_cord_chassis_1914",
-        "name": "Continental Cord-Chassis-Paket",
+        "name": "Concordia Cord-Fahrgestell-Paket",
         "componentType": "chassis",
         "availableFromYear": 1914,
         "unitPriceUsd": 115,
@@ -64,7 +64,7 @@
       },
       {
         "offeringId": "conti_balloon_chassis_1924",
-        "name": "Continental Ballonreifen- & Vierradbrems-Chassis",
+        "name": "Concordia Ballonreifen- & Vierradbrems-Fahrgestell",
         "componentType": "chassis",
         "availableFromYear": 1924,
         "unitPriceUsd": 135,
@@ -77,14 +77,14 @@
   },
   {
     "id": "sup_michelin",
-    "defaultName": "Michelin & Cie",
+    "defaultName": "Clermont Pneumatiques",
     "foundedYear": 1900,
     "homeRegionId": "france_benelux",
     "specialtyCategories": ["chassis"],
     "catalogOfferings": [
       {
         "offeringId": "michelin_touring_chassis_1901",
-        "name": "Michelin Démontable Touren-Fahrgestell",
+        "name": "Clermont Touren-Fahrgestell",
         "componentType": "chassis",
         "availableFromYear": 1901,
         "unitPriceUsd": 105,
@@ -93,7 +93,7 @@
       },
       {
         "offeringId": "michelin_confort_balloon_1923",
-        "name": "Michelin Confort Ballon-Fahrgestell",
+        "name": "Clermont Komfort-Ballonreifen-Fahrgestell",
         "componentType": "chassis",
         "availableFromYear": 1923,
         "unitPriceUsd": 132,
@@ -102,7 +102,7 @@
       },
       {
         "offeringId": "michelin_steel_wheel_1928",
-        "name": "Michelin Stahlscheiben- & Sicherheits-Chassis",
+        "name": "Clermont Stahlscheiben- & Sicherheits-Fahrgestell",
         "componentType": "chassis",
         "availableFromYear": 1928,
         "unitPriceUsd": 155,
@@ -115,14 +115,14 @@
   },
   {
     "id": "sup_delco",
-    "defaultName": "Delco (Dayton Engineering Laboratories)",
+    "defaultName": "Dayton Zündwerke",
     "foundedYear": 1909,
     "homeRegionId": "us_midwest",
     "specialtyCategories": ["engine", "electronics"],
     "catalogOfferings": [
       {
         "offeringId": "delco_starter_1911",
-        "name": "Delco Elektrischer Anlasser & Spulenzündung",
+        "name": "Dayton Elektrischer Anlasser & Spulenzündung",
         "componentType": "subsystem_kit",
         "availableFromYear": 1911,
         "unitPriceUsd": 32,
@@ -131,7 +131,7 @@
       },
       {
         "offeringId": "delco_v8_ignition_engine_1915",
-        "name": "Delco-Northway 4,2L V8-Zuliefermotor",
+        "name": "Dayton 4,2L V8-Zuliefermotor",
         "componentType": "engine",
         "availableFromYear": 1915,
         "unitPriceUsd": 210,
@@ -140,7 +140,7 @@
       },
       {
         "offeringId": "delco_remy_lighting_1920",
-        "name": "Delco-Remy Komplett-Licht- & Startanlage",
+        "name": "Dayton Komplett-Licht- & Startanlage",
         "componentType": "subsystem_kit",
         "availableFromYear": 1920,
         "unitPriceUsd": 28,
@@ -153,14 +153,14 @@
   },
   {
     "id": "sup_budd",
-    "defaultName": "Edward G. Budd Mfg. Co.",
+    "defaultName": "Burrell Pressed Steel Co.",
     "foundedYear": 1912,
     "homeRegionId": "us_northeast",
     "specialtyCategories": ["body", "safety"],
     "catalogOfferings": [
       {
         "offeringId": "budd_all_steel_1916",
-        "name": "Budd Pressstahl-Ganzkarosserie",
+        "name": "Burrell Pressstahl-Ganzkarosserie",
         "componentType": "subsystem_kit",
         "availableFromYear": 1916,
         "unitPriceUsd": 95,
@@ -169,7 +169,7 @@
       },
       {
         "offeringId": "budd_safety_glass_body_1928",
-        "name": "Budd Ganzstahl-Paket inkl. Sicherheitsglas",
+        "name": "Burrell Ganzstahl-Paket inkl. Sicherheitsglas",
         "componentType": "subsystem_kit",
         "availableFromYear": 1928,
         "unitPriceUsd": 118,
@@ -178,7 +178,7 @@
       },
       {
         "offeringId": "budd_unibody_shell_1933",
-        "name": "Budd Selbsttragende Monocoque-Bodengruppe",
+        "name": "Burrell Selbsttragende Monocoque-Bodengruppe",
         "componentType": "chassis",
         "availableFromYear": 1933,
         "unitPriceUsd": 195,
@@ -191,14 +191,14 @@
   },
   {
     "id": "sup_zf",
-    "defaultName": "Zahnradfabrik Friedrichshafen (ZF)",
+    "defaultName": "Zahnradwerk Bodensee",
     "foundedYear": 1915,
     "homeRegionId": "central_europe",
     "specialtyCategories": ["transmission"],
     "catalogOfferings": [
       {
         "offeringId": "zf_soden_4spd_1920",
-        "name": "ZF-Soden-4-Gang-Getriebe",
+        "name": "Bodensee Vorwähl-4-Gang-Getriebe",
         "componentType": "transmission",
         "availableFromYear": 1920,
         "unitPriceUsd": 78,
@@ -207,7 +207,7 @@
       },
       {
         "offeringId": "zf_synchro_4spd_1929",
-        "name": "ZF Aphon-4-Gang-Synchrongetriebe",
+        "name": "Bodensee 4-Gang-Synchrongetriebe",
         "componentType": "transmission",
         "availableFromYear": 1929,
         "unitPriceUsd": 96,
@@ -216,7 +216,7 @@
       },
       {
         "offeringId": "zf_autobahn_overdrive_1933",
-        "name": "ZF Autobahn-Schnellganggetriebe",
+        "name": "Bodensee Autobahn-Schnellganggetriebe",
         "componentType": "transmission",
         "availableFromYear": 1933,
         "unitPriceUsd": 115,
@@ -229,14 +229,14 @@
   },
   {
     "id": "sup_lucas",
-    "defaultName": "Joseph Lucas Ltd.",
+    "defaultName": "Locke & Sons Lighting",
     "foundedYear": 1900,
     "homeRegionId": "uk_ireland",
     "specialtyCategories": ["safety", "electronics"],
     "catalogOfferings": [
       {
         "offeringId": "lucas_acetylene_kit_1900",
-        "name": "Lucas Karbid-Beleuchtungs- & Signal-Set",
+        "name": "Locke Karbid-Beleuchtungs- & Signal-Set",
         "componentType": "subsystem_kit",
         "availableFromYear": 1900,
         "unitPriceUsd": 16,
@@ -245,7 +245,7 @@
       },
       {
         "offeringId": "lucas_king_of_road_1915",
-        "name": "Lucas King-of-the-Road Elektrik-Set",
+        "name": "Locke Elektrik-Set",
         "componentType": "subsystem_kit",
         "availableFromYear": 1915,
         "unitPriceUsd": 25,
@@ -254,7 +254,7 @@
       },
       {
         "offeringId": "lucas_triplex_safety_kit_1929",
-        "name": "Lucas & Triplex Sicherheits-Ausstattungspaket",
+        "name": "Locke Sicherheits-Ausstattungspaket",
         "componentType": "subsystem_kit",
         "availableFromYear": 1929,
         "unitPriceUsd": 44,
@@ -267,14 +267,14 @@
   },
   {
     "id": "sup_bendix",
-    "defaultName": "Bendix Corporation",
+    "defaultName": "Benwick Brake Corporation",
     "foundedYear": 1924,
     "homeRegionId": "us_midwest",
     "specialtyCategories": ["chassis", "safety"],
     "catalogOfferings": [
       {
         "offeringId": "bendix_4w_brake_chassis_1924",
-        "name": "Bendix Duo-Servo Vierradbrems-Chassis",
+        "name": "Benwick Servo Vierradbrems-Fahrgestell",
         "componentType": "chassis",
         "availableFromYear": 1924,
         "unitPriceUsd": 160,
@@ -283,7 +283,7 @@
       },
       {
         "offeringId": "bendix_hydraulic_kit_1927",
-        "name": "Bendix Hydraulikbrems- & Starter-Ritzel-Kit",
+        "name": "Benwick Hydraulikbrems- & Starter-Ritzel-Kit",
         "componentType": "subsystem_kit",
         "availableFromYear": 1927,
         "unitPriceUsd": 52,
@@ -292,7 +292,7 @@
       },
       {
         "offeringId": "bendix_servo_chassis_1932",
-        "name": "Bendix Einzelrad-Hydraulik-Chassis",
+        "name": "Benwick Einzelrad-Hydraulik-Fahrgestell",
         "componentType": "chassis",
         "availableFromYear": 1932,
         "unitPriceUsd": 185,
@@ -305,14 +305,14 @@
   },
   {
     "id": "sup_borgwarner",
-    "defaultName": "Borg-Warner Corporation",
+    "defaultName": "Warden Gear Corporation",
     "foundedYear": 1928,
     "homeRegionId": "us_midwest",
     "specialtyCategories": ["transmission", "engine"],
     "catalogOfferings": [
       {
         "offeringId": "bw_t82_3spd_1928",
-        "name": "Warner Gear T82 3-Gang-Synchrongetriebe",
+        "name": "Warden 3-Gang-Synchrongetriebe",
         "componentType": "transmission",
         "availableFromYear": 1928,
         "unitPriceUsd": 72,
@@ -321,7 +321,7 @@
       },
       {
         "offeringId": "bw_inline6_crate_1929",
-        "name": "Borg-Warner / Continental 3,3L Reihen-6-Motor",
+        "name": "Warden 3,3L Reihen-6-Motor",
         "componentType": "engine",
         "availableFromYear": 1929,
         "unitPriceUsd": 185,
@@ -330,7 +330,7 @@
       },
       {
         "offeringId": "bw_overdrive_unit_1934",
-        "name": "Borg-Warner R10 Overdrive-Getriebe",
+        "name": "Warden Overdrive-Getriebe",
         "componentType": "transmission",
         "availableFromYear": 1934,
         "unitPriceUsd": 98,

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { useGameStore } from './store/useGameStore';
+import { useUiStore } from './store/useUiStore';
+import { ModelSalesMarketingSheet } from './ui/components/ModelSalesMarketingSheet';
 import { AppShell } from './ui/layout/AppShell';
 import { AnnualTop10Modal } from './ui/modals/AnnualTop10Modal';
 import { AutoFotoMagazineModal } from './ui/modals/AutoFotoMagazineModal';
@@ -14,6 +16,10 @@ export const App: React.FC = () => {
   const error = useGameStore((s) => s.error);
   const resetError = useGameStore((s) => s.resetError);
   const initStorageAndLoadLatest = useGameStore((s) => s.initStorageAndLoadLatest);
+
+  const salesSheetModelId = useUiStore((s) => s.salesSheetModelId);
+  const salesSheetSection = useUiStore((s) => s.salesSheetSection);
+  const closeSalesSheet = useUiStore((s) => s.closeSalesSheet);
 
   const [hasInitialized, setHasInitialized] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -118,6 +124,11 @@ export const App: React.FC = () => {
       <AnnualTop10Modal />
       <AutoFotoMagazineModal />
       <QuarterReportSheet />
+      <ModelSalesMarketingSheet
+        model={gameState.playerCompany.models.find((m) => m.id === salesSheetModelId) ?? null}
+        initialTab={salesSheetSection}
+        onClose={closeSalesSheet}
+      />
       <GameOverModal
         open={Boolean(gameState.gameOver) && gameOverOpen}
         onOpenChange={setGameOverOpen}

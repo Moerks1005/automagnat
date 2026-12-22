@@ -100,28 +100,28 @@ const TECH_APPLICATION_MAP: Record<string, TechApplicationInfo> = {
   // Chassis component techs
   tech_pressed_steel_frame: {
     scope: 'chassis_component',
-    badgeLabel: 'Chassis-Baukasten',
-    usageHint: 'Schaltet Stahl-Leiterrahmen direkt im Chassis-Baukasten frei.',
+    badgeLabel: 'Fahrgestell-Baukasten',
+    usageHint: 'Schaltet Stahl-Leiterrahmen direkt im Fahrgestell-Baukasten frei.',
   },
   tech_four_wheel_brakes: {
     scope: 'chassis_component',
-    badgeLabel: 'Chassis-Baukasten',
-    usageHint: 'Schaltet mechanische Vierradbremsen im Chassis-Baukasten frei.',
+    badgeLabel: 'Fahrgestell-Baukasten',
+    usageHint: 'Schaltet mechanische Vierradbremsen im Fahrgestell-Baukasten frei.',
   },
   tech_hydraulic_brakes: {
     scope: 'chassis_component',
-    badgeLabel: 'Chassis-Baukasten',
-    usageHint: 'Schaltet hydraulische Vierradbremsen im Chassis-Baukasten frei.',
+    badgeLabel: 'Fahrgestell-Baukasten',
+    usageHint: 'Schaltet hydraulische Vierradbremsen im Fahrgestell-Baukasten frei.',
   },
   tech_independent_suspension: {
     scope: 'chassis_component',
-    badgeLabel: 'Chassis-Baukasten',
-    usageHint: 'Schaltet Einzelradaufhängung direkt im Chassis-Baukasten frei.',
+    badgeLabel: 'Fahrgestell-Baukasten',
+    usageHint: 'Schaltet Einzelradaufhängung direkt im Fahrgestell-Baukasten frei.',
   },
   tech_unibody_construction: {
     scope: 'chassis_component',
-    badgeLabel: 'Chassis-Baukasten',
-    usageHint: 'Schaltet selbsttragende Karosserie im Chassis-Baukasten frei.',
+    badgeLabel: 'Fahrgestell-Baukasten',
+    usageHint: 'Schaltet selbsttragende Karosserie im Fahrgestell-Baukasten frei.',
   },
 
   // Body & Paint trim techs (Vehicle Wizard Step 1)

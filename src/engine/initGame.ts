@@ -1,3 +1,4 @@
+import { FACTORY_TIERS, type FactoryTierConfig } from './factoryTiers';
 import {
   getBodyStylePopularityAtDate,
   getCommodityPricesAtDate,
@@ -35,66 +36,9 @@ import type {
 } from './types/gameState';
 import type { NewGameConfig } from './types/commands';
 
-export interface FactoryTierConfig {
-  id: FactoryTierId;
-  name: string;
-  capacityPerQuarter: number;
-  fixedCostPerQuarterUsd: number;
-  buildCostUsd: number;
-  buildQuarters: number;
-  retoolQuarters: number;
-  laborMultiplier: number;
-  availableFromYear: number;
-}
+export { FACTORY_TIERS, type FactoryTierConfig };
 
-export const FACTORY_TIERS: Record<FactoryTierId, FactoryTierConfig> = {
-  workshop: {
-    id: 'workshop',
-    name: 'Manufaktur-Werkstatt',
-    capacityPerQuarter: 65,
-    fixedCostPerQuarterUsd: 5500,
-    buildCostUsd: 18000,
-    buildQuarters: 2,
-    retoolQuarters: 1,
-    laborMultiplier: 1.15,
-    availableFromYear: 1900,
-  },
-  batch_line: {
-    id: 'batch_line',
-    name: 'Gruppenfertigung',
-    capacityPerQuarter: 260,
-    fixedCostPerQuarterUsd: 19000,
-    buildCostUsd: 52000,
-    buildQuarters: 3,
-    retoolQuarters: 2,
-    laborMultiplier: 0.92,
-    availableFromYear: 1906,
-  },
-  assembly_line: {
-    id: 'assembly_line',
-    name: 'Fließbandwerk',
-    capacityPerQuarter: 1200,
-    fixedCostPerQuarterUsd: 58000,
-    buildCostUsd: 145000,
-    buildQuarters: 4,
-    retoolQuarters: 3,
-    laborMultiplier: 0.65,
-    availableFromYear: 1913,
-  },
-  automated_line: {
-    id: 'automated_line',
-    name: 'Automatisierte Linie',
-    capacityPerQuarter: 3500,
-    fixedCostPerQuarterUsd: 135000,
-    buildCostUsd: 380000,
-    buildQuarters: 5,
-    retoolQuarters: 3,
-    laborMultiplier: 0.45,
-    availableFromYear: 1975,
-  },
-};
-
-const PLAYER_STARTING_CASH: Record<DifficultyPreset, number> = {
+export const PLAYER_STARTING_CASH: Record<DifficultyPreset, number> = {
   realistic: 120000,
   hardcore: 90000,
   pioneer: 150000,
@@ -133,6 +77,25 @@ function selectStarterBodyStyle(
   }
 
   return pool[0];
+}
+
+/** Techniques that have been on the market for years and that every new brand masters */
+function getCommonKnowledgeTechIds(dataset: StaticGameDataset, year: number): string[] {
+  if (year <= 1900) return [];
+  const known = new Set<string>();
+  const candidates = dataset.technologies
+    .filter((t) => t.historicalYear <= year - 5)
+    .sort((a, b) => a.historicalYear - b.historicalYear);
+  for (const tech of candidates) {
+    if (tech.prerequisites.every((id) => known.has(id))) known.add(tech.id);
+  }
+  return [...known];
+}
+
+function selectStarterFactoryTier(mfr: ManufacturerDefinition, year: number): FactoryTierId {
+  if (year >= 1915 && mfr.personality.massMarket >= 0.75) return 'assembly_line';
+  if (year >= 1908 && mfr.personality.luxuryFocus < 0.8) return 'batch_line';
+  return 'workshop';
 }
 
 export function createAiCompanyFromManufacturer(
@@ -205,7 +168,7 @@ export function createAiCompanyFromManufacturer(
   const chassisComp = createComponentFromPayload(
     `${mfr.id}_chas_${quarterIndex}`,
     {
-      name: `${mfr.shortName} Standard-Chassis`,
+      name: `${mfr.shortName} Standard-Fahrgestell`,
       type: 'chassis',
       chassisSpec: {
         frameType: isLuxury || year >= 1908 ? 'steel_ladder' : 'wood_ladder',
@@ -278,7 +241,7 @@ export function createAiCompanyFromManufacturer(
     factories: [],
     components: [engineComp, transComp, chassisComp],
     models: [],
-    unlockedTechIds: [],
+    unlockedTechIds: getCommonKnowledgeTechIds(dataset, year),
     activeTechProject: null,
     unlockedSkillIds: aiSkillInit.unlockedSkillIds,
     skillPoints: aiSkillInit.skillPoints,
@@ -378,19 +341,24 @@ export function createAiCompanyFromManufacturer(
     exportAllocations[mfr.homeRegionId] = 100;
   }
 
+  // Late founders start with the plant and know-how of their time, not with an 1900 workshop
+  const starterTier = selectStarterFactoryTier(mfr, year);
+  const starterTierConfig = FACTORY_TIERS[starterTier];
   const starterFactory: FactoryState = {
     id: `fac_${mfr.id}_1`,
     regionId: mfr.homeRegionId,
     name: `${mfr.shortName} Stammwerk`,
-    tier: 'workshop',
-    capacityPerQuarter: FACTORY_TIERS.workshop.capacityPerQuarter,
-    fixedCostPerQuarterUsd: FACTORY_TIERS.workshop.fixedCostPerQuarterUsd,
+    tier: starterTier,
+    capacityPerQuarter: starterTierConfig.capacityPerQuarter,
+    fixedCostPerQuarterUsd: starterTierConfig.fixedCostPerQuarterUsd,
     status: 'active',
     quartersRemaining: 0,
     assignedModelId: starterModel.id,
     targetProductionUnits: Math.min(
-      FACTORY_TIERS.workshop.capacityPerQuarter,
-      40 + Math.round(mfr.personality.aggressiveness * 25),
+      starterTierConfig.capacityPerQuarter,
+      Math.round(
+        starterTierConfig.capacityPerQuarter * (0.6 + mfr.personality.aggressiveness * 0.4)
+      ),
     ),
     exportAllocations,
     lastQuarterProducedUnits: 0,

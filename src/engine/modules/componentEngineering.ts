@@ -46,7 +46,7 @@ export const ENGINE_LAYOUT_PROFILES: Record<EngineSpec['layout'], EngineLayoutPr
     idealBodyStyles: ['touring', 'limousine', 'coupe', 'roadster'],
     idealSegmentLabels: ['Luxus-Limousine', 'Großer Touring', 'Coupé', 'Sport-Roadster'],
     pros: ['Deutlich kürzer als Reihen-6/8', 'Hohe Leistungs- & Drehmomentdichte', 'Prestige- & Laufkultur-Bonus'],
-    cons: ['Breiter Block (braucht breitere Spur)', 'Höhere Stückkosten & F&E-Aufwand'],
+    cons: ['Breiter Block (braucht breitere Spur)', 'Höhere Stückkosten & Entwicklungsaufwand'],
   },
   boxer: {
     id: 'boxer',
@@ -57,7 +57,7 @@ export const ENGINE_LAYOUT_PROFILES: Record<EngineSpec['layout'], EngineLayoutPr
     idealBodyStyles: ['roadster', 'coupe', 'runabout', 'phaeton'],
     idealSegmentLabels: ['Sport-Roadster', 'Coupé', 'Wendiger Zweisitzer'],
     pros: ['Tiefster Schwerpunkt (Handling & Sicherheit)', 'Hervorragende Laufruhe (Komfort)', 'Sehr kurze Baulänge & top Luftkühlung'],
-    cons: ['Sehr breiter Block (erfordert breites Chassis)', 'Erhöhte Produktionskosten'],
+    cons: ['Sehr breiter Block (erfordert breites Fahrgestell)', 'Erhöhte Produktionskosten'],
   },
 };
 
@@ -551,12 +551,12 @@ export function evaluateVehicleEngineering(params: {
     diagnostics.push({
       severity: 'error',
       area: 'motorraum',
-      title: 'Motorblock passt nicht ins Chassis!',
+      title: 'Motorblock passt nicht ins Fahrgestell!',
       detail: `${reasons.join(' · ')}. ${
         !lengthOk && engSpec.layout === 'inline'
-          ? 'Tipp: Kürzeren V-Motor oder Chassis mit längerem Radstand wählen.'
+          ? 'Tipp: Kürzeren V-Motor oder Fahrgestell mit längerem Radstand wählen.'
           : !widthOk
-            ? 'Tipp: Chassis mit größerer Spurweite oder schmaleren Reihenmotor wählen.'
+            ? 'Tipp: Fahrgestell mit größerer Spurweite oder schmaleren Reihenmotor wählen.'
             : 'Tipp: Stabileren Stahlrahmen oder höhere Robustheit wählen.'
       }`,
     });
@@ -570,7 +570,7 @@ export function evaluateVehicleEngineering(params: {
         lengthMargin < 5 || widthMargin < 4
           ? `Motorraum knapp bemessen (Block ${engMetrics.blockSizeClass})`
           : `Motorraum passend (Block ${engMetrics.blockSizeClass} in Bay ${chMetrics.baySizeClass})`,
-      detail: `Block ${engMetrics.blockLengthCm}×${engMetrics.blockWidthCm} cm (${engineWeightKg} kg) in Chassis max. ${chMetrics.maxEngineLengthCm}×${chMetrics.maxEngineWidthCm} cm (bis ${chMetrics.maxEngineWeightKg} kg).`,
+      detail: `Block ${engMetrics.blockLengthCm}×${engMetrics.blockWidthCm} cm (${engineWeightKg} kg) in Fahrgestell max. ${chMetrics.maxEngineLengthCm}×${chMetrics.maxEngineWidthCm} cm (bis ${chMetrics.maxEngineWeightKg} kg).`,
     });
   }
 

@@ -4,22 +4,22 @@ import {
   Award,
   Ban,
   CheckCircle2,
-  ClipboardList,
+  Flag,
   Newspaper,
   Package,
   ShieldAlert,
   Trophy,
   Truck,
 } from 'lucide-react';
-import { REGION_MAP, getEraForYear } from '../../data/index';
 import type { ManagerRole } from '../../engine/types/dataSchemas';
-import { resolveRegionName } from '../../storage/namePackService';
 import { useGameStore } from '../../store/useGameStore';
-import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore } from '../../store/useUiStore';
 import { BottomSheet } from '../components/BottomSheet';
 import { MediaReviewCard } from '../components/MediaReviewCard';
+import { SalesReasonList } from '../components/SalesReasonList';
+import { Term } from '../components/Term';
 import {
+  EraCard,
   StatPill,
   TrafficBadge,
   formatCurrency,
@@ -27,9 +27,9 @@ import {
 } from '../components/UiPrimitives';
 
 const MANAGER_ROLE_LABELS: Record<ManagerRole, string> = {
-  sales: 'Vertrieb',
+  sales: 'Verkauf',
   production: 'Produktion',
-  rd: 'F&E / Konstruktion',
+  rd: 'Entwicklung',
   finance: 'Finanzen',
 };
 
@@ -38,16 +38,17 @@ export const QuarterReportSheet: React.FC = () => {
   const lastReport = useGameStore((s) => s.lastReport);
   const showQuarterReportSheet = useUiStore((s) => s.showQuarterReportSheet);
   const showAnnualTop10Modal = useUiStore((s) => s.showAnnualTop10Modal);
+  const autoOpenReport = useUiStore((s) => s.autoOpenReport);
+  const setAutoOpenReport = useUiStore((s) => s.setAutoOpenReport);
   const setShowQuarterReportSheet = useUiStore((s) => s.setShowQuarterReportSheet);
   const setShowAnnualTop10Modal = useUiStore((s) => s.setShowAnnualTop10Modal);
   const setShowAutoFotoModal = useUiStore((s) => s.setShowAutoFotoModal);
-  const activePack = useNamePackStore((s) => s.activePack);
 
   if (!gameState || !lastReport) {
     return null;
   }
 
-  // Zeige zuerst ausstehende Vorstands-Entscheidungen und den Jahres-Top-10-Bericht
+  // Decisions of the board and an opened yearly ranking come first
   const shouldShow =
     showQuarterReportSheet &&
     !gameState.gameOver &&
@@ -55,7 +56,11 @@ export const QuarterReportSheet: React.FC = () => {
     !showAnnualTop10Modal;
 
   const { financialSummary: fs, date } = lastReport;
-  const era = getEraForYear(date.year);
+  const rejectedCommands = lastReport.rejectedCommands ?? [];
+  const brandNews = lastReport.brandNews ?? [];
+  const brandTexts = new Set(brandNews.map((n) => n.text));
+  const chronicle = lastReport.aiHighlights.filter((msg) => !brandTexts.has(msg));
+  // Cars built earlier and sold now, so "sold of available" never exceeds 100 %
 
   const ledgerRows: Array<{
     label: string;
@@ -63,26 +68,26 @@ export const QuarterReportSheet: React.FC = () => {
     highlight?: boolean;
     signed?: boolean;
   }> = [
-    { label: 'Fahrzeugumsatz', amount: fs.revenueUsd },
-    { label: 'Herstellungskosten (COGS)', amount: -fs.cogsUsd },
-    { label: 'Logistik & Importzölle', amount: -fs.logisticsAndTariffsUsd },
-    { label: 'Werksfixkosten', amount: -fs.factoryFixedCostsUsd },
-    { label: 'F&E-Ausgaben', amount: -fs.rdExpenseUsd },
-    { label: 'Marketingbudget', amount: -fs.marketingExpenseUsd },
-    { label: 'Abteilungsleiter-Gehälter', amount: -fs.managerSalariesUsd },
-    { label: 'Fachkräfte-Löhne', amount: -(fs.staffWagesUsd ?? 0) },
-    { label: 'Händlernetz-Betriebskosten', amount: -(fs.dealerNetworkCostsUsd ?? 0) },
-    { label: 'Garantie & Gewährleistung', amount: -(fs.warrantyCostsUsd ?? 0) },
-    { label: 'Lagerhaltung & Abschreibung', amount: -fs.inventoryHoldingUsd },
-    { label: 'Strafen & Rückrufe', amount: -fs.penaltiesAndRecallsUsd },
-    { label: 'Patent-Lizenzen (netto)', amount: fs.licenseNetUsd, signed: true },
+    { label: 'Einnahmen aus Verkäufen', amount: fs.revenueUsd },
+    { label: 'Herstellung der verkauften Autos', amount: -fs.cogsUsd },
+    { label: 'Transport und Zölle', amount: -fs.logisticsAndTariffsUsd },
+    { label: 'Fixkosten der Werke', amount: -fs.factoryFixedCostsUsd },
+    { label: 'Entwicklung', amount: -fs.rdExpenseUsd },
+    { label: 'Werbung', amount: -fs.marketingExpenseUsd },
+    { label: 'Gehälter der Abteilungsleiter', amount: -fs.managerSalariesUsd },
+    { label: 'Löhne der Fachkräfte', amount: -(fs.staffWagesUsd ?? 0) },
+    { label: 'Händlernetz', amount: -(fs.dealerNetworkCostsUsd ?? 0) },
+    { label: 'Garantiefälle', amount: -(fs.warrantyCostsUsd ?? 0) },
+    { label: 'Lager und Wertverlust', amount: -fs.inventoryHoldingUsd },
+    { label: 'Strafen und Rückrufe', amount: -fs.penaltiesAndRecallsUsd },
+    { label: 'Patentgebühren', amount: fs.licenseNetUsd, signed: true },
     { label: 'Kreditzinsen', amount: -fs.interestExpenseUsd },
-    { label: 'Unternehmenssteuern', amount: -fs.taxExpenseUsd },
+    { label: 'Steuern', amount: -fs.taxExpenseUsd },
   ];
 
   if (fs.eventCashDeltaUsd !== 0) {
     ledgerRows.push({
-      label: 'Vorstands- & Sonderereignisse',
+      label: 'Sonderereignisse',
       amount: fs.eventCashDeltaUsd,
       signed: true,
     });
@@ -92,76 +97,195 @@ export const QuarterReportSheet: React.FC = () => {
     <BottomSheet
       open={shouldShow}
       onOpenChange={setShowQuarterReportSheet}
-      title={`Quartalsbericht ${date.year} Q${date.quarter}`}
-      subtitle={`${era.name} · Weltmarktanteil ${lastReport.globalMarketSharePct.toFixed(2)} %`}
+      title={`${date.quarter}. Quartal ${date.year}`}
+      subtitle={`${formatNumber(lastReport.globalMarketSharePct, { decimals: 1 })} % aller verkauften Autos weltweit sind Ihre`}
       footer={
-        <button
-          type="button"
-          onClick={() => setShowQuarterReportSheet(false)}
-          className="era-btn era-btn-primary w-full min-h-[48px]"
-        >
-          <CheckCircle2 className="h-4 w-4" />
-          <span>Bericht schließen</span>
-        </button>
+        <div className="flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => setShowQuarterReportSheet(false)}
+            className="era-btn era-btn-primary w-full min-h-[48px]"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            <span>Weiter</span>
+          </button>
+          <label className="font-ui flex min-h-[36px] cursor-pointer items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
+            <input
+              type="checkbox"
+              checked={autoOpenReport}
+              onChange={(e) => setAutoOpenReport(e.target.checked)}
+              className="h-4 w-4 cursor-pointer accent-[var(--accent-primary)]"
+            />
+            Bericht nach jedem Quartal zeigen
+          </label>
+        </div>
       }
     >
       <div className="flex flex-col gap-4">
-        {/* Top-KPIs */}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <StatPill
-            label="Umsatz"
-            value={formatCurrency(fs.revenueUsd, { compact: true })}
-            tone="accent"
-          />
-          <StatPill
-            label="Nettoergebnis"
+            label={<Term id="netResult" />}
             value={formatCurrency(fs.netProfitUsd, { compact: true, signed: true })}
             tone={fs.netProfitUsd >= 0 ? 'good' : 'bad'}
-            trend={fs.netProfitUsd > 0 ? 'up' : fs.netProfitUsd < 0 ? 'down' : 'neutral'}
           />
           <StatPill
-            label="Kasse (Ende)"
+            label="Kasse"
             value={formatCurrency(fs.endingCashUsd, { compact: true })}
             tone={fs.endingCashUsd > 15000 ? 'default' : 'warn'}
           />
           <StatPill
-            label="Prod. / Verkauf"
-            value={`${formatNumber(lastReport.unitsProduced)} / ${formatNumber(lastReport.unitsSold)}`}
+            label="Verkauft"
+            value={formatNumber(lastReport.unitsSold)}
           />
         </div>
 
-        {(lastReport.skillPointsEarned ?? 0) > 0 && (
-          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-3 py-2 text-xs font-ui text-[var(--status-green-text)]">
-            <span className="font-semibold">Kompetenzpunkte erhalten</span>
-            <span className="font-mono-num font-black">
-              +{lastReport.skillPointsEarned} KP (Gesamt: {gameState.playerCompany.skillPoints ?? 0} KP)
-            </span>
-          </div>
+        {rejectedCommands.length > 0 && (
+          <section
+            style={{
+              backgroundColor: 'var(--status-yellow-bg)',
+              borderColor: 'var(--status-yellow-border)',
+              color: 'var(--status-yellow-text)',
+            }}
+            className="rounded-[var(--radius-card)] border p-3"
+          >
+            <h4 className="font-display flex items-center gap-1.5 text-sm font-bold">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>Nicht ausgeführt</span>
+            </h4>
+            <ul className="font-ui mt-1 flex flex-col gap-1 text-xs leading-snug">
+              {rejectedCommands.map((msg, idx) => (
+                <li key={idx}>{msg}</li>
+              ))}
+            </ul>
+          </section>
         )}
 
-        {/* Jahres-Top 10 Verknüpfung (Q4) */}
-        {lastReport.annualTop10 && (
-          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-3">
+        {lastReport.modelSummaries.length > 0 && (
+          <section>
+            <h4 className="font-display mb-2 flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+              <Package className="h-4 w-4 text-[var(--accent-text)]" />
+              <span>Warum so viele verkauft wurden</span>
+            </h4>
+            <SalesReasonList report={lastReport} state={gameState} />
+            <p className="font-ui mt-1.5 text-[11px] text-[var(--text-muted)]">
+              Betrag rechts: <Term id="contribution" /> des Modells.{' '}
+              <Term id="interested">Wer zählt als Interessent?</Term>
+            </p>
+          </section>
+        )}
+
+        {/* Rückrufe & Skandale */}
+        {lastReport.recallAndScandalEvents.length > 0 && (
+          <section
+            style={{
+              backgroundColor: 'var(--status-red-bg)',
+              borderColor: 'var(--status-red-border)',
+              color: 'var(--status-red-text)',
+            }}
+            className="rounded-[var(--radius-card)] border p-3"
+          >
+            <h4 className="font-display mb-1.5 flex items-center gap-1.5 text-sm font-bold">
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              <span>Rückrufe und Skandale</span>
+            </h4>
+            <ul className="font-ui flex flex-col gap-1 text-xs">
+              {lastReport.recallAndScandalEvents.map((msg, idx) => (
+                <li key={idx} className="leading-snug">
+                  • {msg}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Regulierungs-Alarme */}
+        {lastReport.regulatoryAlerts.length > 0 && (
+          <section className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <h4 className="font-display mb-2 flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+              <Ban className="h-4 w-4 text-[var(--status-red-text)]" />
+              <span>Gesetze und Zulassung</span>
+            </h4>
+            <div className="flex flex-col gap-1.5">
+              {lastReport.regulatoryAlerts.map((alert, idx) => (
+                <div
+                  key={`${alert.regionId}-${alert.modelId}-${idx}`}
+                  className="flex items-start justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2 text-xs"
+                >
+                  <span className="font-ui min-w-0 flex-1 text-[var(--text-primary)]">
+                    {alert.message}
+                  </span>
+                  <TrafficBadge
+                    size="sm"
+                    status={alert.status === 'banned' ? 'red' : 'yellow'}
+                    label={
+                      alert.status === 'banned'
+                        ? 'Verbot'
+                        : alert.status === 'penalized'
+                          ? 'Strafe'
+                          : 'Warnung'
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {brandNews.length > 0 && (
+          <section className="rounded-[var(--radius-card)] border border-[var(--border-primary)] bg-[var(--bg-surface)] p-3">
+            <h4 className="font-display mb-1.5 flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+              <Flag className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+              <span>Neues von den Rivalen</span>
+            </h4>
+            <ul className="font-ui flex flex-col gap-1.5 text-xs leading-snug text-[var(--text-secondary)]">
+              {brandNews.map((entry) => (
+                <li key={`${entry.kind}-${entry.companyId}`}>{entry.text}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Fachpresse-Testberichte neu erschienener / überarbeiteter Modelle */}
+        {lastReport.mediaReviews && lastReport.mediaReviews.length > 0 && (
+          <section className="space-y-2.5">
+            <h4 className="font-display flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+              <Newspaper className="h-4 w-4 text-[var(--accent-text)]" />
+              <span>Testberichte ({lastReport.mediaReviews.length})</span>
+            </h4>
+            <div className="space-y-3">
+              {lastReport.mediaReviews.map((entry) => (
+                <MediaReviewCard
+                  key={entry.modelId}
+                  review={entry.review}
+                  modelName={`${entry.modelName}${entry.isFacelift ? ' (überarbeitet)' : ''}`}
+                  compact
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Auto Foto Vergleichstests */}
+        {lastReport.magazineComparisonTests && lastReport.magazineComparisonTests.length > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--border-primary)] bg-[var(--bg-surface)] p-3">
             <div className="min-w-0">
               <div className="font-display flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
-                <Trophy className="h-4 w-4 text-[var(--accent-text)]" />
-                <span>Jahres-Weltbestenliste {lastReport.annualTop10.year}</span>
+                <Newspaper className="h-4 w-4 text-[var(--accent-text)]" />
+                <span>Neue Vergleichstests in Auto Foto ({lastReport.magazineComparisonTests.length})</span>
               </div>
-              <div className="font-ui mt-0.5 text-xs text-[var(--text-secondary)]">
-                {lastReport.annualTop10.playerBestRank !== null
-                  ? `Ihre beste Platzierung: Platz #${lastReport.annualTop10.playerBestRank}`
-                  : 'Top 10 der meistverkauften Modelle weltweit'}
+              <div className="font-ui mt-0.5 text-xs text-[var(--text-secondary)] truncate">
+                {lastReport.magazineComparisonTests[0].winnerSummary}
               </div>
             </div>
             <button
               type="button"
               onClick={() => {
                 setShowQuarterReportSheet(false);
-                setShowAnnualTop10Modal(true, lastReport.annualTop10?.year);
+                setShowAutoFotoModal(true, 'comparisons');
               }}
-              className="era-btn era-btn-primary shrink-0 px-3 text-xs"
+              className="era-btn era-btn-secondary shrink-0 px-3 text-xs"
             >
-              Ansehen
+              Lesen
             </button>
           </div>
         )}
@@ -193,116 +317,41 @@ export const QuarterReportSheet: React.FC = () => {
           </div>
         )}
 
-        {/* Auto Foto Vergleichstests */}
-        {lastReport.magazineComparisonTests && lastReport.magazineComparisonTests.length > 0 && (
-          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--border-primary)] bg-[var(--bg-surface)] p-3">
+        {/* Jahres-Top 10 Verknüpfung (Q4) */}
+        {lastReport.annualTop10 && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-3">
             <div className="min-w-0">
               <div className="font-display flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
-                <Newspaper className="h-4 w-4 text-[var(--accent-text)]" />
-                <span>Neue Vergleichstests in Auto Foto ({lastReport.magazineComparisonTests.length})</span>
+                <Trophy className="h-4 w-4 text-[var(--accent-text)]" />
+                <span>Jahres-Weltbestenliste {lastReport.annualTop10.year}</span>
               </div>
-              <div className="font-ui mt-0.5 text-xs text-[var(--text-secondary)] truncate">
-                {lastReport.magazineComparisonTests[0].winnerSummary}
+              <div className="font-ui mt-0.5 text-xs text-[var(--text-secondary)]">
+                {lastReport.annualTop10.playerBestRank !== null
+                  ? `Ihre beste Platzierung: Platz #${lastReport.annualTop10.playerBestRank}`
+                  : 'Top 10 der meistverkauften Modelle weltweit'}
               </div>
             </div>
             <button
               type="button"
               onClick={() => {
                 setShowQuarterReportSheet(false);
-                setShowAutoFotoModal(true, 'comparisons');
+                setShowAnnualTop10Modal(true, lastReport.annualTop10?.year);
               }}
-              className="era-btn era-btn-secondary shrink-0 px-3 text-xs"
+              className="era-btn era-btn-primary shrink-0 px-3 text-xs"
             >
-              Lesen
+              Ansehen
             </button>
           </div>
         )}
 
-        {/* Fachpresse-Testberichte neu erschienener / überarbeiteter Modelle */}
-        {lastReport.mediaReviews && lastReport.mediaReviews.length > 0 && (
-          <section className="space-y-2.5">
-            <h4 className="font-display flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
-              <Newspaper className="h-4 w-4 text-[var(--accent-text)]" />
-              <span>Auto-Foto-Testberichte ({lastReport.mediaReviews.length})</span>
-            </h4>
-            <div className="space-y-3">
-              {lastReport.mediaReviews.map((entry) => (
-                <MediaReviewCard
-                  key={entry.modelId}
-                  review={entry.review}
-                  modelName={`${entry.modelName}${entry.isFacelift ? ' (Facelift)' : ''}`}
-                  compact
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Rückrufe & Skandale */}
-        {lastReport.recallAndScandalEvents.length > 0 && (
-          <section
-            style={{
-              backgroundColor: 'var(--status-red-bg)',
-              borderColor: 'var(--status-red-border)',
-              color: 'var(--status-red-text)',
-            }}
-            className="rounded-[var(--radius-card)] border p-3"
-          >
-            <h4 className="font-display mb-1.5 flex items-center gap-1.5 text-sm font-bold">
-              <ShieldAlert className="h-4 w-4 shrink-0" />
-              <span>Rückrufe & Skandale</span>
-            </h4>
-            <ul className="font-ui flex flex-col gap-1 text-xs">
-              {lastReport.recallAndScandalEvents.map((msg, idx) => (
-                <li key={idx} className="leading-snug">
-                  • {msg}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {/* Regulierungs-Alarme */}
-        {lastReport.regulatoryAlerts.length > 0 && (
-          <section className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <h4 className="font-display mb-2 flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
-              <Ban className="h-4 w-4 text-[var(--status-red-text)]" />
-              <span>Regulierungs- & Zulassungsalarme</span>
-            </h4>
-            <div className="flex flex-col gap-1.5">
-              {lastReport.regulatoryAlerts.map((alert, idx) => (
-                <div
-                  key={`${alert.regionId}-${alert.modelId}-${idx}`}
-                  className="flex items-start justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2 text-xs"
-                >
-                  <span className="font-ui min-w-0 flex-1 text-[var(--text-primary)]">
-                    {alert.message}
-                  </span>
-                  <TrafficBadge
-                    size="sm"
-                    status={alert.status === 'banned' ? 'red' : 'yellow'}
-                    label={
-                      alert.status === 'banned'
-                        ? 'Verbot'
-                        : alert.status === 'penalized'
-                          ? 'Strafe'
-                          : 'Warnung'
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Kompakte GuV */}
-        <section className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <h4 className="font-display mb-2 text-sm font-bold text-[var(--text-primary)]">
-            Gewinn- und Verlustrechnung (GuV)
-          </h4>
+        <EraCard
+          collapsible
+          title="Alle Einnahmen und Ausgaben"
+          subtitle={`${formatCurrency(fs.revenueUsd)} eingenommen, ${formatCurrency(fs.netProfitUsd, { signed: true })} übrig`}
+        >
           <div className="divide-y divide-[var(--border-subtle)] text-xs">
             {ledgerRows.map((row) => {
-              if (row.amount === 0 && !row.signed && row.label !== 'Fahrzeugumsatz') {
+              if (row.amount === 0 && !row.signed && row.label !== 'Einnahmen aus Verkäufen') {
                 return null;
               }
               return (
@@ -329,7 +378,7 @@ export const QuarterReportSheet: React.FC = () => {
             })}
             <div className="flex items-center justify-between gap-2 pt-2 font-bold">
               <span className="font-ui text-sm text-[var(--text-primary)]">
-                Nettoergebnis
+                Ergebnis
               </span>
               <span
                 className={`font-mono-num text-sm ${
@@ -342,73 +391,14 @@ export const QuarterReportSheet: React.FC = () => {
               </span>
             </div>
           </div>
-        </section>
+        </EraCard>
 
-        {/* Modell-Absatz */}
-        {lastReport.modelSummaries.length > 0 && (
-          <section className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <h4 className="font-display mb-2 flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
-              <Package className="h-4 w-4 text-[var(--accent-text)]" />
-              <span>Absatz nach Modellen</span>
-            </h4>
-            <div className="flex flex-col gap-2">
-              {lastReport.modelSummaries.map((m) => {
-                const topRegion = m.topRegionId
-                  ? resolveRegionName(
-                      m.topRegionId,
-                      activePack,
-                      REGION_MAP.get(m.topRegionId)?.defaultName ?? m.topRegionId
-                    )
-                  : '—';
-                return (
-                  <div
-                    key={m.modelId}
-                    className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display font-bold text-[var(--text-primary)] truncate">
-                        {m.modelName}
-                      </span>
-                      <span
-                        className={`font-mono-num font-bold ${
-                          m.grossProfitUsd >= 0
-                            ? 'text-[var(--status-green-text)]'
-                            : 'text-[var(--status-red-text)]'
-                        }`}
-                      >
-                        Deckungsbeitrag{' '}
-                        {formatCurrency(m.grossProfitUsd, {
-                          compact: true,
-                          signed: true,
-                        })}
-                      </span>
-                    </div>
-                    <div className="font-ui mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--text-muted)]">
-                      <span>
-                        Prod.: <strong className="font-mono-num text-[var(--text-primary)]">{m.unitsProduced}</strong>
-                      </span>
-                      <span>
-                        Verkauf: <strong className="font-mono-num text-[var(--text-primary)]">{m.unitsSold}</strong>
-                      </span>
-                      <span>
-                        Umsatz: <strong className="font-mono-num text-[var(--text-primary)]">{formatCurrency(m.revenueUsd, { compact: true })}</strong>
-                      </span>
-                      <span>Top-Markt: {topRegion}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* Manager-Aktionslogs */}
         {lastReport.managerActionLogs.length > 0 && (
-          <section className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <h4 className="font-display mb-2 flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
-              <ClipboardList className="h-4 w-4 text-[var(--accent-text)]" />
-              <span>Abteilungsleiter-Berichte</span>
-            </h4>
+          <EraCard
+            collapsible
+            title={`Abteilungsleiter (${lastReport.managerActionLogs.length})`}
+            subtitle="Was Ihre Leitung von sich aus geändert hat"
+          >
             <div className="flex flex-col gap-1.5">
               {lastReport.managerActionLogs.map((log, idx) => (
                 <div
@@ -424,16 +414,14 @@ export const QuarterReportSheet: React.FC = () => {
                 </div>
               ))}
             </div>
-          </section>
+          </EraCard>
         )}
 
-        {/* Patent- & Zulieferer-News */}
         {(lastReport.patentNews.length > 0 || lastReport.supplierNews.length > 0) && (
-          <section className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <h4 className="font-display mb-2 flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
-              <Award className="h-4 w-4 text-[var(--accent-text)]" />
-              <span>Patente & Zulieferer</span>
-            </h4>
+          <EraCard
+            collapsible
+            title={`Patente und Zulieferer (${lastReport.patentNews.length + lastReport.supplierNews.length})`}
+          >
             <ul className="font-ui flex flex-col gap-1.5 text-xs text-[var(--text-secondary)]">
               {lastReport.patentNews.map((item, idx) => (
                 <li key={`pat-${idx}`} className="flex items-start gap-1.5">
@@ -448,43 +436,21 @@ export const QuarterReportSheet: React.FC = () => {
                 </li>
               ))}
             </ul>
-          </section>
+          </EraCard>
         )}
 
-        {/* Branchen- & Werksmeldungen */}
-        {lastReport.aiHighlights.length > 0 && (
-          <section className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <h4 className="font-display mb-2 flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
-              <Newspaper className="h-4 w-4 text-[var(--accent-text)]" />
-              <span>F&E-, Werks- & Marktchronik</span>
-            </h4>
+        {chronicle.length > 0 && (
+          <EraCard collapsible title={`Chronik (${chronicle.length})`} subtitle="Forschung, Werke und Rivalen">
             <ul className="font-ui flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
-              {lastReport.aiHighlights.slice(0, 14).map((msg, idx) => (
+              {chronicle.map((msg, idx) => (
                 <li key={idx} className="leading-snug">
                   • {msg}
                 </li>
               ))}
             </ul>
-          </section>
+          </EraCard>
         )}
 
-        {lastReport.regulatoryAlerts.length === 0 &&
-          lastReport.recallAndScandalEvents.length === 0 &&
-          lastReport.unitsSold === 0 && (
-            <div
-              style={{
-                backgroundColor: 'var(--status-yellow-bg)',
-                borderColor: 'var(--status-yellow-border)',
-                color: 'var(--status-yellow-text)',
-              }}
-              className="flex items-start gap-2 rounded-[var(--radius-control)] border p-2.5 text-xs font-ui"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                In diesem Quartal wurden noch keine Fahrzeuge verkauft. Stellen Sie sicher, dass ein serienreifes Modell einem aktiven Werk zugewiesen und Produktionszielmenge gesetzt ist.
-              </span>
-            </div>
-          )}
       </div>
     </BottomSheet>
   );

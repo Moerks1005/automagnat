@@ -2,10 +2,22 @@ import { z } from 'zod';
 import { STATIC_DATASET } from '../data/index';
 import { normalizeGameState } from '../engine/normalizeState';
 import type { DifficultyPreset, GameState } from '../engine/types/gameState';
-import type { HistorySnapshot } from '../engine/types/report';
+import type { PlayerCommand } from '../engine/types/commands';
+import type { HistorySnapshot, QuarterReport } from '../engine/types/report';
 import { db, type QuarterHistoryRecord, type SaveRecord } from './db';
 
 const LAST_ACTIVE_SAVE_KEY = 'lastActiveSaveId';
+
+/** Open decisions and the last report of a save, valid only for the quarter they were made in */
+export interface SaveSession {
+  quarterIndex: number;
+  pendingCommands: PlayerCommand[];
+  lastReport: QuarterReport | null;
+}
+
+function sessionKey(saveId: string): string {
+  return `session:${saveId}`;
+}
 
 export interface SaveSlotSummary {
   id: string;
@@ -174,6 +186,7 @@ export async function deleteSave(saveId: string): Promise<void> {
   await db.transaction('rw', db.saves, db.quarterHistory, db.settings, async () => {
     await db.saves.delete(saveId);
     await db.quarterHistory.where('saveId').equals(saveId).delete();
+    await db.settings.delete(sessionKey(saveId));
     const lastIdRow = await db.settings.get(LAST_ACTIVE_SAVE_KEY);
     if (lastIdRow?.value === saveId) {
       await db.settings.delete(LAST_ACTIVE_SAVE_KEY);
@@ -192,6 +205,24 @@ export async function appendHistorySnapshot(
     snapshot,
   };
   await db.quarterHistory.put(record);
+}
+
+export async function saveSession(saveId: string, session: SaveSession): Promise<void> {
+  await db.settings.put({ key: sessionKey(saveId), value: session });
+}
+
+export async function loadSession(saveId: string, state: GameState): Promise<SaveSession> {
+  const row = await db.settings.get(sessionKey(saveId));
+  const stored = row?.value as Partial<SaveSession> | undefined;
+  const quarterIndex = state.date.totalQuartersElapsed;
+  if (stored?.quarterIndex !== quarterIndex || !Array.isArray(stored.pendingCommands)) {
+    return { quarterIndex, pendingCommands: [], lastReport: null };
+  }
+  return {
+    quarterIndex,
+    pendingCommands: stored.pendingCommands,
+    lastReport: stored.lastReport ?? null,
+  };
 }
 
 export async function getHistorySnapshots(saveId: string): Promise<HistorySnapshot[]> {
@@ -287,6 +318,7 @@ export async function importSaveBundle(
     if (historyRecords.length > 0) {
       await db.quarterHistory.bulkPut(historyRecords);
     }
+    await db.settings.delete(sessionKey(finalSaveId));
     await db.settings.put({ key: LAST_ACTIVE_SAVE_KEY, value: finalSaveId });
   });
 
@@ -308,6 +340,8 @@ export const saveService = {
   deleteSave,
   appendHistorySnapshot,
   getHistorySnapshots,
+  saveSession,
+  loadSession,
   exportSaveBundle,
   importSaveBundle,
 };
