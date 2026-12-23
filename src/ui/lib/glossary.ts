@@ -46,11 +46,11 @@ export const GLOSSARY = {
   },
   skillPoints: {
     term: 'Kompetenzpunkte',
-    text: 'Sammeln sich mit jedem Quartal durch Bauen, Verkaufen und Entwickeln an. Damit lernt Ihre Firma dauerhaft bessere Arbeitsweisen.',
+    text: 'Sammeln sich mit jedem Quartal durch Bauen, Verkaufen und Entwickeln an. Sie fließen in den Lernplan, mit dem Ihre Firma über mehrere Quartale dauerhaft bessere Arbeitsweisen lernt.',
   },
   techVsSkill: {
     term: 'Technik oder Kompetenz?',
-    text: 'Techniken sind Erfindungen, die Ihre Ingenieure mit Entwicklungsgeld erforschen. Kompetenzen sind Können der Firma, das Sie mit Kompetenzpunkten freischalten.',
+    text: 'Techniken sind Erfindungen, die Ihre Ingenieure mit Entwicklungsgeld erforschen. Kompetenzen sind Können der Firma, das sie mit Kompetenzpunkten lernt. Beides dauert mehrere Quartale und lässt sich in eine Warteschlange stellen.',
   },
   facelift: {
     term: 'Überarbeitung',

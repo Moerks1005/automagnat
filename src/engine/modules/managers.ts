@@ -2,6 +2,7 @@ import type { BuyerSegment, EraDefinition, StaticGameDataset } from '../types/da
 import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
 import type { ManagerActionLog } from '../types/report';
 import { applyFaceliftToModel } from './rd';
+import { createTechProject } from './researchPlan';
 import { isVehicleEquipmentTech } from './techApplication';
 
 function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDefinition {
@@ -348,14 +349,11 @@ export function executeManagers(
         });
 
         const chosen = candidates[0];
-        company.activeTechProject = {
-          techId: chosen.id,
-          progressPoints: 0,
-          requiredPoints: chosen.rdPointsCost,
-        };
+        company.activeTechProject =
+          company.pausedTechProjects?.[chosen.id] ?? createTechProject(chosen);
         logs.push({
           role: 'rd',
-          message: `CTO beginnt Forschung: „${chosen.name}“ (${chosen.rdPointsCost} Punkte).`,
+          message: `CTO beginnt Forschung: „${chosen.name}“ (${company.activeTechProject.requiredPoints} Punkte).`,
         });
       }
     }

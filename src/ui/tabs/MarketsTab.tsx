@@ -381,7 +381,7 @@ export const MarketsTab: React.FC = () => {
             ]}
           />
         </div>
-        {(gameState.annualTop10History?.length ?? 0) > 0 && (
+        {marketsSubTab !== 'dealerships' && (gameState.annualTop10History?.length ?? 0) > 0 && (
           <button
             type="button"
             onClick={() => setShowAnnualTop10Modal(true)}

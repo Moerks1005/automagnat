@@ -41,6 +41,7 @@ import { useUiStore } from '../../store/useUiStore';
 import { Term } from '../components/Term';
 import { EraCard, StatPill, TrafficBadge, formatCurrency, formatNumber } from '../components/UiPrimitives';
 import { goToTarget } from '../lib/navigation';
+import { countOpenSkills, getPlannedSkillIds, getPlannedTechIds } from '../lib/researchPlanView';
 import { explainModelSales } from '../lib/salesReasons';
 
 const MAX_VISIBLE_TASKS = 3;
@@ -65,6 +66,10 @@ const IMAGE_AXES_META: Array<{
   { key: 'reliability', label: 'Zuverlässigkeit', hint: 'Haltbarkeit & Qualität', icon: ShieldCheck },
   { key: 'innovation', label: 'Innovation', hint: 'Technik & Patente', icon: Sparkles },
 ];
+
+function describePlan(names: string[]): string {
+  return names.length > 0 ? names.join(', ') : 'Plan leer, der Fortschritt bleibt erhalten';
+}
 
 function describePendingCommand(
   cmd: PlayerCommand,
@@ -166,16 +171,24 @@ function describePendingCommand(
       const tech = TECH_MAP.get(cmd.payload.techId);
       return {
         title: `Forschung starten: ${tech?.name ?? cmd.payload.techId}`,
-        detail: tech ? `${tech.rdPointsCost} Entwicklungspunkte` : 'Technologieprojekt',
+        detail: 'Steht ganz vorn im Forschungsplan',
       };
     }
-    case 'unlockSkill': {
-      const sk = SKILL_MAP.get(cmd.payload.skillId);
+    case 'setTechQueue':
       return {
-        title: `Kompetenz freischalten: ${sk?.name ?? cmd.payload.skillId}`,
-        detail: sk ? `${sk.kpCost} KP · ${formatCurrency(sk.cashCostUsd)}` : 'Fähigkeitenbaum',
+        title: 'Forschungsplan geändert',
+        detail: describePlan(cmd.payload.techIds.map((id) => TECH_MAP.get(id)?.name ?? id)),
       };
-    }
+    case 'unlockSkill':
+      return {
+        title: 'Lernplan ergänzt',
+        detail: SKILL_MAP.get(cmd.payload.skillId)?.name ?? cmd.payload.skillId,
+      };
+    case 'setSkillQueue':
+      return {
+        title: 'Lernplan geändert',
+        detail: describePlan(cmd.payload.skillIds.map((id) => SKILL_MAP.get(id)?.name ?? id)),
+      };
     case 'setDepartmentStaffTier': {
       const dept = STAFF_DEPARTMENT_MAP.get(cmd.payload.departmentId);
       const cfg = STAFF_TIER_CONFIGS[cmd.payload.tier];
@@ -527,10 +540,10 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
   }
 
   const hasPlannedResearch = pendingCommands.some(
-    (c) => c.type === 'startTechResearch' || c.type === 'startComponentRd'
+    (c) => c.type === 'startComponentRd'
   );
   const isDeveloping =
-    Boolean(playerCompany.activeTechProject) ||
+    getPlannedTechIds(gameState, pendingCommands).length > 0 ||
     inRdModels.length > 0 ||
     playerCompany.components.some((c) => c.status === 'in_rd') ||
     queuedModelDesign ||
@@ -545,12 +558,13 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
       onAction: () => goToTarget({ kind: 'research' }),
     });
   }
-  if ((playerCompany.skillPoints ?? 0) >= 20 && !pendingCommands.some((c) => c.type === 'unlockSkill')) {
+  const plannedSkillIds = getPlannedSkillIds(gameState, pendingCommands);
+  if (plannedSkillIds.length === 0 && countOpenSkills(gameState, plannedSkillIds) > 0) {
     warnings.push({
       id: 'hint-skills',
       severity: 'info',
-      title: `${playerCompany.skillPoints} Kompetenzpunkte frei`,
-      detail: 'Damit lernt Ihre Firma dauerhaft bessere Arbeitsweisen.',
+      title: 'Ihre Firma lernt gerade nichts dazu',
+      detail: `${playerCompany.skillPoints ?? 0} Kompetenzpunkte liegen ungenutzt. Legen Sie fest, was Ihre Leute als Nächstes lernen.`,
       actionLabel: 'Kompetenzen',
       onAction: () => goToTarget({ kind: 'skills' }),
     });
@@ -594,7 +608,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
                   img.style.display = 'none';
                 }
               }}
-              className="block h-24 w-full object-cover object-[50%_65%] sm:h-36"
+              className="block h-auto w-full"
             />
           </div>
 

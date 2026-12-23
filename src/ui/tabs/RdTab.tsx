@@ -4,7 +4,6 @@ import {
   Award,
   Check,
   CheckCircle2,
-  Clock,
   Cog,
   FlaskConical,
   GitBranch,
@@ -25,11 +24,9 @@ import {
   MANUFACTURER_MAP,
   PAINT_FINISH_META,
   REGION_MAP,
-  SKILLS,
   STATIC_DATASET,
   TECH_MAP,
   TUNING_FOCUS_META,
-  VEHICLE_VISUAL_VARIANTS,
   getEraForYear,
 } from '../../data/index';
 import { computeRacHorsepower } from '../../engine/modules/rd';
@@ -40,7 +37,6 @@ import {
   computeTransmissionEngineering,
 } from '../../engine/modules/componentEngineering';
 import {
-  canUnlockSkill,
   computeCompanyCapabilities,
 } from '../../engine/modules/skillsWorkforce';
 import { isVehicleEquipmentTech } from '../../engine/modules/techApplication';
@@ -93,7 +89,12 @@ import {
 } from '../components/MediaReviewCard';
 import { RadarChart } from '../components/RadarChart';
 import { SkillTreePanel } from '../components/SkillTreePanel';
-import { TechTreeCanvas } from '../components/TechTreeCanvas';
+import { TechPlanner } from '../components/TechPlanner';
+import {
+  countOpenSkills,
+  estimateTechPointsPerQuarter,
+  getPlannedSkillIds,
+} from '../lib/researchPlanView';
 import { EngineDrawing } from '../components/EngineDrawing';
 import {
   EraCard,
@@ -104,6 +105,7 @@ import {
   formatCurrency,
   formatNumber,
 } from '../components/UiPrimitives';
+import { VehicleDesignPicker } from '../components/VehicleDesignPicker';
 import { VehicleSilhouette } from '../components/VehicleSilhouette';
 
 const COMPLIANCE_TAG_LABELS: Record<string, string> = {
@@ -405,11 +407,11 @@ export const RdTab: React.FC = () => {
     [gameState, currentEra, currentYear]
   );
 
-  const unlockableSkillCount = useMemo(() => {
+  const openSkillCount = useMemo(() => {
     if (!gameState) return 0;
-    return SKILLS.filter((sk) => canUnlockSkill(gameState.playerCompany, sk.id, currentYear).ok)
-      .length;
-  }, [gameState, currentYear]);
+    const planned = getPlannedSkillIds(gameState, pendingCommands);
+    return planned.length > 0 ? 0 : countOpenSkills(gameState, planned);
+  }, [gameState, pendingCommands]);
 
   const engines = useMemo(
     () =>
@@ -935,7 +937,6 @@ export const RdTab: React.FC = () => {
       c.type === 'startFacelift' ||
       c.type === 'createModelVariant'
   );
-  const queuedTechCmd = pendingCommands.find((c) => c.type === 'startTechResearch');
 
   // Suppliers list
   const visibleSuppliers = STATIC_DATASET.suppliers.filter((sup) =>
@@ -956,7 +957,7 @@ export const RdTab: React.FC = () => {
 
   // Estimated R&D speed helper
   const estimatedRdPointsPerQ = Math.round(
-    145 * Math.pow(Math.max(0, rdBudgetDraft) / 3500, 0.85)
+    estimateTechPointsPerQuarter(gameState, pendingCommands, rdBudgetDraft)
   );
 
   return (
@@ -990,7 +991,7 @@ export const RdTab: React.FC = () => {
           {
             value: 'skills',
             label: 'Kompetenz',
-            badge: unlockableSkillCount > 0 ? unlockableSkillCount : undefined,
+            badge: openSkillCount > 0 ? openSkillCount : undefined,
           },
         ]}
       />
@@ -1807,10 +1808,12 @@ export const RdTab: React.FC = () => {
       {/* ==================== SUB-TAB 4: TECHNIK & PATENTE ==================== */}
       {rdSubTab === 'patents' && (
         <div className="flex flex-col gap-3">
+          <TechPlanner gameState={gameState} rdBudgetUsd={rdBudgetDraft} />
+
           {/* F&E Budget */}
           <EraCard
-            title="Technik & Patente · Entwicklungsbudget"
-            subtitle="Steuert das Forschungstempo für Technologien, Bauteile und Fahrzeugmodelle"
+            title="Entwicklungsgeld"
+            subtitle="Bezahlt Techniken, Bauteile und neue Modelle"
             headerRight={<FlaskConical className="h-4 w-4 text-[var(--accent-text)]" />}
           >
             <div className="flex flex-col gap-2.5">
@@ -1824,7 +1827,7 @@ export const RdTab: React.FC = () => {
                 formatValue={(v) => formatCurrency(v)}
                 leftLabel="$0, alles steht"
                 rightLabel={formatCurrency(Math.max(25000, playerCompany.rdBudgetUsd * 2))}
-                hint={`Geschätzte Forschungsleistung: ca. ${estimatedRdPointsPerQ} Entwicklungspunkte pro Quartal`}
+                hint={`Etwa ${estimatedRdPointsPerQ} Entwicklungspunkte pro Quartal für jedes laufende Vorhaben. Der Forschungsplan oben zeigt sofort, wie sich das auswirkt.`}
               />
 
               <button
@@ -1851,62 +1854,6 @@ export const RdTab: React.FC = () => {
               </button>
             </div>
           </EraCard>
-
-          {/* Aktives Technologie-Projekt */}
-          {(playerCompany.activeTechProject || queuedTechCmd) && (
-            <EraCard
-              title="Aktive Technologieforschung"
-              variant="accent"
-              headerRight={<Clock className="h-4 w-4 text-[var(--accent-text)]" />}
-            >
-              {queuedTechCmd && queuedTechCmd.type === 'startTechResearch' ? (
-                <div className="font-ui text-xs text-[var(--text-primary)]">
-                  Vorgemerkt für Quartalsstart:{' '}
-                  <strong>
-                    {TECH_MAP.get(queuedTechCmd.payload.techId)?.name ??
-                      queuedTechCmd.payload.techId}
-                  </strong>
-                </div>
-              ) : (
-                playerCompany.activeTechProject && (
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-display font-bold text-[var(--text-primary)]">
-                        {TECH_MAP.get(playerCompany.activeTechProject.techId)?.name ??
-                          playerCompany.activeTechProject.techId}
-                      </span>
-                      <span className="font-mono-num font-bold text-[var(--accent-text)]">
-                        {Math.round(playerCompany.activeTechProject.progressPoints)} /{' '}
-                        {playerCompany.activeTechProject.requiredPoints} Pkt.
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                      <div
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            Math.round(
-                              (playerCompany.activeTechProject.progressPoints /
-                                Math.max(1, playerCompany.activeTechProject.requiredPoints)) *
-                                100
-                            )
-                          )}%`,
-                          backgroundColor: 'var(--accent-primary)',
-                        }}
-                        className="h-full rounded-full"
-                      />
-                    </div>
-                  </div>
-                )
-              )}
-            </EraCard>
-          )}
-
-          {/* Grafischer Forschungsbaum */}
-          <TechTreeCanvas
-            gameState={gameState}
-            estimatedRdPointsPerQ={estimatedRdPointsPerQ}
-          />
 
           {/* Eigene Patente */}
           <EraCard
@@ -3467,49 +3414,8 @@ export const RdTab: React.FC = () => {
             </div>
           )}
 
-          {/* Karosserie-Designvariante (1–10) */}
-          {modelStep === 1 && (
-          <>
-          <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-ui text-xs font-semibold text-[var(--text-primary)]">
-                Karosserie-Designvariante (1–10)
-              </span>
-              <span className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
-                Variante #{visualVariantIndex} ·{' '}
-                {VEHICLE_VISUAL_VARIANTS.find((v) => v.index === visualVariantIndex)
-                  ?.label ?? 'Klassik'}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-              {VEHICLE_VISUAL_VARIANTS.map((variant) => {
-                const active = visualVariantIndex === variant.index;
-                return (
-                  <button
-                    key={variant.index}
-                    type="button"
-                    onClick={() => setVisualVariantIndex(variant.index)}
-                    title={variant.shortDesc}
-                    className={`flex min-h-[44px] flex-col items-start justify-center rounded-[var(--radius-control)] border px-2 py-1 text-left cursor-pointer ${
-                      active
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-bold'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span className="font-mono-num text-[10px] opacity-85">
-                      #{variant.index}
-                    </span>
-                    <span className="font-ui w-full truncate text-[10px] leading-tight">
-                      {variant.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Modellname & Karosserieform */}
-          {!editingModel && (
+          {/* Karosserieform */}
+          {modelStep === 1 && !editingModel && (
             <>
               {variantParentModel && (
                 <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-2.5">
@@ -3561,29 +3467,12 @@ export const RdTab: React.FC = () => {
                 </div>
               )}
 
-              <div>
-                <label
-                  htmlFor="model-name-input"
-                  className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
-                >
-                  Modellbezeichnung
-                </label>
-                <input
-                  id="model-name-input"
-                  type="text"
-                  maxLength={40}
-                  value={modelName}
-                  onChange={(e) => setModelName(e.target.value)}
-                  className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
-                />
-              </div>
-
               {!variantParentModel && (
                 <div>
                   <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
                     Karosserieform
                   </div>
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {STATIC_DATASET.bodyStyles
                       .filter((b) => b.availableFromYear <= currentYear)
                       .map((bs) => {
@@ -3596,15 +3485,15 @@ export const RdTab: React.FC = () => {
                             key={bs.id}
                             type="button"
                             onClick={() => setBodyStyleId(bs.id)}
-                            className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border px-2.5 py-2 text-left text-xs cursor-pointer ${
+                            className={`font-ui flex min-h-[48px] flex-col items-start justify-center rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left text-[13px] leading-tight cursor-pointer ${
                               active
                                 ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] font-bold text-[var(--text-primary)]'
                                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                             }`}
                           >
-                            <span className="truncate">{bs.name}</span>
-                            <span className="font-mono-num shrink-0 text-[10px]">
-                              {isObsolete ? 'Veraltet' : `${bs.weightKgBase}kg`}
+                            <span>{bs.name}</span>
+                            <span className="mt-0.5 text-[11px] font-normal">
+                              {isObsolete ? 'Veraltet' : `${bs.weightKgBase} kg`}
                             </span>
                           </button>
                         );
@@ -3613,9 +3502,6 @@ export const RdTab: React.FC = () => {
                 </div>
               )}
             </>
-          )}
-
-          </>
           )}
 
           {/* Plattform-Komponenten: Motor, Getriebe, Chassis */}
@@ -4142,6 +4028,36 @@ export const RdTab: React.FC = () => {
               })}
             </div>
           </div>
+          )}
+
+          {/* Name und Aussehen, wenn feststeht, was für ein Auto es wird */}
+          {modelStep === 1 && (
+          <>
+            {!editingModel && (
+              <div>
+                <label
+                  htmlFor="model-name-input"
+                  className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
+                >
+                  Name des Modells
+                </label>
+                <input
+                  id="model-name-input"
+                  type="text"
+                  maxLength={40}
+                  value={modelName}
+                  onChange={(e) => setModelName(e.target.value)}
+                  className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </div>
+            )}
+            <VehicleDesignPicker
+              bodyStyleId={bodyStyleId}
+              eraThemeId={eraThemeId}
+              value={visualVariantIndex}
+              onChange={setVisualVariantIndex}
+            />
+          </>
           )}
 
           {/* Zusatzfunktionen (Serie kostenlos oder gegen Aufpreis) */}

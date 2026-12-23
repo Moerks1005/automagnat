@@ -605,7 +605,10 @@ export function SegmentedTabs<T extends string>({
       role="tablist"
       className={`grid w-full gap-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 ${className}`}
       style={{
-        gridTemplateColumns: `repeat(${Math.max(1, options.length)}, minmax(0, 1fr))`,
+        // Five equal tabs would break long words on a narrow phone
+        gridTemplateColumns: `repeat(${Math.max(1, options.length)}, ${
+          options.length >= 5 ? 'auto' : 'minmax(0, 1fr)'
+        })`,
       }}
     >
       {options.map((opt) => {

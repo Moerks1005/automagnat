@@ -31,7 +31,7 @@ function expectFullyExplained(report: QuarterReport): void {
 }
 
 describe('Erklärung des Quartalsergebnisses', () => {
-  it('names the two competences behind a one-off cost of $23,500', () => {
+  it('names the competence behind each instalment and keeps the result explained', () => {
     const state = newGame();
     state.date = { ...state.date, year: 1905, quarter: 2, totalQuartersElapsed: 21 };
     const player = state.playerCompany;
@@ -50,13 +50,19 @@ describe('Erklärung des Quartalsergebnisses', () => {
       ],
       STATIC_DATASET
     );
-    expect(report.financialSummary.eventCashDeltaUsd).toBe(-23500);
+    const instalmentUsd = -report.financialSummary.eventCashDeltaUsd;
+    expect(instalmentUsd).toBeGreaterThan(0);
+    // Learnt one after the other and paid over several quarters
+    expect(instalmentUsd).toBeLessThan(23500 / 4);
     expect(getResultOneOffs(report).map((p) => p.label)).toEqual([
-      'Kompetenz „Präzisions-Ventilsteuerung“',
-      'Kompetenz „Rahmen- & Federungsbau“',
+      'Ausbildung „Präzisions-Ventilsteuerung“',
     ]);
+    const row = buildLedgerRows(report).find((r) => r.key === 'oneoff-0');
+    expect(row?.explanation).toContain('bis sie erlernt ist');
     const explanation = explainQuarterResult(report);
-    expect(explanation.withoutOneOffsUsd).toBe(report.financialSummary.netProfitUsd + 23500);
+    expect(explanation.withoutOneOffsUsd).toBe(
+      report.financialSummary.netProfitUsd + instalmentUsd
+    );
     expectFullyExplained(report);
   });
 

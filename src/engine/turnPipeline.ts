@@ -53,15 +53,23 @@ import {
   createComponentFromPayload,
   createModelVariantFromPayload,
   createVehicleModelFromPayload,
+  getPlayerRdSpeedMultiplier,
   recomputeModelAttributesAndCosts,
 } from './modules/rd';
+import {
+  advanceSkillTraining,
+  continueTechPlan,
+  getTechPlan,
+  sanitizeSkillPlan,
+  setTechPlan,
+  type TechPlanContext,
+} from './modules/researchPlan';
 import { evaluateAllCompaniesCompliance, syncActiveRegulations } from './modules/regulations';
 import {
   awardQuarterlySkillPoints,
   computeCompanyCapabilities,
   computeStaffQuarterlyWagesUsd,
   setCompanyStaffTier,
-  unlockCompanySkill,
 } from './modules/skillsWorkforce';
 import { createSupplierComponent, rollSupplierDisruptions } from './modules/suppliers';
 import type { PlayerCommand } from './types/commands';
@@ -100,29 +108,6 @@ function formatUsd(amount: number): string {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
-}
-
-function getPlayerRdSpeedMultiplier(
-  company: CompanyState,
-  dataset: StaticGameDataset,
-  currentQ: number,
-  era: EraDefinition,
-  year: number
-): number {
-  let mult = computeCompanyCapabilities(company, era, year).rdSpeedMultiplier;
-  for (const mod of company.activePlayerModifiers) {
-    if (mod.expiresQuarter > currentQ && mod.rdSpeedMultiplier !== undefined) {
-      mult *= mod.rdSpeedMultiplier;
-    }
-  }
-  const rdMgr = company.managers.rd;
-  if (rdMgr && rdMgr.enabled) {
-    const arch = dataset.managers.find((m) => m.id === rdMgr.archetypeId);
-    if (arch && arch.perkEffect.metric === 'rd_speed') {
-      mult *= 1 + arch.perkEffect.value;
-    }
-  }
-  return mult;
 }
 
 function getUmrüstungCostDiscount(company: CompanyState, dataset: StaticGameDataset): number {
@@ -219,6 +204,7 @@ function applyPlayerCommandsInternal(
   eventCashDeltaUsd: number;
   manualOverrideKeys: Set<string>;
   rejectedCommands: string[];
+  completedSkillName?: string;
   oneOffPayments: OneOffPayment[];
 } {
   const player = state.playerCompany;
@@ -231,11 +217,22 @@ function applyPlayerCommandsInternal(
   const rejectedCommands: string[] = [];
   const oneOffPayments: OneOffPayment[] = [];
   /** Names a payment for the quarter report; costs that belong to the net result set inResult */
-  const notePayment = (label: string, amountUsd: number, inResult = false): void => {
-    if (amountUsd !== 0) oneOffPayments.push({ label, amountUsd, inResult });
+  const notePayment = (
+    label: string,
+    amountUsd: number,
+    inResult = false,
+    explanation?: string
+  ): void => {
+    if (amountUsd !== 0) oneOffPayments.push({ label, amountUsd, inResult, explanation });
   };
   const regionLabel = (regionId: string): string =>
     dataset.regions.find((region) => region.id === regionId)?.defaultName ?? regionId;
+  const techPlanContext: TechPlanContext = {
+    dataset,
+    patents: state.patents,
+    year: state.date.year,
+    currentQ: state.date.totalQuartersElapsed,
+  };
   const canAfford = (costUsd: number, label: string): boolean => {
     if (costUsd <= 0 || player.cashUsd >= costUsd) return true;
     rejectedCommands.push(
@@ -621,39 +618,34 @@ function applyPlayerCommandsInternal(
       }
 
       case 'startTechResearch': {
-        const tech = dataset.technologies.find((t) => t.id === cmd.payload.techId);
-        if (
-          tech &&
-          tech.historicalYear - 3 <= state.date.year &&
-          !player.unlockedTechIds.includes(tech.id) &&
-          tech.prerequisites.every((p) => player.unlockedTechIds.includes(p))
-        ) {
-          const blockedByExclusive = state.patents.some(
-            (p) =>
-              p.techId === tech.id &&
-              p.ownerCompanyId !== player.id &&
-              p.expiresQuarter > currentQ &&
-              p.policy === 'exclusive'
-          );
-          if (!blockedByExclusive) {
-            player.activeTechProject = {
-              techId: tech.id,
-              progressPoints: 0,
-              requiredPoints: tech.rdPointsCost,
-            };
-            manualOverrideKeys.add('rd_tech');
-          }
-        }
+        const { techId } = cmd.payload;
+        const plan = getTechPlan(player).filter((id) => id !== techId);
+        setTechPlan(player, [techId, ...plan], techPlanContext);
+        manualOverrideKeys.add('rd_tech');
+        break;
+      }
+
+      case 'setTechQueue': {
+        setTechPlan(player, cmd.payload.techIds, techPlanContext);
+        manualOverrideKeys.add('rd_tech');
         break;
       }
 
       case 'unlockSkill': {
-        const res = unlockCompanySkill(player, cmd.payload.skillId, state.date.year);
-        if (res.success && res.cashCostUsd > 0) {
-          cashDeltaUsd -= res.cashCostUsd;
-          eventCashDeltaUsd -= res.cashCostUsd;
-          notePayment(`Kompetenz „${res.skillName ?? cmd.payload.skillId}“`, -res.cashCostUsd, true);
-        }
+        player.skillQueue = sanitizeSkillPlan(
+          [...(player.skillQueue ?? []), cmd.payload.skillId],
+          player.unlockedSkillIds ?? [],
+          state.date.year
+        );
+        break;
+      }
+
+      case 'setSkillQueue': {
+        player.skillQueue = sanitizeSkillPlan(
+          cmd.payload.skillIds,
+          player.unlockedSkillIds ?? [],
+          state.date.year
+        );
         break;
       }
 
@@ -956,7 +948,34 @@ function applyPlayerCommandsInternal(
     }
   }
 
-  return { cashDeltaUsd, eventCashDeltaUsd, manualOverrideKeys, rejectedCommands, oneOffPayments };
+  // A licence taken above may have finished the running research
+  continueTechPlan(player, techPlanContext);
+
+  const training = advanceSkillTraining(player, state.date.year);
+  cashDeltaUsd -= training.cashCostUsd;
+  eventCashDeltaUsd -= training.cashCostUsd;
+  notePayment(
+    `Ausbildung „${training.skillName}“`,
+    -training.cashCostUsd,
+    true,
+    training.completedSkillName
+      ? 'Letzte Rate für eine Kompetenz aus Ihrem Lernplan. Sie ist jetzt erlernt.'
+      : 'Rate für eine Kompetenz aus Ihrem Lernplan. Fällt an, bis sie erlernt ist.'
+  );
+  if (training.unpaid) {
+    rejectedCommands.push(
+      `Kompetenz „${training.unpaid.skillName}“ pausiert: Für die Rate von ${formatUsd(training.unpaid.instalmentUsd)} fehlt das Geld.`
+    );
+  }
+
+  return {
+    cashDeltaUsd,
+    eventCashDeltaUsd,
+    manualOverrideKeys,
+    rejectedCommands,
+    oneOffPayments,
+    completedSkillName: training.completedSkillName,
+  };
 }
 
 export function applyPlayerCommands(
@@ -1006,8 +1025,13 @@ export function stepQuarter(
 
   // Apply queued player commands before running the 12-stage turn
   const startingCashUsd = nextState.playerCompany.cashUsd;
-  const { eventCashDeltaUsd, manualOverrideKeys, rejectedCommands, oneOffPayments } =
-    applyPlayerCommandsInternal(nextState, commands, dataset);
+  const {
+    eventCashDeltaUsd,
+    manualOverrideKeys,
+    rejectedCommands,
+    oneOffPayments,
+    completedSkillName,
+  } = applyPlayerCommandsInternal(nextState, commands, dataset);
 
   // Stage 1: Time, Macro Interpolation, Active Event Modifiers & Historical AI Spawns
   nextState.commodityPrices = getCommodityPricesAtDate(
@@ -1084,6 +1108,19 @@ export function stepQuarter(
       );
     }
   }
+
+  continueTechPlan(nextState.playerCompany, {
+    dataset,
+    patents: nextState.patents,
+    year: simYear,
+    currentQ: nextState.date.totalQuartersElapsed,
+  });
+  const finishedResearch = [
+    ...playerRdRes.newlyUnlockedTechIds.map(
+      (id) => dataset.technologies.find((t) => t.id === id)?.name ?? id
+    ),
+    ...(completedSkillName ? [completedSkillName] : []),
+  ];
 
   const aiRdCompletedByCompany = new Map<
     string,
@@ -1622,6 +1659,7 @@ export function stepQuarter(
     brandNews: brandNews.length > 0 ? brandNews : undefined,
     rejectedCommands: rejectedCommands.length > 0 ? rejectedCommands : undefined,
     skillPointsEarned,
+    finishedResearch: finishedResearch.length > 0 ? finishedResearch : undefined,
     mediaReviews: mediaReviews.length > 0 ? mediaReviews : undefined,
     magazineComparisonTests:
       magazineComparisonTests.length > 0 ? magazineComparisonTests : undefined,

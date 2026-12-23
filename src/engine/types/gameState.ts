@@ -416,6 +416,8 @@ export interface ActiveTechProject {
   techId: string;
   progressPoints: number;
   requiredPoints: number;
+  /** Upper limit of the pace, however large the budget is */
+  minQuarters?: number;
 }
 
 export interface CompanyState {
@@ -430,8 +432,16 @@ export interface CompanyState {
   models: VehicleModel[];
   unlockedTechIds: string[];
   activeTechProject: ActiveTechProject | null;
+  /** Technologies to research one after the other, including the active one */
+  techQueue?: string[];
+  /** Begun but interrupted research, by technology */
+  pausedTechProjects?: Record<string, ActiveTechProject>;
   unlockedSkillIds?: string[];
   skillPoints?: number;
+  /** Competences to learn one after the other; the first one is being learned */
+  skillQueue?: string[];
+  /** Points already spent on competences that are not finished */
+  skillProgress?: Record<string, number>;
   staffTiers?: Record<StaffDepartmentId, StaffTier>;
   managers: Partial<Record<ManagerRole, ManagerState>>;
   globalImage: BrandImage;
