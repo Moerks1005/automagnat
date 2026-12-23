@@ -12,9 +12,6 @@ export function resolveComponentImage(
       : 'components/chassis_ladder.webp';
   }
   if (type === 'transmission') return 'components/transmission_gearbox.webp';
-  if (engine.cylinders >= 8) return 'components/engine_v8_luxury.webp';
-  if (engine.cylinders >= 6) return 'components/engine_multi_ohv.webp';
-  if (engine.cylinders >= 4) return 'components/engine_inline_sv.webp';
   // A single cylinder looks the same in every layout
   const layout = engine.cylinders === 1 ? 'inline' : engine.layout;
   return `components/engine_${layout}_${engine.cylinders}_${engine.cooling}.webp`;

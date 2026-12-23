@@ -17,10 +17,13 @@ describe('Bauteilbilder', () => {
     }
   });
 
-  it('zeigt kleine Motoren mit passender Bauform und Kühlung', () => {
+  it('zeigt Motoren mit passender Zylinderzahl, Bauform und Kühlung', () => {
     expect(
       resolveComponentImage('engine', { cylinders: 2, layout: 'boxer', cooling: 'air' }, chassis)
     ).toBe('components/engine_boxer_2_air.webp');
+    expect(
+      resolveComponentImage('engine', { cylinders: 8, layout: 'inline', cooling: 'water' }, chassis)
+    ).toBe('components/engine_inline_8_water.webp');
     expect(
       resolveComponentImage('engine', { cylinders: 1, layout: 'v', cooling: 'water' }, chassis)
     ).toBe('components/engine_inline_1_water.webp');
