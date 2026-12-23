@@ -3131,7 +3131,7 @@ export const RdTab: React.FC = () => {
         }
         subtitle={
           editingModel
-            ? 'Neue Technik für ein bestehendes Modell. Währenddessen wird es nicht gebaut.'
+            ? 'Neue Technik für ein bestehendes Modell. Das bisherige Auto wird solange weiter gebaut.'
             : variantParentModel
               ? 'Motorisierung, Abstimmung & Ausstattung auf bestehender Basis-Plattform'
               : 'Ihr Entwurf wird automatisch gemerkt'

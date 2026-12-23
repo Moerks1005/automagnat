@@ -14,14 +14,12 @@ import {
   Users,
 } from 'lucide-react';
 import {
-  BODY_STYLE_MAP,
   MANUFACTURER_MAP,
   REGULATION_MAP,
   STATIC_DATASET,
 } from '../../data/index';
 import type { PlayerCommand } from '../../engine/types/commands';
 import type { BuyerSegment, ImageAxis } from '../../engine/types/dataSchemas';
-import type { VehicleModel } from '../../engine/types/gameState';
 import {
   resolveManufacturerColor,
   resolveManufacturerName,
@@ -35,6 +33,10 @@ import {
   DEALER_TIER_CONFIG,
   getCompanyRegionDealership,
 } from '../../engine/modules/distribution';
+import { computeFairValuePriceUsd } from '../../engine/modules/carValue';
+import { isInProduction } from '../../engine/modules/rd';
+import { describeRivalStrategy } from '../../engine/modules/rivalStrategy';
+import { getImportTariffPct } from '../../engine/modules/shipping';
 import { BottomSheet } from '../components/BottomSheet';
 import { DealerNetworkPanel } from '../components/DealerNetworkPanel';
 import { GlobalModelsCatalog } from '../components/GlobalModelsCatalog';
@@ -64,15 +66,6 @@ const SEGMENT_LABELS: Record<BuyerSegment, string> = {
   utility: 'Nutzfahrzeug',
 };
 
-const SEGMENT_PRICE_MULTIPLIER: Record<BuyerSegment, number> = {
-  economy: 0.22,
-  family: 0.34,
-  executive: 0.55,
-  luxury: 0.95,
-  sport: 0.65,
-  utility: 0.32,
-};
-
 const IMAGE_AXIS_LABELS: Array<{ key: ImageAxis; label: string }> = [
   { key: 'prestige', label: 'Prestige' },
   { key: 'sportiness', label: 'Sportlichkeit' },
@@ -88,15 +81,6 @@ const SORT_OPTIONS: Array<{ key: RegionSortKey; label: string }> = [
   { key: 'compliance', label: 'Status' },
   { key: 'name', label: 'Name' },
 ];
-
-function computeModelRefPrice(model: VehicleModel, gdpPerCapitaUsd: number): number {
-  const body = BODY_STYLE_MAP.get(model.bodyStyleId);
-  const segs = body?.targetSegments ?? ['family'];
-  const avgMult =
-    segs.reduce((s, seg) => s + (SEGMENT_PRICE_MULTIPLIER[seg] ?? 0.35), 0) /
-    Math.max(1, segs.length);
-  return Math.max(380, Math.round(gdpPerCapitaUsd * avgMult));
-}
 
 const COLLAPSED_REGION_COUNT = 6;
 
@@ -761,19 +745,26 @@ export const MarketsTab: React.FC = () => {
                     const compliance = model.complianceByRegion[regionId];
                     const penaltyUsd =
                       compliance?.status === 'penalized' ? compliance.penaltyPerUnitUsd : 0;
-                    const refPrice = computeModelRefPrice(
-                      model,
-                      selectedEntry.macro.gdpPerCapitaUsd
+                    const refPrice = Math.round(
+                      computeFairValuePriceUsd(
+                        playerCompany,
+                        model,
+                        regionId,
+                        gameState,
+                        STATIC_DATASET
+                      )
                     );
                     const overRatio = priceUsd / refPrice;
 
                     const marginUsd = priceUsd - model.unitCostUsd - penaltyUsd;
                     const marginPct = priceUsd > 0 ? (marginUsd / priceUsd) * 100 : 0;
-                    const estTariff = selectedEntry.hasFactory
-                      ? 0
-                      : Math.round(
-                          model.unitCostUsd * (selectedEntry.macro.importTariffPct / 100)
-                        );
+                    const tariffPct = Math.min(
+                      ...playerCompany.factories.map((f) =>
+                        getImportTariffPct(f.regionId, regionId, gameState)
+                      ),
+                      selectedEntry.hasFactory ? 0 : selectedEntry.macro.importTariffPct
+                    );
+                    const estTariff = Math.round(model.unitCostUsd * (tariffPct / 100));
                     const stock =
                       playerCompany.regionalInventory[regionId]?.[model.id] ?? 0;
                     const invAge =
@@ -922,7 +913,7 @@ export const MarketsTab: React.FC = () => {
                             step={10}
                             formatValue={(v) => formatCurrency(v)}
                             leftLabel={formatCurrency(sliderMin)}
-                            rightLabel={`Richtwert ${formatCurrency(refPrice)}`}
+                            rightLabel={`Wert ${formatCurrency(refPrice)}`}
                             onChange={(nextPrice) => {
                               const basePrice = model.regionalPrices[regionId];
                               if (nextPrice === basePrice) {
@@ -974,25 +965,25 @@ export const MarketsTab: React.FC = () => {
                             </div>
                             <div>
                               <div className="font-ui text-[10px] text-[var(--text-muted)]">
-                                {selectedEntry.hasFactory ? 'Lokale Fertigung' : 'Nach Export-Zoll'}
+                                {estTariff === 0 ? 'Ohne Zoll' : 'Nach Zoll'}
                               </div>
                               <div className="font-mono-num font-semibold text-[var(--text-primary)]">
-                                {selectedEntry.hasFactory
-                                  ? '0 $ Zoll'
+                                {estTariff === 0
+                                  ? formatCurrency(marginUsd, { signed: true })
                                   : `${formatCurrency(marginUsd - estTariff, { signed: true })} (-${formatCurrency(estTariff)})`}
                               </div>
                             </div>
                           </div>
 
-                          {/* Purchasing Power Warning */}
+                          {/* Price warning */}
                           {overRatio > 1.15 && (
                             <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--status-red-border)] bg-[var(--status-red-bg)] px-2.5 py-2 font-ui text-xs text-[var(--status-red-text)]">
                               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                               <span>
-                                <strong>Kaufkraft-Warnung:</strong> Preis liegt{' '}
-                                {Math.round((overRatio - 1) * 100)} % über dem regionalen
-                                Segment-Richtwert ({formatCurrency(refPrice)}) — Nachfrage bricht
-                                stark ein!
+                                <strong>Zu teuer:</strong> Der Preis liegt{' '}
+                                {Math.round((overRatio - 1) * 100)} % über dem, was das Auto den
+                                Kunden wert ist ({formatCurrency(refPrice)}). Die Nachfrage bricht
+                                stark ein.
                               </span>
                             </div>
                           )}
@@ -1000,7 +991,7 @@ export const MarketsTab: React.FC = () => {
                             <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--status-yellow-border)] bg-[var(--status-yellow-bg)] px-2.5 py-2 font-ui text-xs text-[var(--status-yellow-text)]">
                               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                               <span>
-                                Leicht über regionalem Kaufkraft-Richtwert (
+                                Etwas mehr, als das Auto den Kunden hier wert ist (
                                 {formatCurrency(refPrice)}).
                               </span>
                             </div>
@@ -1237,7 +1228,7 @@ export const MarketsTab: React.FC = () => {
                     const share = (shares[comp.id] ?? 0) * 100;
                     const activeInRegion = comp.models.filter(
                       (m) =>
-                        m.status === 'active' &&
+                        isInProduction(m) &&
                         m.regionalSalesEnabled[regionId] !== false &&
                         m.complianceByRegion[regionId]?.status !== 'banned'
                     );
@@ -1282,6 +1273,10 @@ export const MarketsTab: React.FC = () => {
                       color,
                       share,
                       isHome: comp.homeRegionId === regionId,
+                      strategyLabel: comp.isPlayer ? null : describeRivalStrategy(mfr)?.label ?? null,
+                      isCuttingPrices:
+                        comp.priceWar?.regionId === regionId &&
+                        comp.priceWar.expiresQuarter > gameState.date.totalQuartersElapsed,
                       activeModelCount: activeInRegion.length,
                       avgPrice,
                     };
@@ -1328,7 +1323,11 @@ export const MarketsTab: React.FC = () => {
                               {row.displayName}
                             </div>
                             <div className="font-ui text-[10px] text-[var(--text-muted)]">
+                              {row.isCuttingPrices && (
+                                <strong className="text-[var(--status-red-text)]">Preiskampf · </strong>
+                              )}
                               {row.isHome ? 'Heimatmarkt · ' : ''}
+                              {row.strategyLabel ? `${row.strategyLabel} · ` : ''}
                               {row.activeModelCount} Modell(e)
                               {row.avgPrice ? ` · Ø ${formatCurrency(row.avgPrice)}` : ''}
                             </div>

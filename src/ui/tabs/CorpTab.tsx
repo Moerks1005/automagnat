@@ -28,6 +28,7 @@ import {
   computeCreditLimitUsd,
   computeCreditSpreadPct,
 } from '../../engine/modules/finance';
+import { STRATEGIES, describeRivalStrategy } from '../../engine/modules/rivalStrategy';
 import type { PlayerCommand } from '../../engine/types/commands';
 import type { ImageAxis, ManagerRole } from '../../engine/types/dataSchemas';
 import type { ManagerState } from '../../engine/types/gameState';
@@ -352,6 +353,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
         name,
         shortName,
         color,
+        strategyLabel: comp.isPlayer ? null : describeRivalStrategy(mfr)?.label ?? null,
         units: comp.totalUnitsSold,
         revenue: comp.totalRevenueUsd,
         globalSharePct,
@@ -826,6 +828,15 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
               ))}
             </div>
 
+            <dl className="font-ui mb-3 space-y-1 text-[11px] leading-snug text-[var(--text-secondary)]">
+              {Object.values(STRATEGIES).map((strategy) => (
+                <div key={strategy.label}>
+                  <dt className="inline font-bold text-[var(--text-primary)]">{strategy.label}: </dt>
+                  <dd className="inline">{strategy.description}</dd>
+                </div>
+              ))}
+            </dl>
+
             <div className="space-y-2">
               {competitorRanking.map((row, idx) => (
                 <div
@@ -856,6 +867,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                         )}
                       </div>
                       <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
+                        {row.strategyLabel ? `${row.strategyLabel} · ` : ''}
                         {formatNumber(row.units)} Autos · {formatCurrency(row.revenue, { compact: true })}
                       </div>
                     </div>

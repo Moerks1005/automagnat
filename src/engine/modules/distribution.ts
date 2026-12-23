@@ -397,6 +397,26 @@ export function computeEffectiveDealerReach(
   return Math.max(0, Math.min(1.0, Number((baseReach + serviceBonus).toFixed(3))));
 }
 
+/** Cars a dealer can handle compared with 1908; grows as motoring turns into a mass market */
+const DEALER_SALES_ANCHORS: Array<[year: number, scale: number]> = [
+  [1900, 0.85],
+  [1908, 1],
+  [1914, 3],
+  [1920, 11],
+  [1925, 34],
+  [1930, 56],
+  [1935, 64],
+];
+
+function computeDealerSalesScale(year: number): number {
+  const next = DEALER_SALES_ANCHORS.findIndex(([y]) => y >= year);
+  if (next === 0) return DEALER_SALES_ANCHORS[0][1];
+  if (next === -1) return DEALER_SALES_ANCHORS[DEALER_SALES_ANCHORS.length - 1][1];
+  const [fromYear, from] = DEALER_SALES_ANCHORS[next - 1];
+  const [toYear, to] = DEALER_SALES_ANCHORS[next];
+  return from + ((to - from) * (year - fromYear)) / (toYear - fromYear);
+}
+
 export function computeRegionalDealerThroughputCap(
   network: RegionalDealerNetwork,
   year: number,
@@ -409,7 +429,7 @@ export function computeRegionalDealerThroughputCap(
     return year < 1912 ? 24 : year < 1924 ? 20 : 16;
   }
   const cfg = DEALER_TIER_CONFIG[network.tier];
-  const eraScale = year < 1910 ? 0.85 : year < 1920 ? 1.4 : year < 1928 ? 2.4 : 3.4;
+  const eraScale = computeDealerSalesScale(year);
   const serviceMult = network.serviceLevel === 2 ? 1.15 : network.serviceLevel === 1 ? 1.07 : 1.0;
   return Math.max(10, Math.round(network.branchCount * cfg.salesCapPerBranchBase * eraScale * serviceMult));
 }
@@ -730,6 +750,29 @@ export function computeRegionalBrandCampaignEffects(
     awarenessBoost: Math.min(18, awarenessBoost),
     imageBoost,
   };
+}
+
+const MAX_ADVERTISING_UTILITY = 0.65;
+
+/**
+ * Pull of the general advertising budget on buyers. The larger the markets a company serves, the
+ * more it takes to be noticed, and doubling the budget never doubles the effect.
+ */
+export function computeAdvertisingUtility(
+  company: CompanyState,
+  state: GameState,
+  dataset: StaticGameDataset
+): number {
+  if (company.marketingBudgetUsd <= 0) return 0;
+  const audience = dataset.regions.reduce((sum, region) => {
+    const served = getCompanyRegionDealership(company, region.id, dataset).tier !== 'none';
+    return served ? sum + (state.regionStates[region.id]?.totalMarketSizeUnits ?? 0) : sum;
+  }, 0);
+  const noticeableBudgetUsd = 1800 + audience * 0.6;
+  return (
+    MAX_ADVERTISING_UTILITY *
+    (1 - Math.exp(-company.marketingBudgetUsd / noticeableBudgetUsd))
+  );
 }
 
 export function updateRegionalBrandAwareness(

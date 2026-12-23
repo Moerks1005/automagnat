@@ -4,6 +4,7 @@ import {
   getCommodityPricesAtDate,
   getRegionMacroAtDate,
 } from './interpolator';
+import { computeBaseMarketUnits } from './modules/carValue';
 import { createInitialMagazineState } from './modules/autoFotoMagazine';
 import {
   buildInitialBrandAwareness,
@@ -406,7 +407,7 @@ export function createInitialGameState(
       activeBodyStyleWeights: { ...activeBodyStyleWeights },
       totalMarketSizeUnits: Math.max(
         10,
-        Math.round(macro.populationM * 1000 * macro.motorizationRate * 0.028),
+        Math.round(computeBaseMarketUnits(macro, startYear + (startQuarter - 1) / 4)),
       ),
       companyMarketShares: {},
     };

@@ -349,7 +349,34 @@ export interface VehicleModel {
   lastQuarterRevenueUsd: number;
   lastQuarterProfitUsd: number;
   cumulativeUnitsSold: number;
+  /** Cars built so far as far as the experience still applies to the present version */
+  experienceUnits?: number;
+  /** The improved version in development; the current one stays in production until it is ready */
+  /** Rivals: the older car this one takes over from once it is ready */
+  replacesModelId?: string;
+  pendingFacelift?: ModelFaceliftPlan;
 }
+
+/** Everything a facelift changes about a car */
+export type ModelFaceliftPlan = Pick<
+  VehicleModel,
+  | 'engineId'
+  | 'transmissionId'
+  | 'chassisId'
+  | 'interiorLevel'
+  | 'bodyMaterial'
+  | 'qaLevel'
+  | 'cutCornersActive'
+  | 'materialQuality'
+  | 'workmanshipQuality'
+  | 'tuningFocus'
+  | 'paintFinish'
+  | 'visualVariantIndex'
+  | 'extraFeatures'
+  | 'subsystemTechIds'
+  | 'supplierKitIds'
+  | 'platformSharingDiscountPct'
+>;
 
 export interface FactoryState {
   id: string;
@@ -361,6 +388,11 @@ export interface FactoryState {
   status: 'building' | 'retooling' | 'active';
   quartersRemaining: number;
   pendingTier?: FactoryTierId;
+  /** Number of times the plant has been doubled in size */
+  expansionLevel?: number;
+  /** The plant keeps producing while its new halls are built */
+  expansionQuartersRemaining?: number;
+  shifts?: 1 | 2 | 3;
   assignedModelId: string | null;
   variantProductionSplit?: Record<string, number>;
   targetProductionUnits: number;
@@ -466,6 +498,13 @@ export interface CompanyState {
   totalRevenueUsd: number;
   lastQuarterProfitUsd: number;
   creditRatingScore: number; // 0..100
+  /** Rivals only: prices cut to win back buyers from a competitor */
+  priceWar?: {
+    regionId: string;
+    priceFactor: number;
+    startedQuarter: number;
+    expiresQuarter: number;
+  };
   parentCompanyId?: string;
   publicListing?: unknown;
 }
@@ -499,6 +538,8 @@ export interface RegionRuntimeState {
   effectiveDemandMultiplier: number;
   activeBodyStyleWeights: Record<string, number>;
   totalMarketSizeUnits: number;
+  /** Additional buyers drawn in by affordable cars; 1 = none */
+  affordabilityFactor?: number;
   companyMarketShares: Record<string, number>;
 }
 
@@ -530,6 +571,8 @@ export interface GameState {
   pendingBoardEvents: EventDefinition[];
   regionStates: Record<string, RegionRuntimeState>;
   commodityPrices: Record<CommodityId, number>;
+  /** What cars cost in the industry relative to the usual level of the year; 1 = as usual */
+  marketPriceLevel?: number;
   annualTop10History?: AnnualTop10Report[];
   magazine?: AutoFotoMagazineState;
   gameOver?: GameOverSummary;

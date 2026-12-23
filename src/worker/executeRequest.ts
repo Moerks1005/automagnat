@@ -1,7 +1,7 @@
 import { STATIC_DATASET, getEraForYear } from '../data/index';
 import { createInitialGameState } from '../engine/initGame';
 import { forecastModelSales } from '../engine/modules/forecast';
-import { computeFairValuePriceUsd } from '../engine/modules/market';
+import { computeFairValuePriceUsd } from '../engine/modules/carValue';
 import { previewComponentDesign, previewVehicleModel } from '../engine/modules/rd';
 import { stepQuarter } from '../engine/turnPipeline';
 import type { WorkerRequest, WorkerResponse } from './protocol';
@@ -77,8 +77,10 @@ export function executeWorkerRequestSync(request: WorkerRequest): WorkerResponse
             ...result,
             fairPriceUsd: computeFairValuePriceUsd(
               state.playerCompany,
-              result,
-              state.playerCompany.homeRegionId
+              { attributes: result.attributes, bodyStyleId: draft.bodyStyleId },
+              state.playerCompany.homeRegionId,
+              state,
+              STATIC_DATASET
             ),
           },
         };

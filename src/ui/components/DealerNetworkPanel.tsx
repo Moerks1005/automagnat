@@ -6,7 +6,7 @@ import {
   ChevronRight,
   Megaphone,
 } from 'lucide-react';
-import { BODY_STYLE_MAP, STATIC_DATASET } from '../../data/index';
+import { STATIC_DATASET } from '../../data/index';
 import {
   DEALER_SERVICE_CONFIG,
   DEALER_TIER_CONFIG,
@@ -26,8 +26,9 @@ import {
   getCompanyRegionDealership,
   getStatutoryWarrantyInfo,
 } from '../../engine/modules/distribution';
+import { computeFairValuePriceUsd } from '../../engine/modules/carValue';
 import type { PlayerCommand } from '../../engine/types/commands';
-import type { BuyerSegment, ImageAxis } from '../../engine/types/dataSchemas';
+import type { ImageAxis } from '../../engine/types/dataSchemas';
 import type {
   DealerNetworkTier,
   DealerServiceLevel,
@@ -49,15 +50,6 @@ import {
   formatNumber,
 } from './UiPrimitives';
 
-const SEGMENT_PRICE_MULTIPLIER: Record<BuyerSegment, number> = {
-  economy: 0.22,
-  family: 0.34,
-  executive: 0.55,
-  luxury: 0.95,
-  sport: 0.65,
-  utility: 0.32,
-};
-
 const IMAGE_AXES: Array<{ key: ImageAxis; label: string }> = [
   { key: 'prestige', label: 'Ansehen' },
   { key: 'sportiness', label: 'Sportlich' },
@@ -72,15 +64,6 @@ const CAMPAIGN_FOCUS_ORDER: RegionalBrandCampaignFocus[] = [
   'sportiness',
   'innovation',
 ];
-
-function computeModelRefPrice(model: VehicleModel, gdpPerCapitaUsd: number): number {
-  const body = BODY_STYLE_MAP.get(model.bodyStyleId);
-  const segs = body?.targetSegments ?? ['family'];
-  const avgMult =
-    segs.reduce((s, seg) => s + (SEGMENT_PRICE_MULTIPLIER[seg] ?? 0.35), 0) /
-    Math.max(1, segs.length);
-  return Math.max(380, Math.round(gdpPerCapitaUsd * avgMult));
-}
 
 type DealerSection = 'network' | 'models' | 'promotion' | 'warranty';
 
@@ -568,7 +551,15 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
                   effectiveState.modelPrices[model.id]?.[activeRegionId] ??
                   Math.round(model.unitCostUsd * 1.35);
                 const inputPrice = priceDrafts[`${activeRegionId}:${model.id}`] ?? currentPrice;
-                const refPrice = computeModelRefPrice(model, activeMacro.gdpPerCapitaUsd);
+                const refPrice = Math.round(
+                  computeFairValuePriceUsd(
+                    playerCompany,
+                    model,
+                    activeRegionId,
+                    gameState,
+                    STATIC_DATASET
+                  )
+                );
                 const compliance = model.complianceByRegion[activeRegionId];
                 const penalty =
                   compliance?.status === 'penalized' ? compliance.penaltyPerUnitUsd : 0;

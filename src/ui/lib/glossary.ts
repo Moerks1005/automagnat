@@ -52,9 +52,17 @@ export const GLOSSARY = {
     term: 'Technik oder Kompetenz?',
     text: 'Techniken sind Erfindungen, die Ihre Ingenieure mit Entwicklungsgeld erforschen. Kompetenzen sind Können der Firma, das sie mit Kompetenzpunkten lernt. Beides dauert mehrere Quartale und lässt sich in eine Warteschlange stellen.',
   },
+  learning: {
+    term: 'Ersparnis durch Übung',
+    text: 'Je mehr Autos eines Modells Sie bauen, desto schneller und billiger wird jedes weitere. Ein neuer Motor oder ein neues Fahrgestell kostet einen Teil dieser Übung.',
+  },
+  bulkDiscount: {
+    term: 'Mengenrabatt im Einkauf',
+    text: 'Wer viele Autos pro Quartal baut, bekommt Stahl, Gummi und Teile billiger. Der Rabatt beginnt ab etwa 150 Autos pro Quartal.',
+  },
   facelift: {
     term: 'Überarbeitung',
-    text: 'Frischt ein bestehendes Modell mit neuer Technik auf. Währenddessen wird es nicht gebaut.',
+    text: 'Frischt ein bestehendes Modell mit neuer Technik auf. Das bisherige Auto wird solange weiter gebaut und verkauft, einige Kunden warten aber auf das neue.',
   },
   approval: {
     term: 'Zulassung',
