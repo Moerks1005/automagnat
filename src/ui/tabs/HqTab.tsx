@@ -608,7 +608,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
                   img.style.display = 'none';
                 }
               }}
-              className="block h-24 w-full object-cover object-[50%_65%] sm:h-36"
+              className="block h-auto w-full"
             />
           </div>
 

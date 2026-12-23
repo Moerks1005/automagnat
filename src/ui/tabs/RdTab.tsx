@@ -27,7 +27,6 @@ import {
   STATIC_DATASET,
   TECH_MAP,
   TUNING_FOCUS_META,
-  VEHICLE_VISUAL_VARIANTS,
   getEraForYear,
 } from '../../data/index';
 import { computeRacHorsepower } from '../../engine/modules/rd';
@@ -106,6 +105,7 @@ import {
   formatCurrency,
   formatNumber,
 } from '../components/UiPrimitives';
+import { VehicleDesignPicker } from '../components/VehicleDesignPicker';
 import { VehicleSilhouette } from '../components/VehicleSilhouette';
 
 const COMPLIANCE_TAG_LABELS: Record<string, string> = {
@@ -3414,49 +3414,8 @@ export const RdTab: React.FC = () => {
             </div>
           )}
 
-          {/* Karosserie-Designvariante (1–10) */}
-          {modelStep === 1 && (
-          <>
-          <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-ui text-xs font-semibold text-[var(--text-primary)]">
-                Karosserie-Designvariante (1–10)
-              </span>
-              <span className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
-                Variante #{visualVariantIndex} ·{' '}
-                {VEHICLE_VISUAL_VARIANTS.find((v) => v.index === visualVariantIndex)
-                  ?.label ?? 'Klassik'}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-              {VEHICLE_VISUAL_VARIANTS.map((variant) => {
-                const active = visualVariantIndex === variant.index;
-                return (
-                  <button
-                    key={variant.index}
-                    type="button"
-                    onClick={() => setVisualVariantIndex(variant.index)}
-                    title={variant.shortDesc}
-                    className={`flex min-h-[44px] flex-col items-start justify-center rounded-[var(--radius-control)] border px-2 py-1 text-left cursor-pointer ${
-                      active
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-bold'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span className="font-mono-num text-[10px] opacity-85">
-                      #{variant.index}
-                    </span>
-                    <span className="font-ui w-full truncate text-[10px] leading-tight">
-                      {variant.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Modellname & Karosserieform */}
-          {!editingModel && (
+          {/* Karosserieform */}
+          {modelStep === 1 && !editingModel && (
             <>
               {variantParentModel && (
                 <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-2.5">
@@ -3508,29 +3467,12 @@ export const RdTab: React.FC = () => {
                 </div>
               )}
 
-              <div>
-                <label
-                  htmlFor="model-name-input"
-                  className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
-                >
-                  Modellbezeichnung
-                </label>
-                <input
-                  id="model-name-input"
-                  type="text"
-                  maxLength={40}
-                  value={modelName}
-                  onChange={(e) => setModelName(e.target.value)}
-                  className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
-                />
-              </div>
-
               {!variantParentModel && (
                 <div>
                   <div className="font-ui mb-1 text-xs font-semibold text-[var(--text-primary)]">
                     Karosserieform
                   </div>
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {STATIC_DATASET.bodyStyles
                       .filter((b) => b.availableFromYear <= currentYear)
                       .map((bs) => {
@@ -3543,15 +3485,15 @@ export const RdTab: React.FC = () => {
                             key={bs.id}
                             type="button"
                             onClick={() => setBodyStyleId(bs.id)}
-                            className={`flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-control)] border px-2.5 py-2 text-left text-xs cursor-pointer ${
+                            className={`font-ui flex min-h-[48px] flex-col items-start justify-center rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left text-[13px] leading-tight cursor-pointer ${
                               active
                                 ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] font-bold text-[var(--text-primary)]'
                                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                             }`}
                           >
-                            <span className="truncate">{bs.name}</span>
-                            <span className="font-mono-num shrink-0 text-[10px]">
-                              {isObsolete ? 'Veraltet' : `${bs.weightKgBase}kg`}
+                            <span>{bs.name}</span>
+                            <span className="mt-0.5 text-[11px] font-normal">
+                              {isObsolete ? 'Veraltet' : `${bs.weightKgBase} kg`}
                             </span>
                           </button>
                         );
@@ -3560,9 +3502,6 @@ export const RdTab: React.FC = () => {
                 </div>
               )}
             </>
-          )}
-
-          </>
           )}
 
           {/* Plattform-Komponenten: Motor, Getriebe, Chassis */}
@@ -4089,6 +4028,36 @@ export const RdTab: React.FC = () => {
               })}
             </div>
           </div>
+          )}
+
+          {/* Name und Aussehen, wenn feststeht, was für ein Auto es wird */}
+          {modelStep === 1 && (
+          <>
+            {!editingModel && (
+              <div>
+                <label
+                  htmlFor="model-name-input"
+                  className="font-ui block text-xs font-semibold text-[var(--text-primary)]"
+                >
+                  Name des Modells
+                </label>
+                <input
+                  id="model-name-input"
+                  type="text"
+                  maxLength={40}
+                  value={modelName}
+                  onChange={(e) => setModelName(e.target.value)}
+                  className="font-ui mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </div>
+            )}
+            <VehicleDesignPicker
+              bodyStyleId={bodyStyleId}
+              eraThemeId={eraThemeId}
+              value={visualVariantIndex}
+              onChange={setVisualVariantIndex}
+            />
+          </>
           )}
 
           {/* Zusatzfunktionen (Serie kostenlos oder gegen Aufpreis) */}

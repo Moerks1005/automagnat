@@ -162,7 +162,7 @@ export const PlantGroupCard: React.FC<PlantGroupCardProps> = ({
                     src={getFactoryImage(base)}
                     alt=""
                     loading="lazy"
-                    className="h-11 w-14 shrink-0 rounded border border-[var(--border-subtle)] bg-[#F5EFE4] object-cover"
+                    className="aspect-video h-auto w-[72px] shrink-0 rounded border border-[var(--border-subtle)] bg-[#F5EFE4] object-contain"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="font-ui block text-[13px] font-bold leading-tight text-[var(--text-primary)]">

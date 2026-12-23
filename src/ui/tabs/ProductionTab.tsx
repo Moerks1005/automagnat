@@ -729,7 +729,7 @@ export const ProductionTab: React.FC = () => {
             <img
               src={getFactoryImage(selectedFactory)}
               alt={FACTORY_TIERS[selectedFactory.tier].name}
-              className="block h-32 w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4] object-cover object-[50%_65%]"
+              className="block h-auto w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]"
             />
             {/* Status & Quick Metrics */}
             <div className="grid grid-cols-2 gap-2">

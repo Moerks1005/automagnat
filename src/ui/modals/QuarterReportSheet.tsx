@@ -58,6 +58,7 @@ export const QuarterReportSheet: React.FC = () => {
 
   const { financialSummary: fs, date } = lastReport;
   const rejectedCommands = lastReport.rejectedCommands ?? [];
+  const finishedResearch = lastReport.finishedResearch ?? [];
   const brandNews = lastReport.brandNews ?? [];
   const brandTexts = new Set(brandNews.map((n) => n.text));
   const chronicle = lastReport.aiHighlights.filter((msg) => !brandTexts.has(msg));
@@ -109,6 +110,20 @@ export const QuarterReportSheet: React.FC = () => {
         </div>
 
         <LossExplanation report={lastReport} />
+
+        {finishedResearch.length > 0 && (
+          <section className="rounded-[var(--radius-card)] border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-3 py-2.5 text-[var(--status-green-text)]">
+            <h3 className="font-ui flex items-center gap-2 text-[13px] font-bold">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              Fertig geworden
+            </h3>
+            <ul className="font-ui mt-1 list-disc pl-6 text-[13px] leading-snug">
+              {finishedResearch.map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {rejectedCommands.length > 0 && (
           <section

@@ -77,7 +77,10 @@ export const TechPlanner: React.FC<TechPlannerProps> = ({ gameState, rdBudgetUsd
   const pointsPerQuarter = estimateTechPointsPerQuarter(gameState, pendingCommands, rdBudgetUsd);
   const isBlocked = (id: string) =>
     isTechBlockedByPatent(id, player.id, gameState.patents, currentQ);
-  const workable = plan.filter((id) => !isBlocked(id));
+  /** The topic itself or something it builds on that a foreign patent holds up */
+  const findBlocker = (id: string) =>
+    withPrerequisites(id, techPrerequisites, unlocked).find(isBlocked);
+  const workable = plan.filter((id) => !findBlocker(id));
   const schedule = scheduleTechPlan(player, workable, pointsPerQuarter);
 
   const savePlan = (techIds: string[]) => {
@@ -147,12 +150,16 @@ export const TechPlanner: React.FC<TechPlannerProps> = ({ gameState, rdBudgetUsd
 
   const planItems = plan.map((id, index) => {
     const { progress, effort } = getTechProgress(player, id);
+    const blocker = findBlocker(id);
+    let blockedNote: string | undefined;
+    if (blocker === id) blockedNote = 'Wartet, bis das fremde Patent ausläuft';
+    else if (blocker) blockedNote = `Wartet auf ${TECH_MAP.get(blocker)?.name ?? blocker}`;
     return {
       id,
       name: TECH_MAP.get(id)?.name ?? id,
       progress: progress / effort.points,
       finishLabel: formatFinish(gameState.date, schedule.get(id)),
-      blockedNote: isBlocked(id) ? 'Wartet, bis das fremde Patent ausläuft' : undefined,
+      blockedNote,
       canMoveUp: index > 0 && !techPrerequisites(id).includes(plan[index - 1]),
     };
   });
