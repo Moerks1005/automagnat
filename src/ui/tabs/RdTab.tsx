@@ -4,7 +4,6 @@ import {
   Award,
   Check,
   CheckCircle2,
-  Clock,
   Cog,
   FlaskConical,
   GitBranch,
@@ -25,7 +24,6 @@ import {
   MANUFACTURER_MAP,
   PAINT_FINISH_META,
   REGION_MAP,
-  SKILLS,
   STATIC_DATASET,
   TECH_MAP,
   TUNING_FOCUS_META,
@@ -40,7 +38,6 @@ import {
   computeTransmissionEngineering,
 } from '../../engine/modules/componentEngineering';
 import {
-  canUnlockSkill,
   computeCompanyCapabilities,
 } from '../../engine/modules/skillsWorkforce';
 import { isVehicleEquipmentTech } from '../../engine/modules/techApplication';
@@ -93,7 +90,12 @@ import {
 } from '../components/MediaReviewCard';
 import { RadarChart } from '../components/RadarChart';
 import { SkillTreePanel } from '../components/SkillTreePanel';
-import { TechTreeCanvas } from '../components/TechTreeCanvas';
+import { TechPlanner } from '../components/TechPlanner';
+import {
+  countOpenSkills,
+  estimateTechPointsPerQuarter,
+  getPlannedSkillIds,
+} from '../lib/researchPlanView';
 import { EngineDrawing } from '../components/EngineDrawing';
 import {
   EraCard,
@@ -405,11 +407,11 @@ export const RdTab: React.FC = () => {
     [gameState, currentEra, currentYear]
   );
 
-  const unlockableSkillCount = useMemo(() => {
+  const openSkillCount = useMemo(() => {
     if (!gameState) return 0;
-    return SKILLS.filter((sk) => canUnlockSkill(gameState.playerCompany, sk.id, currentYear).ok)
-      .length;
-  }, [gameState, currentYear]);
+    const planned = getPlannedSkillIds(gameState, pendingCommands);
+    return planned.length > 0 ? 0 : countOpenSkills(gameState, planned);
+  }, [gameState, pendingCommands]);
 
   const engines = useMemo(
     () =>
@@ -935,7 +937,6 @@ export const RdTab: React.FC = () => {
       c.type === 'startFacelift' ||
       c.type === 'createModelVariant'
   );
-  const queuedTechCmd = pendingCommands.find((c) => c.type === 'startTechResearch');
 
   // Suppliers list
   const visibleSuppliers = STATIC_DATASET.suppliers.filter((sup) =>
@@ -956,7 +957,7 @@ export const RdTab: React.FC = () => {
 
   // Estimated R&D speed helper
   const estimatedRdPointsPerQ = Math.round(
-    145 * Math.pow(Math.max(0, rdBudgetDraft) / 3500, 0.85)
+    estimateTechPointsPerQuarter(gameState, pendingCommands, rdBudgetDraft)
   );
 
   return (
@@ -990,7 +991,7 @@ export const RdTab: React.FC = () => {
           {
             value: 'skills',
             label: 'Kompetenz',
-            badge: unlockableSkillCount > 0 ? unlockableSkillCount : undefined,
+            badge: openSkillCount > 0 ? openSkillCount : undefined,
           },
         ]}
       />
@@ -1807,10 +1808,12 @@ export const RdTab: React.FC = () => {
       {/* ==================== SUB-TAB 4: TECHNIK & PATENTE ==================== */}
       {rdSubTab === 'patents' && (
         <div className="flex flex-col gap-3">
+          <TechPlanner gameState={gameState} rdBudgetUsd={rdBudgetDraft} />
+
           {/* F&E Budget */}
           <EraCard
-            title="Technik & Patente · Entwicklungsbudget"
-            subtitle="Steuert das Forschungstempo für Technologien, Bauteile und Fahrzeugmodelle"
+            title="Entwicklungsgeld"
+            subtitle="Bezahlt Techniken, Bauteile und neue Modelle"
             headerRight={<FlaskConical className="h-4 w-4 text-[var(--accent-text)]" />}
           >
             <div className="flex flex-col gap-2.5">
@@ -1824,7 +1827,7 @@ export const RdTab: React.FC = () => {
                 formatValue={(v) => formatCurrency(v)}
                 leftLabel="$0, alles steht"
                 rightLabel={formatCurrency(Math.max(25000, playerCompany.rdBudgetUsd * 2))}
-                hint={`Geschätzte Forschungsleistung: ca. ${estimatedRdPointsPerQ} Entwicklungspunkte pro Quartal`}
+                hint={`Etwa ${estimatedRdPointsPerQ} Entwicklungspunkte pro Quartal für jedes laufende Vorhaben. Der Forschungsplan oben zeigt sofort, wie sich das auswirkt.`}
               />
 
               <button
@@ -1851,62 +1854,6 @@ export const RdTab: React.FC = () => {
               </button>
             </div>
           </EraCard>
-
-          {/* Aktives Technologie-Projekt */}
-          {(playerCompany.activeTechProject || queuedTechCmd) && (
-            <EraCard
-              title="Aktive Technologieforschung"
-              variant="accent"
-              headerRight={<Clock className="h-4 w-4 text-[var(--accent-text)]" />}
-            >
-              {queuedTechCmd && queuedTechCmd.type === 'startTechResearch' ? (
-                <div className="font-ui text-xs text-[var(--text-primary)]">
-                  Vorgemerkt für Quartalsstart:{' '}
-                  <strong>
-                    {TECH_MAP.get(queuedTechCmd.payload.techId)?.name ??
-                      queuedTechCmd.payload.techId}
-                  </strong>
-                </div>
-              ) : (
-                playerCompany.activeTechProject && (
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-display font-bold text-[var(--text-primary)]">
-                        {TECH_MAP.get(playerCompany.activeTechProject.techId)?.name ??
-                          playerCompany.activeTechProject.techId}
-                      </span>
-                      <span className="font-mono-num font-bold text-[var(--accent-text)]">
-                        {Math.round(playerCompany.activeTechProject.progressPoints)} /{' '}
-                        {playerCompany.activeTechProject.requiredPoints} Pkt.
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                      <div
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            Math.round(
-                              (playerCompany.activeTechProject.progressPoints /
-                                Math.max(1, playerCompany.activeTechProject.requiredPoints)) *
-                                100
-                            )
-                          )}%`,
-                          backgroundColor: 'var(--accent-primary)',
-                        }}
-                        className="h-full rounded-full"
-                      />
-                    </div>
-                  </div>
-                )
-              )}
-            </EraCard>
-          )}
-
-          {/* Grafischer Forschungsbaum */}
-          <TechTreeCanvas
-            gameState={gameState}
-            estimatedRdPointsPerQ={estimatedRdPointsPerQ}
-          />
 
           {/* Eigene Patente */}
           <EraCard

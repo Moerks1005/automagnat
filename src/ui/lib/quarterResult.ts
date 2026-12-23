@@ -179,7 +179,9 @@ export function buildLedgerRows(report: QuarterReport): LedgerRow[] {
     label: payment.label,
     amountUsd: payment.amountUsd,
     previousUsd: null,
-    explanation: 'Einmalig durch Ihre Entscheidung. Kommt nächstes Quartal nicht wieder.',
+    explanation:
+      payment.explanation ??
+      'Einmalig durch Ihre Entscheidung. Kommt nächstes Quartal nicht wieder.',
   }));
   return [...rows, ...oneOffs];
 }

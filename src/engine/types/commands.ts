@@ -135,6 +135,10 @@ export type PlayerCommand =
   | { type: 'cancelRegionalBrandCampaign'; payload: { campaignId: string } }
   | { type: 'startTechResearch'; payload: { techId: string } }
   | { type: 'unlockSkill'; payload: { skillId: string } }
+  /** Replaces the whole research plan; the first entry is researched right away */
+  | { type: 'setTechQueue'; payload: { techIds: string[] } }
+  /** Replaces the whole learning plan; the first entry is learned right away */
+  | { type: 'setSkillQueue'; payload: { skillIds: string[] } }
   | { type: 'setDepartmentStaffTier'; payload: { departmentId: StaffDepartmentId; tier: StaffTier } }
   | { type: 'setPatentPolicy'; payload: { techId: string; policy: 'exclusive' | 'open_license' | 'regional_exclusive'; royaltyPerUnitUsd: number } }
   | { type: 'licensePatent'; payload: { techId: string } }

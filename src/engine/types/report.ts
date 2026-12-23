@@ -38,6 +38,8 @@ export interface OneOffPayment {
   amountUsd: number;
   /** True when it is part of the net result, false when it only moves cash (plants, dealers, loans) */
   inResult: boolean;
+  /** Replaces the default remark that the payment does not come back next quarter */
+  explanation?: string;
 }
 
 /** Figures of the quarter before, for comparison in the report */
@@ -158,6 +160,8 @@ export interface QuarterReport {
   /** Player orders that could not be carried out, with the reason */
   rejectedCommands?: string[];
   skillPointsEarned?: number;
+  /** Names of technologies and competences finished this quarter */
+  finishedResearch?: string[];
   mediaReviews?: ModelMediaReviewEntry[];
   magazineComparisonTests?: MagazineComparisonTest[];
   annualMagazineAwards?: AnnualMagazineAwards;

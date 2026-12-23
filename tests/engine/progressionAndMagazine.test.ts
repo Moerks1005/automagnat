@@ -282,13 +282,16 @@ describe('Skill-Tree, Fachkräfte, Testnoten-Schätzung & Auto Foto Magazin', ()
     expect(canUnlockSkill(start.playerCompany, 'skill_apprenticeship_program', 1900).ok).toBe(true);
     expect(canUnlockSkill(start.playerCompany, 'skill_engineering_bureau', 1900).ok).toBe(false);
 
+    const trained = structuredClone(start);
+    trained.playerCompany.unlockedSkillIds = [
+      'skill_apprenticeship_program',
+      'skill_coachbuilding_craft',
+      'skill_handcraft_jigs',
+      'skill_test_track_proving',
+    ];
     const res = stepQuarter(
-      start,
+      trained,
       [
-        { type: 'unlockSkill', payload: { skillId: 'skill_apprenticeship_program' } },
-        { type: 'unlockSkill', payload: { skillId: 'skill_coachbuilding_craft' } },
-        { type: 'unlockSkill', payload: { skillId: 'skill_handcraft_jigs' } },
-        { type: 'unlockSkill', payload: { skillId: 'skill_test_track_proving' } },
         {
           type: 'setDepartmentStaffTier',
           payload: { departmentId: 'powertrain_eng', tier: 2 },
@@ -302,8 +305,6 @@ describe('Skill-Tree, Fachkräfte, Testnoten-Schätzung & Auto Foto Magazin', ()
     );
 
     const upgraded = res.nextState.playerCompany;
-    expect(upgraded.unlockedSkillIds).toContain('skill_apprenticeship_program');
-    expect(upgraded.unlockedSkillIds).toContain('skill_coachbuilding_craft');
     expect(upgraded.staffTiers?.powertrain_eng).toBe(2);
     expect(upgraded.staffTiers?.testing_qa).toBe(2);
     expect(res.report.financialSummary.staffWagesUsd).toBeGreaterThan(baseWages);

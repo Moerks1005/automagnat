@@ -1817,6 +1817,41 @@ export function applyFaceliftToModel(
   return updated;
 }
 
+export function getPlayerRdSpeedMultiplier(
+  company: CompanyState,
+  dataset: StaticGameDataset,
+  currentQ: number,
+  era: EraDefinition,
+  year: number
+): number {
+  let mult = computeCompanyCapabilities(company, era, year).rdSpeedMultiplier;
+  for (const mod of company.activePlayerModifiers) {
+    if (mod.expiresQuarter > currentQ && mod.rdSpeedMultiplier !== undefined) {
+      mult *= mod.rdSpeedMultiplier;
+    }
+  }
+  const rdMgr = company.managers.rd;
+  if (rdMgr && rdMgr.enabled) {
+    const arch = dataset.managers.find((m) => m.id === rdMgr.archetypeId);
+    if (arch && arch.perkEffect.metric === 'rd_speed') {
+      mult *= 1 + arch.perkEffect.value;
+    }
+  }
+  return mult;
+}
+
+/** Development points per quarter for each of several projects sharing one budget */
+export function computeRdPointsPerProject(
+  rdBudgetUsd: number,
+  rdSpeedMultiplier: number,
+  projectCount: number,
+): number {
+  if (rdBudgetUsd <= 0 || projectCount <= 0) return 0;
+  const basePoints =
+    145 * Math.pow(rdBudgetUsd / 3500, 0.85) * Math.max(0.1, rdSpeedMultiplier);
+  return (basePoints * Math.pow(projectCount, 0.25)) / projectCount;
+}
+
 export function advanceCompanyRd(
   company: CompanyState,
   dataset: StaticGameDataset,
@@ -1853,17 +1888,23 @@ export function advanceCompanyRd(
     return { newlyUnlockedTechIds, completedModelNames, completedModels, logs };
   }
 
-  const basePoints =
-    145 *
-    Math.pow(company.rdBudgetUsd / 3500, 0.85) *
-    Math.max(0.1, rdSpeedMultiplier);
-
-  const parallelEfficiency = Math.pow(activeQueueCount, 0.25);
-  const pointsPerQueue = (basePoints * parallelEfficiency) / activeQueueCount;
+  let pointsPerQueue = computeRdPointsPerProject(
+    company.rdBudgetUsd,
+    rdSpeedMultiplier,
+    activeQueueCount,
+  );
 
   // 1. Advance active technology project
   if (company.activeTechProject) {
-    company.activeTechProject.progressPoints += pointsPerQueue;
+    const { requiredPoints, minQuarters } = company.activeTechProject;
+    const techPoints = minQuarters
+      ? Math.min(pointsPerQueue, Math.ceil(requiredPoints / minQuarters))
+      : pointsPerQueue;
+    company.activeTechProject.progressPoints += techPoints;
+    // What research cannot use any faster goes to the parts and cars in development
+    if (activeQueueCount > 1) {
+      pointsPerQueue += (pointsPerQueue - techPoints) / (activeQueueCount - 1);
+    }
     if (company.activeTechProject.progressPoints >= company.activeTechProject.requiredPoints) {
       const techId = company.activeTechProject.techId;
       if (!company.unlockedTechIds.includes(techId)) {

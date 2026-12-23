@@ -205,14 +205,11 @@ describe('Automagnat Core Engine Mechanics', () => {
       STATIC_DATASET
     );
 
+    state.playerCompany.unlockedSkillIds = ['skill_multi_cylinder_casting'];
     // Advance budgets high so components/models finish quickly before 1910
     const prepRes = stepQuarter(
       state,
       [
-        {
-          type: 'unlockSkill',
-          payload: { skillId: 'skill_multi_cylinder_casting' },
-        },
         {
           type: 'setBudgets',
           payload: { rdBudgetUsd: 15000, marketingBudgetUsd: 1500, marketingFocus: 'reliability' },
@@ -577,8 +574,8 @@ describe('Automagnat Core Engine Mechanics', () => {
       STATIC_DATASET
     );
 
-    // Step 1900..1910: unlock tech_magneto_ignition first with high R&D budget
-    state = advanceQuarters(state, 44, (_st, idx) => {
+    // Step 1900..1907: unlock tech_magneto_ignition first with high R&D budget
+    state = advanceQuarters(state, 32, (_st, idx) => {
       const cmds: PlayerCommand[] = [];
       if (idx === 0) {
         cmds.push({
@@ -601,11 +598,11 @@ describe('Automagnat Core Engine Mechanics', () => {
       return cmds;
     }).state;
 
-    expect(state.date.year).toBe(1911);
+    expect(state.date.year).toBe(1908);
     expect(state.date.quarter).toBe(1);
     expect(state.playerCompany.unlockedTechIds).toContain('tech_magneto_ignition');
 
-    // Race for tech_electric_starter in 1911 Q1 -> high R&D budget finishes in 1 quarter
+    // Rivals start in 1911; research takes several quarters, so the race is won by starting in 1908
     let patentPolicySet = false;
     const raceRes = advanceQuarters(state, 20, (st) => {
       const cmds: PlayerCommand[] = [];

@@ -74,6 +74,8 @@ export interface GameStoreState {
   startNewGame: (config: NewGameConfig) => Promise<void>;
   loadSave: (saveId: string) => Promise<void>;
   queueCommand: (cmd: PlayerCommand) => void;
+  /** Drops noted commands of the given types and notes the new one instead, if there is one */
+  replaceCommands: (types: Array<PlayerCommand['type']>, cmd: PlayerCommand | null) => void;
   removePendingCommand: (index: number) => void;
   clearPendingCommands: () => void;
   advanceQuarter: () => Promise<QuarterReport | null>;
@@ -201,6 +203,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set((state) => ({
       pendingCommands: [...state.pendingCommands, cmd],
     }));
+  },
+
+  replaceCommands: (types, cmd) => {
+    set((state) => {
+      const kept = state.pendingCommands.filter((c) => !types.includes(c.type));
+      return { pendingCommands: cmd ? [...kept, cmd] : kept };
+    });
   },
 
   removePendingCommand: (index) => {

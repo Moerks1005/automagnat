@@ -7,7 +7,7 @@ import {
   type StaffTier,
 } from '../../src/data/index';
 import { FACTORY_TIERS, createInitialGameState } from '../../src/engine/initGame';
-import { canUnlockSkill } from '../../src/engine/modules/skillsWorkforce';
+import { TECH_LEAD_YEARS, sanitizeSkillPlan } from '../../src/engine/modules/researchPlan';
 import { stepQuarter } from '../../src/engine/turnPipeline';
 import type { PlayerCommand } from '../../src/engine/types/commands';
 import type { GameState } from '../../src/engine/types/gameState';
@@ -511,6 +511,11 @@ function runRegulationIgnorerBot(homeRegionId: string, seed = 1003): BotRunSumma
         type: 'setBudgets',
         payload: { rdBudgetUsd: 3500, marketingBudgetUsd: 500, marketingFocus: 'sportiness' },
       });
+    }
+    // The big engine needs the casting competence, which takes a few quarters to learn
+    const hasCasting = state.playerCompany.unlockedSkillIds?.includes('skill_multi_cylinder_casting');
+    const hasBigEngine = state.playerCompany.components.some((c) => c.name.startsWith('Durst'));
+    if (hasCasting && !hasBigEngine) {
       cmds.push({
         type: 'startComponentRd',
         payload: {
@@ -738,22 +743,22 @@ function queueStrategicSkillAndStaffCommands(
 
   const priorityOrder = strategy === 'luxury' ? luxuryPriorityOrder : massPriorityOrder;
 
+  const queued = player.skillQueue ?? [];
   const candidates = SKILLS.filter((s) => {
+    if (queued.includes(s.id)) return false;
     if (strategy === 'luxury' && s.id === 'skill_flow_assembly') return false;
-    if (!canUnlockSkill(player, s.id, year).ok) return false;
-    const cashFloor = s.tier === 1 ? Math.max(cashReserveUsd, 40000) : Math.max(cashReserveUsd, 65000);
-    return player.cashUsd - s.cashCostUsd >= cashFloor;
+    if (sanitizeSkillPlan([s.id], player.unlockedSkillIds ?? [], year).length === 0) return false;
+    // Paid in instalments, but the savings for a bigger plant come first
+    return player.cashUsd >= Math.max(cashReserveUsd, s.tier === 1 ? 40000 : 75000);
   }).sort((a, b) => {
     const ia = priorityOrder.indexOf(a.id);
     const ib = priorityOrder.indexOf(b.id);
     return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
   });
 
-  if (candidates.length > 0) {
-    cmds.push({
-      type: 'unlockSkill',
-      payload: { skillId: candidates[0].id },
-    });
+  // Keeps the learning plan filled, so that training never stands still in a crisis
+  for (const skill of candidates.slice(0, Math.max(0, 3 - queued.length))) {
+    cmds.push({ type: 'unlockSkill', payload: { skillId: skill.id } });
   }
 
   // Upgrade staff tier gradually when cash, profit & era comfortably support higher recurring wages
@@ -972,20 +977,23 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
 
     // 2. Dynamic R&D and Marketing budget management (boost R&D during facelift so downtime is 1-2 Q)
     const hasFacelift = player.models.some((m) => m.status === 'facelift');
-    const activeTechOrRd =
-      Boolean(player.activeTechProject) ||
+    const hasDevelopment =
       player.components.some((c) => c.status === 'in_rd') ||
       player.models.some((m) => m.status === 'in_rd' || m.status === 'facelift');
+    // Research runs for years, so a small company keeps it on a low flame
+    const activeTechOrRd = Boolean(player.activeTechProject) || hasDevelopment;
 
     let targetRd = hasFacelift
       ? player.cashUsd > 90000
         ? 14000
         : 6500
-      : activeTechOrRd
+      : hasDevelopment
         ? player.cashUsd > 140000
           ? 9500
           : 4800
-        : 1200;
+        : player.activeTechProject
+          ? 2200
+          : 1200;
     let targetMkt = player.cashUsd > 120000 ? 3200 : 1500;
     if (inCrisis || player.cashUsd < 35000) {
       targetRd = hasFacelift ? 4000 : activeTechOrRd ? 2200 : 0;
@@ -1044,7 +1052,11 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
     }
 
     // 4. Key compliance & mass-market tech research priority
-    if (year >= 1901 && !player.activeTechProject) {
+    // The factory stands still during a facelift, so research pauses (progress is kept)
+    if (hasFacelift && player.activeTechProject) {
+      cmds.push({ type: 'setTechQueue', payload: { techIds: [] } });
+    }
+    if (year >= 1901 && !player.activeTechProject && !hasFacelift) {
       const priorityTechs = [
         'tech_magneto_ignition',
         'tech_water_cooling',
@@ -1350,7 +1362,10 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
         const shouldSell =
           !isBanned &&
           (region.id === homeRegionId ||
-            (pres >= 0.08 && regState.totalMarketSizeUnits >= 80 && !inCrisis));
+            (pres >= 0.08 &&
+              regState.totalMarketSizeUnits >= 80 &&
+              // A crisis at home is no reason to leave a healthy export market
+              regState.effectiveDemandMultiplier >= 0.78));
 
         if (model.regionalSalesEnabled[region.id] !== shouldSell) {
           cmds.push({
@@ -1412,7 +1427,9 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
         !hasAssembly &&
         totalLastSold >= 42 &&
         utilization >= 0.65 &&
-        player.cashUsd >= FACTORY_TIERS.batch_line.buildCostUsd + 85000
+        // Never on credit: the next crisis would find an empty till
+        player.loans.length === 0 &&
+        player.cashUsd >= FACTORY_TIERS.batch_line.buildCostUsd + 20000
       ) {
         cmds.push({
           type: 'upgradeFactory',
@@ -1426,6 +1443,11 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
       for (let idx = 0; idx < player.factories.length; idx++) {
         const fac = player.factories[idx];
         if (fac.status !== 'active') continue;
+        // A facelift takes a quarter or two, changing the line over to another car takes longer
+        const isWaitingForFacelift = player.models.some(
+          (m) => m.id === fac.assignedModelId && m.status === 'facelift'
+        );
+        if (isWaitingForFacelift) continue;
         const currentlyAssignedActive = activeModels.find((m) => m.id === fac.assignedModelId);
         const preferredPassenger = activeModels.find(
           (m) => m.bodyStyleId !== 'light_truck' && m.id !== currentlyAssignedActive?.id
@@ -1455,7 +1477,7 @@ function runStrategicMassMarketBot(homeRegionId: string, seed = 1004): BotRunSum
         if (assigned.lastQuarterUnitsSold === 0 && stock === 0) {
           targetUnits = Math.min(fac.capacityPerQuarter, Math.round(fac.capacityPerQuarter * 0.45));
         } else {
-          const safetyMult = inCrisis ? 0.75 : stock === 0 ? 1.3 : 1.1;
+          const safetyMult = stock === 0 ? 1.3 : inCrisis ? 0.75 : 1.1;
           const desiredStock = Math.round(assigned.lastQuarterUnitsSold * safetyMult);
           targetUnits = Math.max(0, Math.min(fac.capacityPerQuarter, desiredStock - stock));
         }
@@ -1654,7 +1676,7 @@ function runStrategicPatentLuxuryBot(homeRegionId: string, seed = 1005): BotRunS
     if (year >= 1901 && !player.activeTechProject) {
       const currentQ = state.date.totalQuartersElapsed;
       const candidates = STATIC_DATASET.technologies.filter((t) => {
-        if (t.historicalYear > year) return false;
+        if (t.historicalYear - TECH_LEAD_YEARS > year) return false;
         if (player.unlockedTechIds.includes(t.id)) return false;
         if (!t.prerequisites.every((p) => player.unlockedTechIds.includes(p))) return false;
         const exclusiveOther = state.patents.some(
