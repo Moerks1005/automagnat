@@ -1,12 +1,19 @@
 import { MARKETING_CAMPAIGN_TYPES } from '../data/extraFeatures';
 import { STAFF_DEPARTMENTS } from '../data/skills';
-import { FACTORY_TIERS } from './initGame';
+import {
+  FACTORY_TIERS,
+  computeShiftChangeCostUsd,
+  getExpansionOffer,
+  getTierUpgradeOffer,
+  syncFactoryFigures,
+} from './factoryTiers';
 import {
   getBodyStylePopularityAtDate,
   getCommodityPricesAtDate,
   getRegionMacroAtDate,
 } from './interpolator';
 import { runAiQuarterDecisions, spawnNewAiManufacturers } from './modules/ai';
+import { describePriceWar } from './modules/rivalMoves';
 import {
   generateAnnualMagazineAwards,
   generateQuarterlyComparisonTests,
@@ -300,8 +307,6 @@ function applyPlayerCommandsInternal(
             cmd.payload,
             player,
             era,
-            dataset,
-            state.commodityPrices,
             state.date.year
           );
           manualOverrideKeys.add(`facelift:${cmd.payload.modelId}`);
@@ -747,10 +752,12 @@ function applyPlayerCommandsInternal(
           factory &&
           targetCfg &&
           factory.status === 'active' &&
+          !factory.expansionQuartersRemaining &&
           targetCfg.availableFromYear <= state.date.year
         ) {
           const discount = getUmrüstungCostDiscount(player, dataset);
-          const cost = Math.round(targetCfg.buildCostUsd * 0.72 * (1 - discount));
+          const offer = getTierUpgradeOffer(factory, cmd.payload.targetTier);
+          const cost = Math.round(offer.costUsd * (1 - discount));
           if (!canAfford(cost, `Ausbau „${factory.name}“`)) break;
           player.cashUsd -= cost;
           cashDeltaUsd -= cost;
@@ -758,6 +765,44 @@ function applyPlayerCommandsInternal(
           factory.status = 'retooling';
           factory.pendingTier = cmd.payload.targetTier;
           factory.quartersRemaining = targetCfg.retoolQuarters;
+        }
+        break;
+      }
+
+      case 'expandFactory': {
+        const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
+        const offer = factory ? getExpansionOffer(factory) : null;
+        if (factory && offer) {
+          const cost = Math.round(offer.costUsd * (1 - getUmrüstungCostDiscount(player, dataset)));
+          if (!canAfford(cost, `Neue Hallen für „${factory.name}“`)) break;
+          player.cashUsd -= cost;
+          cashDeltaUsd -= cost;
+          notePayment(`Neue Hallen für „${factory.name}“`, -cost);
+          factory.expansionQuartersRemaining = offer.quarters;
+        }
+        break;
+      }
+
+      case 'setFactoryShifts': {
+        const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
+        const { shifts } = cmd.payload;
+        if (
+          factory &&
+          factory.status === 'active' &&
+          shifts !== (factory.shifts ?? 1) &&
+          shifts <= FACTORY_TIERS[factory.tier].maxShifts
+        ) {
+          const cost = computeShiftChangeCostUsd(factory, shifts);
+          if (!canAfford(cost, `Neue Schicht in „${factory.name}“`)) break;
+          player.cashUsd -= cost;
+          cashDeltaUsd -= cost;
+          notePayment(`Neue Schicht in „${factory.name}“ angelernt`, -cost);
+          factory.shifts = shifts;
+          syncFactoryFigures(factory);
+          factory.targetProductionUnits = Math.min(
+            factory.targetProductionUnits,
+            factory.capacityPerQuarter
+          );
         }
         break;
       }
@@ -1053,6 +1098,7 @@ export function stepQuarter(
       effectiveDemandMultiplier: 1.0,
       activeBodyStyleWeights: { ...bodyWeights },
       totalMarketSizeUnits: existing?.totalMarketSizeUnits ?? 0,
+      affordabilityFactor: existing?.affordabilityFactor ?? 1,
       companyMarketShares: existing?.companyMarketShares ?? {},
     };
   }
@@ -1091,6 +1137,7 @@ export function stepQuarter(
     currentEra,
     nextState.date.totalQuartersElapsed,
     playerRdMult,
+    nextState.commodityPrices,
     simYear
   );
   for (const techId of playerRdRes.newlyUnlockedTechIds) {
@@ -1135,6 +1182,7 @@ export function stepQuarter(
       currentEra,
       nextState.date.totalQuartersElapsed,
       aiRdMult,
+      nextState.commodityPrices,
       simYear
     );
     if (aiRdRes.completedModels.length > 0) {
@@ -1217,6 +1265,17 @@ export function stepQuarter(
 
   // Stage 4: AI Competitor Moves
   const aiTurnLogs = runAiQuarterDecisions(nextState, dataset);
+  for (const ai of nextState.aiCompanies) {
+    if (ai.priceWar?.startedQuarter !== nextState.date.totalQuartersElapsed) continue;
+    const companyName = ai.name ?? ai.id;
+    brandNews.push({
+      kind: 'price_war',
+      companyId: ai.id,
+      companyName,
+      regionId: ai.priceWar.regionId,
+      text: describePriceWar(companyName, ai.priceWar.regionId, dataset),
+    });
+  }
 
   // Stage 5: Regulations, Homologation & 1-5 Star Safety
   syncActiveRegulations(nextState, dataset);

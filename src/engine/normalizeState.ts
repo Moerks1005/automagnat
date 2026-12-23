@@ -149,6 +149,7 @@ function normalizeCompany(
     if (!Array.isArray(model.extraFeatures)) model.extraFeatures = [];
     if (model.optionalExtraRevenuePerUnitUsd === undefined) model.optionalExtraRevenuePerUnitUsd = 0;
     if (model.optionalExtraCostPerUnitUsd === undefined) model.optionalExtraCostPerUnitUsd = 0;
+    if (model.experienceUnits === undefined) model.experienceUnits = model.cumulativeUnitsSold;
     if (model.currentYearUnitsSold === undefined) model.currentYearUnitsSold = 0;
     if (model.lastYearUnitsSold === undefined) model.lastYearUnitsSold = 0;
     if (model.launchedYear === undefined) model.launchedYear = state.date.year;

@@ -144,6 +144,8 @@ export type PlayerCommand =
   | { type: 'licensePatent'; payload: { techId: string } }
   | { type: 'buildFactory'; payload: { regionId: string; name: string; tier: FactoryTierId } }
   | { type: 'upgradeFactory'; payload: { factoryId: string; targetTier: FactoryTierId } }
+  | { type: 'expandFactory'; payload: { factoryId: string } }
+  | { type: 'setFactoryShifts'; payload: { factoryId: string; shifts: 1 | 2 | 3 } }
   | { type: 'assignFactoryModel'; payload: { factoryId: string; modelId: string | null } }
   | { type: 'setFactoryProduction'; payload: { factoryId: string; targetUnits: number } }
   | { type: 'setFactoryVariantSplit'; payload: { factoryId: string; splits: Record<string, number> } }

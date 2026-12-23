@@ -1,7 +1,9 @@
-import type { BuyerSegment, EraDefinition, StaticGameDataset } from '../types/dataSchemas';
+import type { EraDefinition, StaticGameDataset } from '../types/dataSchemas';
 import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
 import type { ManagerActionLog } from '../types/report';
-import { applyFaceliftToModel } from './rd';
+import { computeFairValuePriceUsd } from './carValue';
+import { MIN_EXPORT_PROFIT_RATIO, computeExportProfitRatio } from './shipping';
+import { applyFaceliftToModel, isInProduction } from './rd';
 import { createTechProject } from './researchPlan';
 import { isVehicleEquipmentTech } from './techApplication';
 
@@ -14,15 +16,6 @@ function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDef
   }
   return fallback;
 }
-
-const SEGMENT_PRICE_MULT: Record<BuyerSegment, number> = {
-  economy: 0.22,
-  family: 0.34,
-  executive: 0.55,
-  luxury: 0.95,
-  sport: 0.65,
-  utility: 0.32,
-};
 
 function getMissingComplianceTagsForModel(
   model: VehicleModel,
@@ -55,22 +48,6 @@ function getMissingComplianceTagsForModel(
   return tags;
 }
 
-function estimateModelSegmentRefPrice(
-  model: VehicleModel,
-  regionId: string,
-  state: GameState,
-  dataset: StaticGameDataset
-): number {
-  const regionState = state.regionStates[regionId];
-  const gdp = regionState?.macro.gdpPerCapitaUsd ?? 3000;
-  const body = dataset.bodyStyles.find((b) => b.id === model.bodyStyleId);
-  const segments = body?.targetSegments ?? ['family'];
-  const avgMult =
-    segments.reduce((sum, seg) => sum + (SEGMENT_PRICE_MULT[seg] ?? 0.35), 0) /
-    Math.max(1, segments.length);
-  return Math.max(420, Math.round(gdp * avgMult));
-}
-
 export function executeManagers(
   state: GameState,
   manualOverrideKeys: Set<string>,
@@ -89,7 +66,7 @@ export function executeManagers(
     const clearanceThreshold = Number(salesMgr.rules.clearanceDiscountThresholdQuarters ?? 2);
 
     for (const model of company.models) {
-      if (model.status !== 'active') continue;
+      if (!isInProduction(model)) continue;
       if (manualOverrideKeys.has(`price:${model.id}:*`)) continue;
 
       for (const region of dataset.regions) {
@@ -117,19 +94,14 @@ export function executeManagers(
           const minPrice = Math.round(
             model.unitCostUsd * (1 + minTargetMarginPct / 100) + penalty * 0.5
           );
-          const refPrice = estimateModelSegmentRefPrice(model, regionId, state, dataset);
-          const competitiveCeil = Math.round(refPrice * 0.96);
-          const marginSweetSpot = Math.round(model.unitCostUsd * (1 + (minTargetMarginPct + 22) / 100));
-          const targetPrice = Math.max(
-            minPrice,
-            Math.min(competitiveCeil, marginSweetSpot)
-          );
+          const worthToBuyers = computeFairValuePriceUsd(company, model, regionId, state, dataset);
+          const targetPrice = Math.max(minPrice, Math.round(worthToBuyers * 0.98));
 
           if (Math.abs(targetPrice - currentPrice) >= 20) {
             model.regionalPrices[regionId] = targetPrice;
             logs.push({
               role: 'sales',
-              message: `Preis für „${model.name}“ in ${region.defaultName} an Zielmarge/Kaufkraft angepasst ($${currentPrice} → $${targetPrice}).`,
+              message: `Preis für „${model.name}“ in ${region.defaultName} an den Wert für die Kunden angepasst ($${currentPrice} → $${targetPrice}).`,
             });
           }
         }
@@ -194,7 +166,6 @@ export function executeManagers(
       if (autoOptimizeExports && !manualOverrideKeys.has(`factory_alloc:${factory.id}`)) {
         const scores: Record<string, number> = {};
         let scoreSum = 0;
-        const factoryRegion = dataset.regions.find((r) => r.id === factory.regionId);
 
         for (const region of dataset.regions) {
           if (!model.regionalSalesEnabled[region.id]) continue;
@@ -202,14 +173,19 @@ export function executeManagers(
           const presence = company.dealerPresence[region.id] ?? 0;
           if (presence < 0.05 && region.id !== factory.regionId) continue;
 
-          const freight = factoryRegion?.shippingCostPerUnit[region.id] ?? 120;
-          const tariff = state.regionStates[region.id]?.macro.importTariffPct ?? 20;
-          const costPenalty = 1 + (region.id === factory.regionId ? 0 : freight / 120 + tariff / 80);
+          const profitRatio = computeExportProfitRatio(
+            model,
+            factory.regionId,
+            region.id,
+            state,
+            dataset
+          );
+          if (profitRatio < MIN_EXPORT_PROFIT_RATIO) continue;
           const marketPull =
             (state.regionStates[region.id]?.totalMarketSizeUnits ?? 100) *
             Math.max(0.08, presence);
 
-          const score = (marketPull / costPenalty) * (region.id === factory.regionId ? 1.6 : 1.0);
+          const score = marketPull * Math.min(1, profitRatio) * (region.id === factory.regionId ? 1.6 : 1.0);
           if (score > 0) {
             scores[region.id] = score;
             scoreSum += score;
@@ -286,8 +262,7 @@ export function executeManagers(
                   },
                   company,
                   era,
-                  dataset,
-                  state.commodityPrices
+                  state.date.year
                 );
                 const idx = company.models.findIndex((m) => m.id === model.id);
                 if (idx !== -1) {

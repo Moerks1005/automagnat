@@ -115,7 +115,7 @@ function describePendingCommand(
     case 'startFacelift':
       return {
         title: `Überarbeitung: ${findModelName(cmd.payload.modelId)}`,
-        detail: 'Wird währenddessen nicht gebaut',
+        detail: 'Das bisherige Auto wird solange weiter gebaut',
       };
     case 'createModelVariant':
       return {
@@ -227,10 +227,20 @@ function describePendingCommand(
     case 'upgradeFactory': {
       const tierCfg = FACTORY_TIERS[cmd.payload.targetTier];
       return {
-        title: `Werk-Ausbau: ${findFactoryName(cmd.payload.factoryId)}`,
-        detail: `Ausbau auf ${tierCfg?.name ?? cmd.payload.targetTier}`,
+        title: `Umrüstung: ${findFactoryName(cmd.payload.factoryId)}`,
+        detail: `Neue Fertigung: ${tierCfg?.name ?? cmd.payload.targetTier}`,
       };
     }
+    case 'expandFactory':
+      return {
+        title: `Neue Hallen: ${findFactoryName(cmd.payload.factoryId)}`,
+        detail: 'Verdoppelt das Werk, die Produktion läuft weiter',
+      };
+    case 'setFactoryShifts':
+      return {
+        title: `Schichten: ${findFactoryName(cmd.payload.factoryId)}`,
+        detail: `Künftig ${cmd.payload.shifts} ${cmd.payload.shifts === 1 ? 'Schicht' : 'Schichten'}`,
+      };
     case 'assignFactoryModel':
       return {
         title: `Werksbelegung: ${findFactoryName(cmd.payload.factoryId)}`,

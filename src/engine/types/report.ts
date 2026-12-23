@@ -112,7 +112,7 @@ export interface ModelMediaReviewEntry {
 }
 
 export interface BrandNewsEntry {
-  kind: 'founded' | 'merged' | 'bankrupt';
+  kind: 'founded' | 'merged' | 'bankrupt' | 'price_war';
   companyId: string;
   companyName: string;
   regionId: string;

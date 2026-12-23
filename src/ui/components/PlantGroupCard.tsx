@@ -11,6 +11,7 @@ export interface PlannedPlant {
   effectiveAssignedModelId: string | null;
   effectiveTargetUnits: number;
   queuedUpgradeTier: FactoryTierId | null;
+  isExpansionQueued: boolean;
   queuedModelSwitch: boolean;
   willRetoolOnModelSwitch: boolean;
 }
@@ -56,7 +57,12 @@ function describePlan(plant: PlannedPlant): string | null {
     );
   }
   if (plant.queuedUpgradeTier) {
-    notes.push(`Ausbau zu ${FACTORY_TIERS[plant.queuedUpgradeTier].name} geplant`);
+    notes.push(`Umrüstung auf ${FACTORY_TIERS[plant.queuedUpgradeTier].name} geplant`);
+  }
+  if (plant.isExpansionQueued) notes.push('Neue Hallen geplant');
+  if (plant.base.expansionQuartersRemaining) {
+    const quarters = plant.base.expansionQuartersRemaining;
+    notes.push(`Neue Hallen in ${quarters} ${quarters === 1 ? 'Quartal' : 'Quartalen'} fertig`);
   }
   return notes.length > 0 ? notes.join(' · ') : null;
 }
@@ -171,8 +177,9 @@ export const PlantGroupCard: React.FC<PlantGroupCardProps> = ({
                     <span className="font-ui block text-[11px] leading-snug text-[var(--text-muted)]">
                       {nameRegion(base.regionId)} · {FACTORY_TIERS[base.tier].name}
                       {model && base.status === 'active'
-                        ? ` · ${plant.effectiveTargetUnits} von ${base.capacityPerQuarter}`
+                        ? ` · ${formatNumber(plant.effectiveTargetUnits)} von ${formatNumber(base.capacityPerQuarter)}`
                         : ''}
+                      {(base.shifts ?? 1) > 1 ? ` · ${base.shifts} Schichten` : ''}
                     </span>
                     {plan && (
                       <span className="font-ui block text-[11px] font-semibold leading-snug text-[var(--status-yellow-text)]">

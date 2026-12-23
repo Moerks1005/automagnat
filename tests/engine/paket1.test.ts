@@ -5,7 +5,7 @@ import { PLAYER_STARTING_CASH, createInitialGameState } from '../../src/engine/i
 import { computeFoundingQuarterIndex } from '../../src/engine/modules/ai';
 import { computeAvailableCreditUsd } from '../../src/engine/modules/finance';
 import { forecastModelSales } from '../../src/engine/modules/forecast';
-import { computeFairValuePriceUsd } from '../../src/engine/modules/market';
+import { computeFairValuePriceUsd } from '../../src/engine/modules/carValue';
 import {
   computePatentLicenseFeeUsd,
   getMissingPrerequisites,
@@ -36,7 +36,7 @@ function withSellableModel(priceFactor = 1): GameState {
   model.name = 'Prüfwagen';
   player.components.push(...structuredClone(template.c.components));
   const price = Math.round(
-    computeFairValuePriceUsd(player, model, player.homeRegionId) * priceFactor
+    computeFairValuePriceUsd(player, model, player.homeRegionId, state, STATIC_DATASET) * priceFactor
   );
   for (const region of STATIC_DATASET.regions) {
     model.regionalPrices[region.id] = price;

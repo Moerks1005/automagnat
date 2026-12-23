@@ -1,7 +1,9 @@
-import { FACTORY_TIERS } from '../initGame';
+import { computeDeliveryCostUsd } from './shipping';
+import { FACTORY_TIERS, SHIFT_CONFIG, getTierUpgradeOffer, syncFactoryFigures } from '../factoryTiers';
 import { computeCompanyCapabilities } from './skillsWorkforce';
+import { isInProduction } from './rd';
 import type { EraDefinition, StaticGameDataset } from '../types/dataSchemas';
-import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
+import type { CompanyState, FactoryState, GameState, VehicleModel } from '../types/gameState';
 
 function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDefinition {
   const exact = dataset.eras.find((e) => year >= e.startYear && year <= e.endYear);
@@ -84,6 +86,26 @@ function distributeIntegerUnits(
   return result;
 }
 
+function completePendingTier(factory: FactoryState): void {
+  if (!factory.pendingTier) return;
+  factory.expansionLevel = getTierUpgradeOffer(factory, factory.pendingTier).expansionLevel;
+  factory.tier = factory.pendingTier;
+  factory.shifts = 1;
+  factory.pendingTier = undefined;
+  syncFactoryFigures(factory);
+}
+
+/** New halls are built beside the running plant and go into service all at once */
+function advanceExpansion(factory: FactoryState): boolean {
+  if (!factory.expansionQuartersRemaining) return false;
+  factory.expansionQuartersRemaining -= 1;
+  if (factory.expansionQuartersRemaining > 0) return false;
+  factory.expansionQuartersRemaining = undefined;
+  factory.expansionLevel = (factory.expansionLevel ?? 0) + 1;
+  syncFactoryFigures(factory);
+  return true;
+}
+
 export function advanceFactoriesAndProduce(
   state: GameState,
   dataset: StaticGameDataset,
@@ -148,13 +170,7 @@ export function advanceFactoriesAndProduce(
         factory.lastQuarterProducedUnits = 0;
         factory.quartersRemaining = Math.max(0, factory.quartersRemaining - 1);
         if (factory.quartersRemaining === 0) {
-          if (factory.pendingTier) {
-            const newTierCfg = FACTORY_TIERS[factory.pendingTier];
-            factory.tier = factory.pendingTier;
-            factory.capacityPerQuarter = newTierCfg.capacityPerQuarter;
-            factory.fixedCostPerQuarterUsd = newTierCfg.fixedCostPerQuarterUsd;
-            factory.pendingTier = undefined;
-          }
+          completePendingTier(factory);
           factory.status = 'active';
           factoryLogsByCompany[company.id].push(
             `Neubau abgeschlossen: ${factory.name} (${FACTORY_TIERS[factory.tier].name}) ist betriebsbereit.`,
@@ -164,17 +180,11 @@ export function advanceFactoriesAndProduce(
       }
 
       if (factory.status === 'retooling') {
-        factoryFixedCostsByCompany[company.id] += tierCfg.fixedCostPerQuarterUsd;
+        factoryFixedCostsByCompany[company.id] += factory.fixedCostPerQuarterUsd;
         factory.lastQuarterProducedUnits = 0;
         factory.quartersRemaining = Math.max(0, factory.quartersRemaining - 1);
         if (factory.quartersRemaining === 0) {
-          if (factory.pendingTier) {
-            const newTierCfg = FACTORY_TIERS[factory.pendingTier];
-            factory.tier = factory.pendingTier;
-            factory.capacityPerQuarter = newTierCfg.capacityPerQuarter;
-            factory.fixedCostPerQuarterUsd = newTierCfg.fixedCostPerQuarterUsd;
-            factory.pendingTier = undefined;
-          }
+          completePendingTier(factory);
           factory.status = 'active';
           factoryLogsByCompany[company.id].push(
             `Umrüstung beendet: ${factory.name} (${FACTORY_TIERS[factory.tier].name}) nimmt Produktion auf.`,
@@ -184,7 +194,12 @@ export function advanceFactoriesAndProduce(
       }
 
       // Active factory
-      factoryFixedCostsByCompany[company.id] += tierCfg.fixedCostPerQuarterUsd;
+      if (advanceExpansion(factory)) {
+        factoryLogsByCompany[company.id].push(
+          `Ausbau fertig: ${factory.name} schafft jetzt ${factory.capacityPerQuarter.toLocaleString('de-DE')} Autos pro Quartal.`,
+        );
+      }
+      factoryFixedCostsByCompany[company.id] += factory.fixedCostPerQuarterUsd;
 
       const assignedModel = factory.assignedModelId
         ? company.models.find((m) => m.id === factory.assignedModelId)
@@ -197,7 +212,7 @@ export function advanceFactoriesAndProduce(
 
       const rootId = assignedModel.parentModelId ?? assignedModel.id;
       const activeFamilyModels = company.models.filter(
-        (m) => m.status === 'active' && (m.id === rootId || m.parentModelId === rootId),
+        (m) => isInProduction(m) && (m.id === rootId || m.parentModelId === rootId),
       );
 
       let selectedSplits: Array<{ model: VehicleModel; weight: number }> = [];
@@ -210,7 +225,7 @@ export function advanceFactoriesAndProduce(
           .filter((entry) => entry.weight > 0);
       }
       if (selectedSplits.length === 0) {
-        if (assignedModel.status !== 'active') {
+        if (!isInProduction(assignedModel)) {
           factory.lastQuarterProducedUnits = 0;
           continue;
         }
@@ -228,8 +243,8 @@ export function advanceFactoriesAndProduce(
       }
 
       const effectiveCapacity = hasDisruptedSupplier
-        ? Math.floor(tierCfg.capacityPerQuarter * 0.65)
-        : tierCfg.capacityPerQuarter;
+        ? Math.floor(factory.capacityPerQuarter * 0.65)
+        : factory.capacityPerQuarter;
 
       if (hasDisruptedSupplier) {
         factoryLogsByCompany[company.id].push(
@@ -271,7 +286,6 @@ export function advanceFactoriesAndProduce(
         validWeights.push({ regionId: factory.regionId, weight: 100 });
       }
 
-      const factoryRegionDef = regionDefMap.get(factory.regionId);
       const factoryWageIndex = state.regionStates[factory.regionId]?.macro.wageIndex ?? 1.0;
 
       for (const { model: targetModel } of selectedSplits) {
@@ -286,9 +300,15 @@ export function advanceFactoriesAndProduce(
           factory.tier === 'workshop' ? 1.0 : companyCaps.flowAssemblyBonusMultiplier;
         const effectiveUnitCost =
           targetModel.unitCostUsd *
-          (0.65 + 0.35 * tierCfg.laborMultiplier * Math.max(0.5, factoryWageIndex)) *
+          (0.65 +
+            0.35 *
+              tierCfg.laborMultiplier *
+              SHIFT_CONFIG[factory.shifts ?? 1].laborFactor *
+              Math.max(0.5, factoryWageIndex)) *
           productionCostMultiplier *
           tierSkillMult;
+
+        targetModel.experienceUnits = (targetModel.experienceUnits ?? 0) + modelUnits;
 
         cogsByCompany[company.id] += Math.round(modelUnits * effectiveUnitCost);
 
@@ -315,19 +335,16 @@ export function advanceFactoriesAndProduce(
             );
           }
 
-          const shippingPerUnit =
-            factoryRegionDef?.shippingCostPerUnit[targetRegionId] ??
-            (targetRegionId === factory.regionId ? 10 : 95);
-
-          let tariffPerUnit = 0;
-          if (targetRegionId !== factory.regionId) {
-            const importTariffPct =
-              state.regionStates[targetRegionId]?.macro.importTariffPct ?? 15;
-            tariffPerUnit = targetModel.unitCostUsd * (importTariffPct / 100);
-          }
+          const deliveryPerUnit = computeDeliveryCostUsd(
+            targetModel.unitCostUsd,
+            factory.regionId,
+            targetRegionId,
+            state,
+            dataset
+          );
 
           logisticsAndTariffsByCompany[company.id] += Math.round(
-            qty * (shippingPerUnit + tariffPerUnit),
+            qty * deliveryPerUnit,
           );
         }
       }

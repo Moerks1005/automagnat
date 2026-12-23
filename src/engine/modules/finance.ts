@@ -1,5 +1,5 @@
 import { MANAGER_MAP } from '../../data/index';
-import { FACTORY_TIERS } from '../factoryTiers';
+import { computeFactoryValueUsd } from '../factoryTiers';
 import type { CompanyState, LoanRecord } from '../types/gameState';
 import type { IncomeStatement } from '../types/report';
 
@@ -56,7 +56,7 @@ export function computeCreditSpreadPct(ratingScore: number, company?: CompanySta
 export function computeCreditLimitUsd(company: CompanyState): number {
   const debtUsd = company.loans.reduce((sum, l) => sum + Math.max(0, l.remainingUsd), 0);
   const plantValueUsd = company.factories.reduce(
-    (sum, f) => sum + (FACTORY_TIERS[f.tier]?.buildCostUsd ?? 0),
+    (sum, f) => sum + computeFactoryValueUsd(f),
     0
   );
   const quarterlyRevenueUsd = company.models.reduce(
