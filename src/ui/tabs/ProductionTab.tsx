@@ -814,7 +814,7 @@ export const ProductionTab: React.FC = () => {
               />
               <StatPill
                 label={<Term id="capacity" />}
-                value={`${selectedFactory.capacityPerQuarter} pro Quartal`}
+                value={`${formatNumber(selectedFactory.capacityPerQuarter)} pro Quartal`}
               />
               <StatPill
                 label="Lohnniveau"
@@ -999,7 +999,7 @@ export const ProductionTab: React.FC = () => {
                     step={1}
                     unit=" Stück"
                     leftLabel="0 Stück"
-                    rightLabel={`${selectedFactory.capacityPerQuarter} Stück (100%)`}
+                    rightLabel={`${formatNumber(selectedFactory.capacityPerQuarter)} Stück (100 %)`}
                     onChange={(val) => handleProductionTargetChange(selectedFactory, val)}
                   />
 
@@ -1333,7 +1333,7 @@ export const ProductionTab: React.FC = () => {
                                 {cfg.name}
                               </div>
                               <div className="font-mono-num text-xs text-[var(--text-secondary)]">
-                                Bis {formatNumber(offer.capacityPerQuarter)} Autos pro Quartal · Arbeitszeit
+                                Bis {formatNumber(offer.capacityPerQuarter)} Autos pro Quartal in einer Schicht · Arbeitszeit
                                 pro Auto {Math.round(cfg.laborMultiplier * 100)} %
                               </div>
                             </div>

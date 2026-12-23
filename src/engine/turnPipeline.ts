@@ -557,6 +557,10 @@ function applyPlayerCommandsInternal(
         if (model) {
           model.qaLevel = clamp(cmd.payload.qaLevel, 0.5, 1.5);
           model.cutCornersActive = cmd.payload.cutCornersActive;
+          if (model.pendingFacelift) {
+            model.pendingFacelift.qaLevel = model.qaLevel;
+            model.pendingFacelift.cutCornersActive = model.cutCornersActive;
+          }
           recomputeModelAttributesAndCosts(
             model,
             player.components,

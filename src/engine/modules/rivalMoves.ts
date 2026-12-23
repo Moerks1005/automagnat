@@ -230,6 +230,8 @@ interface PriceWarContext {
 
 const PRICE_WAR_QUARTERS = 4;
 const PRICE_WAR_PAUSE_QUARTERS = 6;
+/** A tiny workshop is no threat, even if it leads a tiny market */
+const NOTICEABLE_PLAYER_UNITS = 120;
 
 /** Rivals defend their home market if the player takes a large part of it */
 export function startPriceWarIfThreatened(ai: CompanyState, ctx: PriceWarContext): void {
@@ -238,7 +240,10 @@ export function startPriceWarIfThreatened(ai: CompanyState, ctx: PriceWarContext
   if (ai.priceWar && ai.priceWar.expiresQuarter + PRICE_WAR_PAUSE_QUARTERS > now) return;
   if (isGlobalCrisis || personality.aggressiveness < 0.45 || ai.cashUsd < 60000) return;
 
-  const shares = state.regionStates[ai.homeRegionId]?.companyMarketShares ?? {};
+  const region = state.regionStates[ai.homeRegionId];
+  const shares = region?.companyMarketShares ?? {};
+  const playerUnits = (shares[state.playerCompany.id] ?? 0) * (region?.totalMarketSizeUnits ?? 0);
+  if (playerUnits < NOTICEABLE_PLAYER_UNITS) return;
   const soldShare = Object.values(shares).reduce((sum, share) => sum + share, 0);
   if (soldShare <= 0) return;
   const playerShare = (shares[state.playerCompany.id] ?? 0) / soldShare;
