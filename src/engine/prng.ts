@@ -45,3 +45,15 @@ export function randomChance(
     nextState,
   };
 }
+
+/**
+ * A roll (0..1) that depends only on the game, the quarter and its purpose. It leaves the main
+ * sequence untouched, so an additional dice roll does not change everything that follows.
+ */
+export function rollFor(seed: number, quarterIndex: number, purpose: string): number {
+  let hash = (seed ^ Math.imul(quarterIndex + 1, 2654435761)) >>> 0;
+  for (let i = 0; i < purpose.length; i += 1) {
+    hash = Math.imul(hash ^ purpose.charCodeAt(i), 16777619) >>> 0;
+  }
+  return nextRandom(hash).value;
+}

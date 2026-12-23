@@ -84,6 +84,18 @@ export const GLOSSARY = {
     term: 'Absatzvorschau',
     text: 'Schätzung für das kommende Quartal mit allen vorgemerkten Entscheidungen. Ein Verkaufsleiter macht sie genauer, Überraschungen bleiben möglich.',
   },
+  crewMood: {
+    term: 'Stimmung',
+    text: 'Zufriedene Leute arbeiten sorgfältiger, bleiben länger und streiken seltener. Lohn, Arbeitszeit und Sozialleistungen bestimmen sie.',
+  },
+  crewRoutine: {
+    term: 'Übung',
+    text: 'Wie gut die Leute ihre Handgriffe beherrschen. Sie wächst mit der Zeit und sinkt, wenn viele Neue angelernt werden.',
+  },
+  receivables: {
+    term: 'Offene Raten',
+    text: 'Geld, das Käufer Ihnen noch schulden. Es fehlt in der Kasse, bis die Raten bezahlt sind.',
+  },
 } as const;
 
 export type GlossaryKey = keyof typeof GLOSSARY;

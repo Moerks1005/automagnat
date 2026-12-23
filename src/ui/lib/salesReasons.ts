@@ -1,3 +1,4 @@
+import { computeCreditDemandShare, getCarFinance } from '../../engine/modules/carFinance';
 import type { CompanyState, GameState } from '../../engine/types/gameState';
 import type {
   ModelMarketDiagnostics,
@@ -91,7 +92,8 @@ function explainDemand(
   modelId: string,
   region: RegionSalesDiagnostics,
   company: CompanyState,
-  regionName: string
+  regionName: string,
+  year: number
 ): { reason: string; label: string; target: GameTarget; weight: number } {
   const { drivers } = region;
   const presence = company.dealerPresence[region.regionId] ?? 0;
@@ -121,6 +123,15 @@ function explainDemand(
       reason: `Ihre Marke ist in ${regionName} noch kaum bekannt.`,
       label: 'Werbung starten',
       target: { kind: 'sales', modelId, section: 'campaigns' },
+    },
+    {
+      weight:
+        getCarFinance(company).mode === 'none'
+          ? computeCreditDemandShare(region.regionId, year) * 2
+          : 0,
+      reason: `Viele Käufer in ${regionName} wollen in Raten zahlen, und das geht bei Ihnen nicht.`,
+      label: 'Ratenkauf anbieten',
+      target: { kind: 'credit' },
     },
     {
       weight: 2.1 - drivers.quality,
@@ -194,7 +205,7 @@ export function explainModelSales(
       action: { label, target: target ?? { kind: 'production' } },
     };
   }
-  const demand = explainDemand(model.id, region, company, regionName);
+  const demand = explainDemand(model.id, region, company, regionName, state.date.year);
   const leftover = diagnostics.regions.reduce(
     (sum, r) => sum + Math.max(0, r.stockBefore - r.soldUnits),
     0

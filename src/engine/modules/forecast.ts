@@ -90,7 +90,7 @@ function forecastPoint(
     }
   }
 
-  const { report } = stepQuarter(state, commands, dataset);
+  const { report } = stepQuarter(state, commands, dataset, { isForecast: true });
   const summary = report.modelSummaries.find((m) => m.modelId === modelId);
   const regions = summary?.diagnostics?.regions ?? [];
   const sold = summary?.unitsSold ?? 0;

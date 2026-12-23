@@ -4,7 +4,8 @@ export type MainTab = 'hq' | 'rd' | 'production' | 'markets' | 'corp';
 export type RdSubTab = 'models' | 'components' | 'skills' | 'suppliers' | 'patents';
 export type CorpSubTab = 'finance' | 'loans' | 'managers' | 'settings';
 export type MarketsSubTab = 'regions' | 'dealerships' | 'models';
-export type AutoFotoSection = 'tests' | 'comparisons' | 'awards' | 'rankings';
+export type AutoFotoSection = 'tests' | 'comparisons' | 'awards' | 'rankings' | 'races';
+export type DealerSection = 'network' | 'models' | 'promotion' | 'warranty' | 'credit';
 
 const AUTO_OPEN_REPORT_KEY = 'automagnat.autoOpenReport';
 
@@ -34,6 +35,8 @@ export interface UiStoreState {
   /** Model whose price and marketing sheet is open, reachable from every tab */
   salesSheetModelId: string | null;
   salesSheetSection: ModelSalesSection;
+  dealerSection: DealerSection;
+  showRaceSheet: boolean;
   setActiveTab: (tab: MainTab) => void;
   setRdSubTab: (subTab: RdSubTab) => void;
   setCorpSubTab: (subTab: CorpSubTab) => void;
@@ -46,6 +49,8 @@ export interface UiStoreState {
   setAutoOpenReport: (enabled: boolean) => void;
   openSalesSheet: (modelId: string, section?: ModelSalesSection) => void;
   closeSalesSheet: () => void;
+  setDealerSection: (section: DealerSection) => void;
+  setShowRaceSheet: (open: boolean) => void;
 }
 
 export const useUiStore = create<UiStoreState>((set) => ({
@@ -63,6 +68,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
   autoOpenReport: readAutoOpenReport(),
   salesSheetModelId: null,
   salesSheetSection: 'pricing',
+  dealerSection: 'network',
+  showRaceSheet: false,
 
   setActiveTab: (activeTab) => set({ activeTab }),
   setRdSubTab: (rdSubTab) => set({ rdSubTab }),
@@ -91,6 +98,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
   openSalesSheet: (salesSheetModelId, salesSheetSection = 'pricing') =>
     set({ salesSheetModelId, salesSheetSection }),
   closeSalesSheet: () => set({ salesSheetModelId: null }),
+  setDealerSection: (dealerSection) => set({ dealerSection }),
+  setShowRaceSheet: (showRaceSheet) => set({ showRaceSheet }),
   markMagazineRead: (quarterIndex) =>
     set((prev) => ({
       lastReadMagazineQuarter: Math.max(prev.lastReadMagazineQuarter, quarterIndex),

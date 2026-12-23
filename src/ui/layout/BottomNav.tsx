@@ -58,6 +58,10 @@ export const BottomNav: React.FC = () => {
       )
     : false;
 
+  const hasOpenWageDemand =
+    Boolean(gameState?.playerCompany.wageDemand) &&
+    !pendingCommands.some((c) => c.type === 'answerWageDemand');
+
   return (
     <nav
       aria-label="Hauptnavigation"
@@ -107,6 +111,9 @@ export const BottomNav: React.FC = () => {
           } else if (tab.id === 'rd' && inRdCount > 0) {
             badgeText = String(inRdCount);
             badgeTone = 'accent';
+          } else if (tab.id === 'production' && hasOpenWageDemand) {
+            badgeText = '!';
+            badgeTone = 'bad';
           } else if (tab.id === 'markets' && hasBannedMarket) {
             badgeText = '!';
             badgeTone = 'bad';

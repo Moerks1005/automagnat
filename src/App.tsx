@@ -10,6 +10,7 @@ import { BoardEventModal } from './ui/modals/BoardEventModal';
 import { GameOverModal } from './ui/modals/GameOverModal';
 import { NewGameWizard } from './ui/modals/NewGameWizard';
 import { QuarterReportSheet } from './ui/modals/QuarterReportSheet';
+import { RaceEntrySheet } from './ui/modals/RaceEntrySheet';
 
 export const App: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -124,6 +125,7 @@ export const App: React.FC = () => {
       <AnnualTop10Modal />
       <AutoFotoMagazineModal />
       <QuarterReportSheet />
+      <RaceEntrySheet />
       <ModelSalesMarketingSheet
         model={gameState.playerCompany.models.find((m) => m.id === salesSheetModelId) ?? null}
         initialTab={salesSheetSection}

@@ -4,6 +4,7 @@ import { useUiStore, type ModelSalesSection } from '../../store/useUiStore';
 export type GameTarget =
   | { kind: 'sales'; modelId: string; section: ModelSalesSection }
   | { kind: 'dealers'; regionId: string }
+  | { kind: 'credit' }
   | { kind: 'markets' }
   | { kind: 'production' }
   | { kind: 'models' }
@@ -23,6 +24,12 @@ export function goToTarget(target: GameTarget): void {
       return;
     case 'dealers':
       ui.setSelectedRegionId(target.regionId);
+      ui.setDealerSection('network');
+      ui.setMarketsSubTab('dealerships');
+      ui.setActiveTab('markets');
+      break;
+    case 'credit':
+      ui.setDealerSection('credit');
       ui.setMarketsSubTab('dealerships');
       ui.setActiveTab('markets');
       break;

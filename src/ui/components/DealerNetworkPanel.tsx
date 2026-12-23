@@ -40,7 +40,10 @@ import type {
 import { resolveRegionName } from '../../storage/namePackService';
 import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
+import { useUiStore, type DealerSection } from '../../store/useUiStore';
 import { BottomSheet } from './BottomSheet';
+import { CarFinancePanel } from './CarFinancePanel';
+import { OptionRow } from './OptionRow';
 import {
   EraCard,
   SegmentedTabs,
@@ -65,8 +68,6 @@ const CAMPAIGN_FOCUS_ORDER: RegionalBrandCampaignFocus[] = [
   'innovation',
 ];
 
-type DealerSection = 'network' | 'models' | 'promotion' | 'warranty';
-
 const stepButton =
   'flex w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] active:scale-95';
 const priceButton =
@@ -87,7 +88,8 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
   const removePendingCommand = useGameStore((s) => s.removePendingCommand);
   const activePack = useNamePackStore((s) => s.activePack);
 
-  const [section, setSection] = useState<DealerSection>('network');
+  const section = useUiStore((st) => st.dealerSection);
+  const setSection = useUiStore((st) => st.setDealerSection);
   const [showRegionSheet, setShowRegionSheet] = useState(false);
   const [selectedRegionId, setSelectedRegionId] = useState<string>(
     initialRegionId ?? gameState?.playerCompany.homeRegionId ?? STATIC_DATASET.regions[0].id
@@ -432,6 +434,7 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
           { value: 'models', label: 'Preise' },
           { value: 'promotion', label: 'Werbung' },
           { value: 'warranty', label: 'Garantie' },
+          { value: 'credit', label: 'Raten' },
         ]}
       />
 
@@ -812,6 +815,10 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
         </EraCard>
       )}
 
+      {section === 'credit' && (
+        <CarFinancePanel regionId={activeRegionId} regionName={activeRegionName} />
+      )}
+
       <BottomSheet
         open={showRegionSheet}
         onOpenChange={setShowRegionSheet}
@@ -857,51 +864,6 @@ export const DealerNetworkPanel: React.FC<DealerNetworkPanelProps> = ({ initialR
     </div>
   );
 };
-
-interface OptionRowProps {
-  selected: boolean;
-  disabled?: boolean;
-  title: string;
-  value: string;
-  detail: string;
-  /** Only shown for the chosen option, so the list stays short */
-  description?: string;
-  onSelect: () => void;
-}
-
-const OptionRow: React.FC<OptionRowProps> = ({
-  selected,
-  disabled,
-  title,
-  value,
-  detail,
-  description,
-  onSelect,
-}) => (
-  <button
-    type="button"
-    role="radio"
-    aria-checked={selected}
-    disabled={disabled}
-    onClick={onSelect}
-    className={`font-ui min-h-[52px] w-full rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left ${
-      selected
-        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
-        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'
-    } ${disabled ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'}`}
-  >
-    <span className="flex flex-wrap items-baseline justify-between gap-x-2">
-      <span className="text-[13px] font-bold text-[var(--text-primary)]">{title}</span>
-      <span className="font-mono-num text-xs font-bold text-[var(--accent-text)]">{value}</span>
-    </span>
-    <span className="block text-xs leading-snug text-[var(--text-secondary)]">{detail}</span>
-    {description && (
-      <span className="mt-1 block text-xs leading-snug text-[var(--text-secondary)]">
-        {description}
-      </span>
-    )}
-  </button>
-);
 
 interface CampaignRowProps {
   title: string;

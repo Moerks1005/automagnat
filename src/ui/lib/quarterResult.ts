@@ -100,6 +100,13 @@ const ROWS: RowDefinition[] = [
     explanation: () => 'Laufender Lohn. Besser ausgebildete Fachkräfte kosten jedes Quartal mehr.',
   },
   {
+    key: 'crew',
+    label: 'Anlernen und Sozialleistungen',
+    amount: (fs) => -(fs.workforceCostsUsd ?? 0),
+    explanation: () =>
+      'Neue Arbeiter anlernen, dazu Kantine und Wohnungen. Die Löhne selbst stecken in der Herstellung.',
+  },
+  {
     key: 'dealers',
     label: 'Händlernetz',
     amount: (fs) => -(fs.dealerNetworkCostsUsd ?? 0),
@@ -130,6 +137,25 @@ const ROWS: RowDefinition[] = [
     label: 'Patentgebühren',
     amount: (fs) => fs.licenseNetUsd,
     explanation: () => 'Einnahmen aus eigenen Patenten minus Gebühren für fremde Patente.',
+  },
+  {
+    key: 'carLoanInterest',
+    label: 'Zinsen aus Ratenkäufen',
+    amount: (fs) => fs.carLoanInterestUsd ?? 0,
+    explanation: () => 'Zahlen Käufer, die ihr Auto bei Ihnen abstottern.',
+  },
+  {
+    key: 'carLoanLosses',
+    label: 'Ausgefallene Raten',
+    amount: (fs) => -(fs.carLoanLossesUsd ?? 0),
+    explanation: () =>
+      'Käufer, die nicht mehr zahlen. Der Erlös aus den zurückgeholten Autos ist schon abgezogen.',
+  },
+  {
+    key: 'carLoanFees',
+    label: 'Gebühren für Ratenkäufe',
+    amount: (fs) => -(fs.carLoanFeesUsd ?? 0),
+    explanation: () => 'Gebühren der Bank und Verwaltung der Verträge.',
   },
   {
     key: 'interest',
@@ -195,6 +221,13 @@ export function buildCashSteps(report: QuarterReport): CashStep[] | null {
     ...(report.oneOffPayments ?? [])
       .filter((p) => !p.inResult)
       .map((p) => ({ label: p.label, amountUsd: p.amountUsd })),
+    {
+      label:
+        (fs.carLoansChangeUsd ?? 0) > 0
+          ? 'Noch nicht bezahlt: neue Raten'
+          : 'Raten von Käufern eingegangen',
+      amountUsd: -(fs.carLoansChangeUsd ?? 0),
+    },
     { label: 'Tilgung laufender Kredite', amountUsd: -(fs.loanPrincipalRepaidUsd ?? 0) },
     { label: 'Notkredit der Bank', amountUsd: fs.overdraftUsd ?? 0 },
   ];
@@ -213,6 +246,10 @@ function explainUnitEconomics(report: QuarterReport): string | null {
     fs.marketingExpenseUsd +
     fs.managerSalariesUsd +
     (fs.staffWagesUsd ?? 0) +
+    (fs.workforceCostsUsd ?? 0) +
+    (fs.carLoanLossesUsd ?? 0) +
+    (fs.carLoanFeesUsd ?? 0) -
+    (fs.carLoanInterestUsd ?? 0) +
     (fs.dealerNetworkCostsUsd ?? 0) +
     (fs.warrantyCostsUsd ?? 0) +
     fs.inventoryHoldingUsd +

@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   Trophy,
   Truck,
+  Users,
 } from 'lucide-react';
 import type { ManagerRole } from '../../engine/types/dataSchemas';
 import { useGameStore } from '../../store/useGameStore';
@@ -17,6 +18,7 @@ import { useUiStore } from '../../store/useUiStore';
 import { BottomSheet } from '../components/BottomSheet';
 import { MediaReviewCard } from '../components/MediaReviewCard';
 import { LossExplanation, QuarterLedger } from '../components/QuarterLedger';
+import { RaceReportCard } from '../components/RaceReportCard';
 import { SalesReasonList } from '../components/SalesReasonList';
 import { Term } from '../components/Term';
 import {
@@ -59,6 +61,10 @@ export const QuarterReportSheet: React.FC = () => {
   const { financialSummary: fs, date } = lastReport;
   const rejectedCommands = lastReport.rejectedCommands ?? [];
   const finishedResearch = lastReport.finishedResearch ?? [];
+  const workforceNews = lastReport.workforceNews ?? [];
+  const hadStrike = gameState.playerCompany.factories.some(
+    (f) => (f.workforce?.lastStrikeWeeks ?? 0) > 0
+  );
   const brandNews = lastReport.brandNews ?? [];
   const brandTexts = new Set(brandNews.map((n) => n.text));
   const chronicle = lastReport.aiHighlights.filter((msg) => !brandTexts.has(msg));
@@ -111,6 +117,28 @@ export const QuarterReportSheet: React.FC = () => {
 
         <LossExplanation report={lastReport} />
 
+        {workforceNews.length > 0 && (
+          <section className="rounded-[var(--radius-card)] border border-[var(--status-yellow-border)] bg-[var(--status-yellow-bg)] p-3 text-[var(--status-yellow-text)]">
+            {hadStrike && (
+              <img
+                src={`${import.meta.env.BASE_URL}events/factory_strike.webp`}
+                alt="Streikende Arbeiter vor dem Werkstor"
+                loading="lazy"
+                className="mb-2 block h-auto w-full rounded-[var(--radius-control)]"
+              />
+            )}
+            <h4 className="font-display flex items-center gap-1.5 text-sm font-bold">
+              <Users className="h-4 w-4 shrink-0" />
+              <span>Belegschaft</span>
+            </h4>
+            <ul className="font-ui mt-1 flex flex-col gap-1 text-[13px] leading-snug">
+              {workforceNews.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {finishedResearch.length > 0 && (
           <section className="rounded-[var(--radius-card)] border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-3 py-2.5 text-[var(--status-green-text)]">
             <h3 className="font-ui flex items-center gap-2 text-[13px] font-bold">
@@ -159,6 +187,8 @@ export const QuarterReportSheet: React.FC = () => {
             </p>
           </section>
         )}
+
+        {lastReport.raceReport?.player && <RaceReportCard report={lastReport.raceReport} />}
 
         {/* Rückrufe & Skandale */}
         {lastReport.recallAndScandalEvents.length > 0 && (

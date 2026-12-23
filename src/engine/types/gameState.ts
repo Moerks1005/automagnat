@@ -210,6 +210,8 @@ export interface AutoFotoMagazineState {
   articles: MagazineArticleEntry[];
   comparisonTests: MagazineComparisonTest[];
   annualAwards: AnnualMagazineAwards[];
+  /** Newest first; missing in older saves */
+  raceReports?: RaceReport[];
 }
 
 export type MarketingCampaignType =
@@ -355,6 +357,7 @@ export interface VehicleModel {
   /** Rivals: the older car this one takes over from once it is ready */
   replacesModelId?: string;
   pendingFacelift?: ModelFaceliftPlan;
+  raceFame?: RaceFame;
 }
 
 /** Everything a facelift changes about a car */
@@ -398,7 +401,102 @@ export interface FactoryState {
   targetProductionUnits: number;
   exportAllocations: Record<string, number>; // regionId -> Anteilgewicht (0..100)
   lastQuarterProducedUnits: number;
-  workforce?: unknown;
+  /** Player only: rivals always pay the usual wages and have an average crew */
+  workforce?: PlantWorkforce;
+}
+
+export type WorkingHours = 'long' | 'usual' | 'short';
+export type WelfareLevel = 0 | 1 | 2;
+
+/** How the company treats its workers; applies to all of its plants */
+export interface WorkforcePolicy {
+  /** 100 = what other employers in the region pay */
+  wagePct: number;
+  hours: WorkingHours;
+  welfare: WelfareLevel;
+}
+
+export interface PlantWorkforce {
+  workers: number;
+  /** 0..100 */
+  mood: number;
+  /** 0..100, how well the crew knows its work */
+  routine: number;
+  lastHired: number;
+  lastLeft: number;
+  lastLaidOff: number;
+  lastWagesUsd: number;
+  /** Weeks lost to a strike in the last quarter */
+  lastStrikeWeeks: number;
+}
+
+export type WageDemandAnswer = 'accept' | 'compromise' | 'refuse';
+
+/** The workers of a plant want more money and expect an answer within the quarter */
+export interface WageDemand {
+  factoryId: string;
+  raisePct: number;
+}
+
+export type CarFinanceMode = 'none' | 'bank' | 'own';
+export type CreditTerms = 'strict' | 'usual' | 'easy';
+
+/** Whether and how buyers can pay in instalments */
+export interface CarFinancePolicy {
+  mode: CarFinanceMode;
+  terms: CreditTerms;
+  /** Own finance company only: most money it may have lent at any time */
+  limitUsd: number;
+}
+
+/** Money lent to buyers of one region in one quarter */
+export interface CarLoanCohort {
+  regionId: string;
+  remainingUsd: number;
+  quartersRemaining: number;
+  terms: CreditTerms;
+}
+
+export type RaceKind = 'reliability' | 'grand_prix' | 'hill_climb';
+export type RaceEffort = 'stock' | 'tuned' | 'works';
+
+export interface RaceEntry {
+  modelId: string;
+  effort: RaceEffort;
+}
+
+/** After a good race people talk about the car for a while */
+export interface RaceFame {
+  utility: number;
+  expiresQuarter: number;
+}
+
+export interface RaceClassificationEntry {
+  /** null = did not finish */
+  rank: number | null;
+  companyId: string;
+  companyName: string;
+  modelName: string;
+  isPlayer: boolean;
+}
+
+export interface RaceReport {
+  id: string;
+  name: string;
+  kind: RaceKind;
+  year: number;
+  quarter: 1 | 2 | 3 | 4;
+  headline: string;
+  classification: RaceClassificationEntry[];
+  /** Only if the player took part */
+  player?: {
+    modelName: string;
+    effort: RaceEffort;
+    rank: number | null;
+    summary: string;
+    prizeUsd: number;
+    skillPoints: number;
+  };
 }
 
 export interface LoanRecord {
@@ -505,6 +603,13 @@ export interface CompanyState {
     startedQuarter: number;
     expiresQuarter: number;
   };
+  workforcePolicy?: WorkforcePolicy;
+  wageDemand?: WageDemand;
+  /** Quarter of the last wage dispute; the workers wait a while before the next one */
+  lastWageDisputeQuarter?: number;
+  carFinance?: CarFinancePolicy;
+  /** Instalments buyers still owe the company's own finance company */
+  carLoans?: CarLoanCohort[];
   parentCompanyId?: string;
   publicListing?: unknown;
 }
@@ -579,8 +684,6 @@ export interface GameState {
   /** Last quarter's figures, so that the next report can explain what changed */
   previousQuarter?: PreviousQuarterFigures;
   extensions?: {
-    motorsport?: unknown;
-    workforce?: unknown;
     stockMarket?: unknown;
   };
 }
