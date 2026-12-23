@@ -14,7 +14,7 @@ import type {
   ImageAxis,
   StaticGameDataset,
 } from '../types/dataSchemas';
-import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
+import type { CompanyState, DifficultyPreset, GameState, VehicleModel } from '../types/gameState';
 import type {
   ModelMarketDiagnostics,
   RegionSalesDiagnostics,
@@ -158,12 +158,15 @@ export interface GlobalMarketSimulationResult {
 /** Buyers a product would have attracted, had stock and dealer capacity been unlimited */
 export function computeUncappedInterestUnits(
   segments: Array<{ demandUnits: number; ownWeight: number; rivalWeight: number }>,
-  outsideWeight: number
+  outsideWeight: number,
+  split: MarketSplit
 ): number {
   let total = 0;
   for (const seg of segments) {
     const denom = outsideWeight + seg.rivalWeight + seg.ownWeight;
-    if (denom > 0) total += seg.demandUnits * (seg.ownWeight / denom);
+    if (denom > 0) {
+      total += seg.demandUnits * dampenShare(seg.ownWeight / denom, seg.demandUnits, split);
+    }
   }
   return total;
 }
@@ -421,6 +424,45 @@ function computeModelSegmentUtility(
   );
 }
 
+/** Share of a buyer group up to which one model wins early buyers without extra resistance */
+const PIONEER_EASY_SHARE = 0.05;
+/** The same per buyer group in cars, so the tiny markets of the first years stay open to newcomers */
+const PIONEER_EASY_UNITS = 16;
+/** Exponent for everything above that share until 1905: 1 = no resistance */
+const PIONEER_EXPONENT = 0.5;
+const SPLIT_MARKET_UNTIL_YEAR = 1905;
+const MASS_MARKET_FROM_YEAR = 1920;
+
+export interface MarketSplit {
+  easyShare: number;
+  easyUnits: number;
+  exponent: number;
+}
+
+/**
+ * Early car buyers were split between hundreds of small makers, so a single model found it ever
+ * harder to win more of a region. The effect fades with mass motorisation and is gone by 1920.
+ */
+export function computeMarketSplit(year: number, difficulty: DifficultyPreset): MarketSplit {
+  const fade = Math.max(
+    0,
+    Math.min(1, (MASS_MARKET_FROM_YEAR - year) / (MASS_MARKET_FROM_YEAR - SPLIT_MARKET_UNTIL_YEAR))
+  );
+  const difficultyScale = difficulty === 'hardcore' ? 0.75 : difficulty === 'pioneer' ? 1.5 : 1;
+  return {
+    easyShare: PIONEER_EASY_SHARE * difficultyScale,
+    easyUnits: PIONEER_EASY_UNITS * difficultyScale,
+    exponent: 1 - (1 - PIONEER_EXPONENT) * fade,
+  };
+}
+
+/** Leaves small shares untouched and dampens large ones, while a better offer always wins more */
+export function dampenShare(share: number, groupDemandUnits: number, split: MarketSplit): number {
+  const easyShare = Math.max(split.easyShare, split.easyUnits / Math.max(1, groupDemandUnits));
+  if (share <= easyShare) return share;
+  return easyShare * Math.pow(share / easyShare, split.exponent);
+}
+
 function toRawWeight(utility: number, reach: number, velocityMult: number): number {
   return Math.max(0.015, reach) * velocityMult * Math.exp(Math.max(-12, Math.min(12, utility)));
 }
@@ -477,6 +519,11 @@ export function runGlobalMarketSimulation(
 
   const baseOutsideU =
     state.difficulty === 'hardcore' ? 2.85 : state.difficulty === 'pioneer' ? 2.35 : 2.6;
+
+  const marketSplit = computeMarketSplit(
+    state.date.year + (state.date.quarter - 1) / 4,
+    state.difficulty
+  );
 
   // Simulate each of the 14 regions
   for (const regionDef of dataset.regions) {
@@ -691,7 +738,8 @@ export function runGlobalMarketSimulation(
           const avail = Math.min(stockAvail, capAvail);
           if (avail <= 0) continue;
 
-          const desired = remainingSegDemand * (rawWeight / denom);
+          const desired =
+            remainingSegDemand * dampenShare(rawWeight / denom, segmentDemandUnits, marketSplit);
           const sold = Math.min(avail, Math.floor(desired + (desired >= 0.65 && pass === 0 ? 0.35 : 0)));
           if (sold > 0) {
             remainingStock.set(key, stockAvail - sold);
@@ -747,7 +795,11 @@ export function runGlobalMarketSimulation(
     for (const offer of playerOffers) {
       const modelId = offer.model.id;
       const interested = Math.round(
-        computeUncappedInterestUnits(interestSegments.get(modelId) ?? [], outsideWeight)
+        computeUncappedInterestUnits(
+          interestSegments.get(modelId) ?? [],
+          outsideWeight,
+          marketSplit
+        )
       );
       const left = remainingStock.get(`${state.playerCompany.id}:${modelId}`) ?? 0;
       const sold = Math.max(0, offer.stock - left);

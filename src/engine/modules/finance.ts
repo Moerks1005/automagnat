@@ -268,8 +268,10 @@ export function finalizeQuarterFinances(
 
   company.cashUsd = Math.round(company.cashUsd + netProfitUsd - actualPrincipalRepaid);
 
+  let overdraftUsd = 0;
   if (company.cashUsd < 0) {
     const shortfall = Math.abs(company.cashUsd);
+    overdraftUsd = shortfall;
     const punitiveRate = Math.max(22, Number((params.baseRatePct + 16).toFixed(2)));
     const termQuarters = 4;
     const quarterlyPaymentUsd = Math.ceil((shortfall * (1 + punitiveRate / 100 / 2)) / termQuarters);
@@ -318,5 +320,7 @@ export function finalizeQuarterFinances(
     eventCashDeltaUsd: Math.round(params.eventCashDeltaUsd),
     netProfitUsd,
     endingCashUsd: company.cashUsd,
+    loanPrincipalRepaidUsd: Math.round(actualPrincipalRepaid),
+    overdraftUsd: Math.round(overdraftUsd),
   };
 }

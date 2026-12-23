@@ -1,4 +1,5 @@
 import { MARKETING_CAMPAIGN_TYPES } from '../data/extraFeatures';
+import { STAFF_DEPARTMENTS } from '../data/skills';
 import { FACTORY_TIERS } from './initGame';
 import {
   getBodyStylePopularityAtDate,
@@ -79,6 +80,7 @@ import type {
   HistorySnapshot,
   ModelMediaReviewEntry,
   ModelSalesSummary,
+  OneOffPayment,
   QuarterReport,
 } from './types/report';
 
@@ -217,6 +219,7 @@ function applyPlayerCommandsInternal(
   eventCashDeltaUsd: number;
   manualOverrideKeys: Set<string>;
   rejectedCommands: string[];
+  oneOffPayments: OneOffPayment[];
 } {
   const player = state.playerCompany;
   const era = resolveEraFromDataset(dataset, state.date.year);
@@ -226,6 +229,13 @@ function applyPlayerCommandsInternal(
   let eventCashDeltaUsd = 0;
   let cmdSeq = 0;
   const rejectedCommands: string[] = [];
+  const oneOffPayments: OneOffPayment[] = [];
+  /** Names a payment for the quarter report; costs that belong to the net result set inResult */
+  const notePayment = (label: string, amountUsd: number, inResult = false): void => {
+    if (amountUsd !== 0) oneOffPayments.push({ label, amountUsd, inResult });
+  };
+  const regionLabel = (regionId: string): string =>
+    dataset.regions.find((region) => region.id === regionId)?.defaultName ?? regionId;
   const canAfford = (costUsd: number, label: string): boolean => {
     if (costUsd <= 0 || player.cashUsd >= costUsd) return true;
     rejectedCommands.push(
@@ -456,6 +466,7 @@ function applyPlayerCommandsInternal(
             if (setupCostUsd > 0) {
               player.cashUsd -= setupCostUsd;
               cashDeltaUsd -= setupCostUsd;
+              notePayment(`Händlernetz ${regionLabel(regionId)} geändert`, -setupCostUsd);
             }
             player.regionalDealerships[regionId] = {
               tier,
@@ -486,6 +497,7 @@ function applyPlayerCommandsInternal(
           if (upgradeCost > 0) {
             player.cashUsd -= upgradeCost;
             cashDeltaUsd -= upgradeCost;
+            notePayment(`Werkstätten ${regionLabel(regionId)} ausgebaut`, -upgradeCost);
           }
           player.regionalDealerships[regionId] = {
             ...current,
@@ -640,6 +652,7 @@ function applyPlayerCommandsInternal(
         if (res.success && res.cashCostUsd > 0) {
           cashDeltaUsd -= res.cashCostUsd;
           eventCashDeltaUsd -= res.cashCostUsd;
+          notePayment(`Kompetenz „${res.skillName ?? cmd.payload.skillId}“`, -res.cashCostUsd, true);
         }
         break;
       }
@@ -649,6 +662,12 @@ function applyPlayerCommandsInternal(
         if (res.success && res.hiringFeeUsd > 0) {
           cashDeltaUsd -= res.hiringFeeUsd;
           eventCashDeltaUsd -= res.hiringFeeUsd;
+          const department = STAFF_DEPARTMENTS.find((d) => d.id === cmd.payload.departmentId);
+          notePayment(
+            `Fachkräfte eingestellt: ${department?.label ?? cmd.payload.departmentId}`,
+            -res.hiringFeeUsd,
+            true
+          );
         }
         break;
       }
@@ -689,6 +708,7 @@ function applyPlayerCommandsInternal(
             player.cashUsd -= fee;
             cashDeltaUsd -= fee;
             eventCashDeltaUsd -= fee;
+            notePayment(`Lizenz „${techDef?.name ?? patent.techId}“`, -fee, true);
             if (owner) owner.cashUsd += fee;
             if (!patent.licenseeCompanyIds.includes(player.id)) {
               patent.licenseeCompanyIds.push(player.id);
@@ -708,6 +728,7 @@ function applyPlayerCommandsInternal(
           if (!canAfford(cost, `Neubau „${cmd.payload.name.trim() || 'Werk'}“`)) break;
           player.cashUsd -= cost;
           cashDeltaUsd -= cost;
+          notePayment(`Neubau „${cmd.payload.name.trim() || 'Werk'}“`, -cost);
           const fac: FactoryState = {
             id: `fac_p_${uidSuffix}`,
             regionId: cmd.payload.regionId,
@@ -741,6 +762,7 @@ function applyPlayerCommandsInternal(
           if (!canAfford(cost, `Ausbau „${factory.name}“`)) break;
           player.cashUsd -= cost;
           cashDeltaUsd -= cost;
+          notePayment(`Ausbau „${factory.name}“`, -cost);
           factory.status = 'retooling';
           factory.pendingTier = cmd.payload.targetTier;
           factory.quartersRemaining = targetCfg.retoolQuarters;
@@ -853,6 +875,7 @@ function applyPlayerCommandsInternal(
           player.loans.push(loan);
           player.cashUsd += principal;
           cashDeltaUsd += principal;
+          notePayment('Kredit ausgezahlt', principal);
           manualOverrideKeys.add('take_loan');
         }
         break;
@@ -869,6 +892,7 @@ function applyPlayerCommandsInternal(
             loan.remainingUsd -= repay;
             player.cashUsd -= repay;
             cashDeltaUsd -= repay;
+            notePayment('Kredit vorzeitig getilgt', -repay);
             player.loans = player.loans.filter((l) => l.remainingUsd > 0);
             manualOverrideKeys.add('repay_loan');
           }
@@ -913,6 +937,7 @@ function applyPlayerCommandsInternal(
       }
 
       case 'resolveBoardEvent': {
+        const boardEvent = state.pendingBoardEvents.find((e) => e.id === cmd.payload.eventId);
         const res = resolveBoardEventChoice(
           state,
           cmd.payload.eventId,
@@ -921,12 +946,17 @@ function applyPlayerCommandsInternal(
         );
         cashDeltaUsd += res.immediateCashDeltaUsd;
         eventCashDeltaUsd += res.immediateCashDeltaUsd;
+        notePayment(
+          `Entscheidung zu „${boardEvent?.title ?? 'Vorstand'}“`,
+          res.immediateCashDeltaUsd,
+          true
+        );
         break;
       }
     }
   }
 
-  return { cashDeltaUsd, eventCashDeltaUsd, manualOverrideKeys, rejectedCommands };
+  return { cashDeltaUsd, eventCashDeltaUsd, manualOverrideKeys, rejectedCommands, oneOffPayments };
 }
 
 export function applyPlayerCommands(
@@ -975,11 +1005,9 @@ export function stepQuarter(
   nextState.date.currentEraId = currentEra.id;
 
   // Apply queued player commands before running the 12-stage turn
-  const { eventCashDeltaUsd, manualOverrideKeys, rejectedCommands } = applyPlayerCommandsInternal(
-    nextState,
-    commands,
-    dataset
-  );
+  const startingCashUsd = nextState.playerCompany.cashUsd;
+  const { eventCashDeltaUsd, manualOverrideKeys, rejectedCommands, oneOffPayments } =
+    applyPlayerCommandsInternal(nextState, commands, dataset);
 
   // Stage 1: Time, Macro Interpolation, Active Event Modifiers & Historical AI Spawns
   nextState.commodityPrices = getCommodityPricesAtDate(
@@ -1139,7 +1167,16 @@ export function stepQuarter(
   }
 
   // Stage 3: Smart Automation (4 Department Managers)
+  const cashBeforeManagersUsd = nextState.playerCompany.cashUsd;
   const managerActionLogs = executeManagers(nextState, manualOverrideKeys, dataset);
+  const managerCashDeltaUsd = nextState.playerCompany.cashUsd - cashBeforeManagersUsd;
+  if (managerCashDeltaUsd !== 0) {
+    oneOffPayments.push({
+      label: 'Kredittilgung durch die Finanzleitung',
+      amountUsd: managerCashDeltaUsd,
+      inResult: false,
+    });
+  }
 
   // Stage 4: AI Competitor Moves
   const aiTurnLogs = runAiQuarterDecisions(nextState, dataset);
@@ -1569,6 +1606,9 @@ export function stepQuarter(
       eraId: currentEra.id,
     },
     financialSummary: playerFinancialSummary,
+    startingCashUsd,
+    oneOffPayments,
+    previousQuarter: state.previousQuarter,
     unitsProduced: playerUnitsProduced,
     unitsSold: playerUnitsSold,
     globalMarketSharePct,
@@ -1589,6 +1629,12 @@ export function stepQuarter(
     annualTop10,
     brandImageAfter: { ...nextState.playerCompany.globalImage },
     historySnapshot,
+  };
+
+  nextState.previousQuarter = {
+    financialSummary: playerFinancialSummary,
+    unitsProduced: playerUnitsProduced,
+    unitsSold: playerUnitsSold,
   };
 
   return { nextState, report };

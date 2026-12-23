@@ -41,6 +41,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore, type CorpSubTab } from '../../store/useUiStore';
 import { BottomSheet } from '../components/BottomSheet';
+import { QuarterLedger } from '../components/QuarterLedger';
 import { Term } from '../components/Term';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
 import {
@@ -629,74 +630,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                 Sobald Sie ein Quartal beenden, stehen hier alle Einnahmen und Ausgaben.
               </p>
             ) : (
-              (() => {
-                const fs = lastReport.financialSummary;
-                const rows: Array<{
-                  label: string;
-                  value: number;
-                  signed?: boolean;
-                  bold?: boolean;
-                }> = [
-                  { label: 'Umsatzerlöse', value: fs.revenueUsd },
-                  { label: 'Herstellung der verkauften Autos', value: -fs.cogsUsd },
-                  { label: 'Fracht & Importzölle', value: -fs.logisticsAndTariffsUsd },
-                  { label: 'Werks-Fixkosten', value: -fs.factoryFixedCostsUsd },
-                  { label: 'Entwicklungsbudget', value: -fs.rdExpenseUsd },
-                  { label: 'Marketing-Budget', value: -fs.marketingExpenseUsd },
-                  { label: 'Manager-Gehälter', value: -fs.managerSalariesUsd },
-                  { label: 'Fachkräfte-Löhne', value: -(fs.staffWagesUsd ?? 0) },
-                  { label: 'Händlernetz-Betriebskosten', value: -(fs.dealerNetworkCostsUsd ?? 0) },
-                  { label: 'Garantie & Gewährleistung', value: -(fs.warrantyCostsUsd ?? 0) },
-                  { label: 'Lager- & Abschreibungskosten', value: -fs.inventoryHoldingUsd },
-                  { label: 'Strafen & Rückrufe', value: -fs.penaltiesAndRecallsUsd },
-                  { label: 'Patent-Lizenzen (Netto)', value: fs.licenseNetUsd, signed: true },
-                  { label: 'Zinsaufwand', value: -fs.interestExpenseUsd },
-                  { label: 'Unternehmenssteuern', value: -fs.taxExpenseUsd },
-                  { label: 'Vorstands-/Sondereffekte', value: fs.eventCashDeltaUsd, signed: true },
-                ];
-
-                return (
-                  <div className="space-y-1.5 text-xs">
-                    {rows.map((r) => (
-                      <div
-                        key={r.label}
-                        className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1 last:border-b-0"
-                      >
-                        <span className="font-ui text-[var(--text-secondary)]">{r.label}</span>
-                        <span
-                          className="font-mono-num font-semibold"
-                          style={{
-                            color:
-                              r.value > 0
-                                ? 'var(--status-green-text)'
-                                : r.value < 0
-                                  ? 'var(--status-red-text)'
-                                  : 'var(--text-muted)',
-                          }}
-                        >
-                          {formatCurrency(r.value, { signed: true })}
-                        </span>
-                      </div>
-                    ))}
-                    <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-primary)] bg-[var(--bg-subtle)] px-2.5 py-2 font-bold">
-                      <span className="font-ui text-[var(--text-primary)]">
-                        Quartalsergebnis (Netto)
-                      </span>
-                      <span
-                        className="font-mono-num text-sm"
-                        style={{
-                          color:
-                            fs.netProfitUsd >= 0
-                              ? 'var(--status-green-text)'
-                              : 'var(--status-red-text)',
-                        }}
-                      >
-                        {formatCurrency(fs.netProfitUsd, { signed: true })}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()
+              <QuarterLedger report={lastReport} />
             )}
           </EraCard>
 
