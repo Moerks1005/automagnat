@@ -16,6 +16,7 @@ import { useGameStore } from '../../store/useGameStore';
 import { useUiStore } from '../../store/useUiStore';
 import { BottomSheet } from '../components/BottomSheet';
 import { MediaReviewCard } from '../components/MediaReviewCard';
+import { LossExplanation, QuarterLedger } from '../components/QuarterLedger';
 import { SalesReasonList } from '../components/SalesReasonList';
 import { Term } from '../components/Term';
 import {
@@ -60,38 +61,6 @@ export const QuarterReportSheet: React.FC = () => {
   const brandNews = lastReport.brandNews ?? [];
   const brandTexts = new Set(brandNews.map((n) => n.text));
   const chronicle = lastReport.aiHighlights.filter((msg) => !brandTexts.has(msg));
-  // Cars built earlier and sold now, so "sold of available" never exceeds 100 %
-
-  const ledgerRows: Array<{
-    label: string;
-    amount: number;
-    highlight?: boolean;
-    signed?: boolean;
-  }> = [
-    { label: 'Einnahmen aus Verkäufen', amount: fs.revenueUsd },
-    { label: 'Herstellung der verkauften Autos', amount: -fs.cogsUsd },
-    { label: 'Transport und Zölle', amount: -fs.logisticsAndTariffsUsd },
-    { label: 'Fixkosten der Werke', amount: -fs.factoryFixedCostsUsd },
-    { label: 'Entwicklung', amount: -fs.rdExpenseUsd },
-    { label: 'Werbung', amount: -fs.marketingExpenseUsd },
-    { label: 'Gehälter der Abteilungsleiter', amount: -fs.managerSalariesUsd },
-    { label: 'Löhne der Fachkräfte', amount: -(fs.staffWagesUsd ?? 0) },
-    { label: 'Händlernetz', amount: -(fs.dealerNetworkCostsUsd ?? 0) },
-    { label: 'Garantiefälle', amount: -(fs.warrantyCostsUsd ?? 0) },
-    { label: 'Lager und Wertverlust', amount: -fs.inventoryHoldingUsd },
-    { label: 'Strafen und Rückrufe', amount: -fs.penaltiesAndRecallsUsd },
-    { label: 'Patentgebühren', amount: fs.licenseNetUsd, signed: true },
-    { label: 'Kreditzinsen', amount: -fs.interestExpenseUsd },
-    { label: 'Steuern', amount: -fs.taxExpenseUsd },
-  ];
-
-  if (fs.eventCashDeltaUsd !== 0) {
-    ledgerRows.push({
-      label: 'Sonderereignisse',
-      amount: fs.eventCashDeltaUsd,
-      signed: true,
-    });
-  }
 
   return (
     <BottomSheet
@@ -138,6 +107,8 @@ export const QuarterReportSheet: React.FC = () => {
             value={formatNumber(lastReport.unitsSold)}
           />
         </div>
+
+        <LossExplanation report={lastReport} />
 
         {rejectedCommands.length > 0 && (
           <section
@@ -349,48 +320,7 @@ export const QuarterReportSheet: React.FC = () => {
           title="Alle Einnahmen und Ausgaben"
           subtitle={`${formatCurrency(fs.revenueUsd)} eingenommen, ${formatCurrency(fs.netProfitUsd, { signed: true })} übrig`}
         >
-          <div className="divide-y divide-[var(--border-subtle)] text-xs">
-            {ledgerRows.map((row) => {
-              if (row.amount === 0 && !row.signed && row.label !== 'Einnahmen aus Verkäufen') {
-                return null;
-              }
-              return (
-                <div
-                  key={row.label}
-                  className="flex items-center justify-between gap-2 py-1.5"
-                >
-                  <span className="font-ui text-[var(--text-secondary)]">
-                    {row.label}
-                  </span>
-                  <span
-                    className={`font-mono-num font-semibold ${
-                      row.amount > 0
-                        ? 'text-[var(--status-green-text)]'
-                        : row.amount < 0
-                          ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {formatCurrency(row.amount, { signed: true })}
-                  </span>
-                </div>
-              );
-            })}
-            <div className="flex items-center justify-between gap-2 pt-2 font-bold">
-              <span className="font-ui text-sm text-[var(--text-primary)]">
-                Ergebnis
-              </span>
-              <span
-                className={`font-mono-num text-sm ${
-                  fs.netProfitUsd >= 0
-                    ? 'text-[var(--status-green-text)]'
-                    : 'text-[var(--status-red-text)]'
-                }`}
-              >
-                {formatCurrency(fs.netProfitUsd, { signed: true })}
-              </span>
-            </div>
-          </div>
+          <QuarterLedger report={lastReport} />
         </EraCard>
 
         {lastReport.managerActionLogs.length > 0 && (

@@ -48,7 +48,7 @@ function explainStock(
   diagnostics: ModelMarketDiagnostics,
   company: CompanyState,
   regionName: string
-): { reason: string; label: string } {
+): { reason: string; label: string; target?: GameTarget } {
   const plants = company.factories.filter((f) => f.assignedModelId === summary.modelId);
   if (plants.length === 0) {
     return { reason: 'Kein Werk baut dieses Modell.', label: 'Werk zuweisen' };
@@ -72,6 +72,13 @@ function explainStock(
     return {
       reason: `Zu wenig Autos: Geplant sind ${target.toLocaleString('de-DE')}, möglich wären ${capacity.toLocaleString('de-DE')} pro Quartal.`,
       label: 'Mehr bauen',
+    };
+  }
+  if (diagnostics.interestedUnits >= summary.unitsSold * 1.5) {
+    return {
+      reason: `Ihre Werke bauen schon so viel sie können (${capacity.toLocaleString('de-DE')} pro Quartal). Bei so viel Andrang bringt ein höherer Preis am schnellsten mehr Gewinn.`,
+      label: 'Preis ändern',
+      target: { kind: 'sales', modelId: summary.modelId, section: 'pricing' },
     };
   }
   return {
@@ -156,7 +163,7 @@ export function explainModelSales(
   if (!model || model.status === 'discontinued') return null;
 
   const interested = Math.max(diagnostics.interestedUnits, summary.unitsSold);
-  const headline = `${interested.toLocaleString('de-DE')} ${interested === 1 ? 'Interessent' : 'Interessenten'}, ${summary.unitsSold.toLocaleString('de-DE')} verkauft`;
+  const headline = `${interested.toLocaleString('de-DE')} ${interested === 1 ? 'Interessent' : 'Interessenten'} im Quartal, ${summary.unitsSold.toLocaleString('de-DE')} verkauft`;
   const { kind, region, missed } = findMainBottleneck(diagnostics);
   const base = { modelId: summary.modelId, headline, missedUnits: missed };
 
@@ -179,8 +186,13 @@ export function explainModelSales(
     };
   }
   if (kind === 'stock') {
-    const { reason, label } = explainStock(summary, diagnostics, company, regionName);
-    return { ...base, reason, isProblem: true, action: { label, target: { kind: 'production' } } };
+    const { reason, label, target } = explainStock(summary, diagnostics, company, regionName);
+    return {
+      ...base,
+      reason,
+      isProblem: true,
+      action: { label, target: target ?? { kind: 'production' } },
+    };
   }
   const demand = explainDemand(model.id, region, company, regionName);
   const leftover = diagnostics.regions.reduce(

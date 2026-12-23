@@ -10,6 +10,7 @@ import type {
   RegionMacroAnchor,
 } from './dataSchemas';
 import type { StaffDepartmentId, StaffTier } from '../../data/skills';
+import type { PreviousQuarterFigures } from './report';
 
 export type DifficultyPreset = 'realistic' | 'hardcore' | 'pioneer';
 
@@ -522,6 +523,8 @@ export interface GameState {
   annualTop10History?: AnnualTop10Report[];
   magazine?: AutoFotoMagazineState;
   gameOver?: GameOverSummary;
+  /** Last quarter's figures, so that the next report can explain what changed */
+  previousQuarter?: PreviousQuarterFigures;
   extensions?: {
     motorsport?: unknown;
     workforce?: unknown;

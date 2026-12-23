@@ -26,6 +26,25 @@ export interface IncomeStatement {
   eventCashDeltaUsd: number;
   netProfitUsd: number;
   endingCashUsd: number;
+  /** Regular instalments on loans: they lower the cash, not the result. Missing in older saves */
+  loanPrincipalRepaidUsd?: number;
+  /** Overdraft the bank granted because the cash would have dropped below zero */
+  overdraftUsd?: number;
+}
+
+/** A single payment caused by one decision, as opposed to the running costs of every quarter */
+export interface OneOffPayment {
+  label: string;
+  amountUsd: number;
+  /** True when it is part of the net result, false when it only moves cash (plants, dealers, loans) */
+  inResult: boolean;
+}
+
+/** Figures of the quarter before, for comparison in the report */
+export interface PreviousQuarterFigures {
+  financialSummary: IncomeStatement;
+  unitsProduced: number;
+  unitsSold: number;
 }
 
 export interface RegulatoryAlert {
@@ -120,6 +139,10 @@ export interface QuarterReport {
     eraId: string;
   };
   financialSummary: IncomeStatement;
+  /** The following three are missing in reports saved by older versions */
+  startingCashUsd?: number;
+  oneOffPayments?: OneOffPayment[];
+  previousQuarter?: PreviousQuarterFigures;
   unitsProduced: number;
   unitsSold: number;
   globalMarketSharePct: number;
