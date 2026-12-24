@@ -55,6 +55,7 @@ import {
 } from '../components/PlantGroupCard';
 import { PlantGrowthCard } from '../components/PlantGrowthCard';
 import { Term } from '../components/Term';
+import { WorkforceCard } from '../components/WorkforceCard';
 import {
   countStock,
   splitUnitsByCapacity,
@@ -626,6 +627,8 @@ export const ProductionTab: React.FC = () => {
         />
       </div>
 
+      {playerCompany.wageDemand && <WorkforceCard />}
+
       {/* Queued New Factory Builds */}
       {queuedFactoryBuilds.length > 0 && (
         <div className="space-y-2">
@@ -712,6 +715,8 @@ export const ProductionTab: React.FC = () => {
         <Plus className="h-4 w-4" />
         <span>Neues Werk bauen</span>
       </button>
+
+      {!playerCompany.wageDemand && <WorkforceCard />}
 
       {/* Commodity Price Indices Card */}
       <EraCard

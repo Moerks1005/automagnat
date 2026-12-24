@@ -1,3 +1,4 @@
+import { updateRivalCarFinance } from './carFinance';
 import { EXTRA_FEATURES } from '../../data/extraFeatures';
 import {
   SKILLS,
@@ -674,6 +675,7 @@ export function runAiQuarterDecisions(
       continue;
     }
 
+    updateRivalCarFinance(ai, year, dataset);
     manageAiDealershipsAndWarranty(ai, personality, state, dataset, isGlobalCrisis);
 
     // 1. Dynamic R&D / Marketing budget response to cash & macro crises

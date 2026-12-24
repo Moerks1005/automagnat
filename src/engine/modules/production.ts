@@ -2,6 +2,13 @@ import { computeDeliveryCostUsd } from './shipping';
 import { FACTORY_TIERS, SHIFT_CONFIG, getTierUpgradeOffer, syncFactoryFigures } from '../factoryTiers';
 import { computeCompanyCapabilities } from './skillsWorkforce';
 import { isInProduction } from './rd';
+import {
+  advanceCrew,
+  computeCrewCostFactors,
+  computeStrikeOutputShare,
+  createNewcomerCrew,
+  getWorkforcePolicy,
+} from './workforce';
 import type { EraDefinition, StaticGameDataset } from '../types/dataSchemas';
 import type { CompanyState, FactoryState, GameState, VehicleModel } from '../types/gameState';
 
@@ -115,6 +122,8 @@ export function advanceFactoriesAndProduce(
   logisticsAndTariffsByCompany: Record<string, number>;
   factoryFixedCostsByCompany: Record<string, number>;
   cogsByCompany: Record<string, number>;
+  /** Recruiting, training and welfare in the player's plants */
+  workforceCostsUsd: number;
   factoryLogsByCompany: Record<string, string[]>;
 } {
   const producedByCompanyModel: Record<string, Record<string, number>> = {};
@@ -122,6 +131,7 @@ export function advanceFactoriesAndProduce(
   const factoryFixedCostsByCompany: Record<string, number> = {};
   const cogsByCompany: Record<string, number> = {};
   const factoryLogsByCompany: Record<string, string[]> = {};
+  let workforceCostsUsd = 0;
 
   const regionDefMap = new Map(dataset.regions.map((r) => [r.id, r]));
   const currentQ = state.date.totalQuartersElapsed;
@@ -172,6 +182,7 @@ export function advanceFactoriesAndProduce(
         if (factory.quartersRemaining === 0) {
           completePendingTier(factory);
           factory.status = 'active';
+          if (company.isPlayer) factory.workforce ??= createNewcomerCrew();
           factoryLogsByCompany[company.id].push(
             `Neubau abgeschlossen: ${factory.name} (${FACTORY_TIERS[factory.tier].name}) ist betriebsbereit.`,
           );
@@ -206,6 +217,9 @@ export function advanceFactoriesAndProduce(
         : undefined;
 
       if (!assignedModel || factory.targetProductionUnits <= 0) {
+        if (factory.workforce) {
+          workforceCostsUsd += advanceCrew(factory, getWorkforcePolicy(company), 0, state);
+        }
         factory.lastQuarterProducedUnits = 0;
         continue;
       }
@@ -252,11 +266,19 @@ export function advanceFactoriesAndProduce(
         );
       }
 
-      const producedUnits = Math.min(
+      const plannedUnits = Math.min(
         Math.max(0, Math.floor(factory.targetProductionUnits)),
         effectiveCapacity,
       );
+      const producedUnits = Math.floor(plannedUnits * computeStrikeOutputShare(factory));
       factory.lastQuarterProducedUnits = producedUnits;
+
+      let crewCost = { labor: 1, material: 1 };
+      if (company.isPlayer) {
+        const policy = getWorkforcePolicy(company);
+        workforceCostsUsd += advanceCrew(factory, policy, plannedUnits, state);
+        if (factory.workforce) crewCost = computeCrewCostFactors(factory.workforce, policy);
+      }
 
       if (producedUnits <= 0) {
         continue;
@@ -298,15 +320,18 @@ export function advanceFactoriesAndProduce(
         // Unit production COGS factoring materials, factory labor multiplier, regional wageIndex, skills, and modifiers
         const tierSkillMult =
           factory.tier === 'workshop' ? 1.0 : companyCaps.flowAssemblyBonusMultiplier;
-        const effectiveUnitCost =
-          targetModel.unitCostUsd *
-          (0.65 +
-            0.35 *
-              tierCfg.laborMultiplier *
-              SHIFT_CONFIG[factory.shifts ?? 1].laborFactor *
-              Math.max(0.5, factoryWageIndex)) *
-          productionCostMultiplier *
-          tierSkillMult;
+        const baseUnitCost = targetModel.unitCostUsd * productionCostMultiplier * tierSkillMult;
+        const laborUnitCost =
+          baseUnitCost *
+          0.35 *
+          tierCfg.laborMultiplier *
+          SHIFT_CONFIG[factory.shifts ?? 1].laborFactor *
+          Math.max(0.5, factoryWageIndex) *
+          crewCost.labor;
+        const effectiveUnitCost = baseUnitCost * 0.65 * crewCost.material + laborUnitCost;
+        if (factory.workforce) {
+          factory.workforce.lastWagesUsd += Math.round(modelUnits * laborUnitCost);
+        }
 
         targetModel.experienceUnits = (targetModel.experienceUnits ?? 0) + modelUnits;
 
@@ -356,6 +381,7 @@ export function advanceFactoriesAndProduce(
     logisticsAndTariffsByCompany,
     factoryFixedCostsByCompany,
     cogsByCompany,
+    workforceCostsUsd,
     factoryLogsByCompany,
   };
 }

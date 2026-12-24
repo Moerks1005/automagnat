@@ -15,6 +15,8 @@ import {
   computeSegmentValueUsd,
   updateMarketPriceLevel,
 } from './carValue';
+import { computeCreditUtility, getCarFinance } from './carFinance';
+import { computeRaceUtility } from './motorsport';
 import type {
   BodyStyleDefinition,
   BuyerSegment,
@@ -51,6 +53,7 @@ const SALES_DRIVER_KEYS: SalesDriverKey[] = [
   'body',
   'age',
   'press',
+  'credit',
   'marketing',
 ];
 
@@ -110,6 +113,7 @@ export interface ModelSaleStat {
 
 export interface GlobalMarketSimulationResult {
   revenueByCompany: Record<string, number>;
+  revenueByCompanyRegion: Record<string, Record<string, number>>;
   salesUnitsByCompany: Record<string, number>;
   modelSalesByCompany: Record<string, Record<string, ModelSaleStat>>;
   salesByCompanyRegion: Map<string, Record<string, number>>;
@@ -344,7 +348,8 @@ function computeModelSegmentUtilityParts(
     image: imageScore,
     body: bodyFitScore,
     age: agePenalty + stalePenalty + statusPenalty,
-    press: mediaScore,
+    press: mediaScore + computeRaceUtility(model, state.date.totalQuartersElapsed),
+    credit: computeCreditUtility(getCarFinance(company), regionId, segment, state.date.year),
     marketing: campaignEffects.utilityBoost + warrantyScore + advertisingUtility,
   };
 }
@@ -357,6 +362,7 @@ function sumUtilityParts(parts: UtilityParts): number {
     parts.body +
     parts.age +
     parts.press +
+    parts.credit +
     parts.marketing
   );
 }
@@ -453,6 +459,7 @@ export function runGlobalMarketSimulation(
   const regionIds = dataset.regions.map((r) => r.id);
 
   const revenueByCompany: Record<string, number> = {};
+  const revenueByCompanyRegion: Record<string, Record<string, number>> = {};
   const salesUnitsByCompany: Record<string, number> = {};
   const modelSalesByCompany: Record<string, Record<string, ModelSaleStat>> = {};
   const salesByCompanyRegion = new Map<string, Record<string, number>>();
@@ -688,7 +695,7 @@ export function runGlobalMarketSimulation(
           const share = segmentDemandUnits * (ownWeight / (outsideWeight + totalWeight + ownWeight));
           const acc =
             driverTotals.get(offer.model.id) ??
-            { price: 0, quality: 0, image: 0, body: 0, age: 0, press: 0, marketing: 0, weight: 0 };
+            { price: 0, quality: 0, image: 0, body: 0, age: 0, press: 0, credit: 0, marketing: 0, weight: 0 };
           for (const key of SALES_DRIVER_KEYS) acc[key] += parts[key] * share;
           acc.weight += share;
           driverTotals.set(offer.model.id, acc);
@@ -743,6 +750,8 @@ export function runGlobalMarketSimulation(
             const penalty = Math.round(sold * cand.penaltyPerUnit);
 
             revenueByCompany[cand.company.id] += rev;
+            const regionRevenue = (revenueByCompanyRegion[cand.company.id] ??= {});
+            regionRevenue[regionId] = (regionRevenue[regionId] ?? 0) + rev;
             salesUnitsByCompany[cand.company.id] += sold;
             regulatoryPenaltiesByCompany[cand.company.id] += penalty;
             extraOptionCogsByCompany[cand.company.id] += optCogs;
@@ -924,6 +933,7 @@ export function runGlobalMarketSimulation(
 
   return {
     revenueByCompany,
+    revenueByCompanyRegion,
     salesUnitsByCompany,
     modelSalesByCompany,
     salesByCompanyRegion,

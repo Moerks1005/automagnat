@@ -154,10 +154,6 @@ export function updateCompanyBrandImages(
       modelSignals.set(model.id, computeModelImageSignal(model, dataset));
     }
 
-    // Extension Hook (Post-MVP): 'motorsport' channel
-    const motorsportHookBonus: Partial<BrandImage> = {};
-    void state.extensions?.motorsport;
-
     let globalWeightSum = 0;
     const weightedGlobalSum: BrandImage = {
       prestige: 0,
@@ -238,8 +234,7 @@ export function updateCompanyBrandImages(
             delta += warrantyPrestigeBoost;
           }
           const campDelta = campaignBoost[axis] ?? 0;
-          const msBonus = motorsportHookBonus[axis] ?? 0;
-          regImg[axis] = clampImage(regImg[axis] + delta + campDelta + msBonus);
+          regImg[axis] = clampImage(regImg[axis] + delta + campDelta);
         }
       } else {
         // Inactive region: image can still be built via dedicated regional campaigns,

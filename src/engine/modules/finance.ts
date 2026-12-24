@@ -1,5 +1,6 @@
 import { MANAGER_MAP } from '../../data/index';
 import { computeFactoryValueUsd } from '../factoryTiers';
+import { RECEIVABLES_COLLATERAL, sumReceivablesUsd, type CarFinanceResult } from './carFinance';
 import type { CompanyState, LoanRecord } from '../types/gameState';
 import type { IncomeStatement } from '../types/report';
 
@@ -19,6 +20,8 @@ export interface QuarterFinanceParams {
   warrantyCostsUsd?: number;
   inventoryHoldingUsd?: number;
   extraMarketingExpenseUsd?: number;
+  workforceCostsUsd?: number;
+  carFinance?: CarFinanceResult;
   quarterIndex?: number;
 }
 
@@ -67,7 +70,8 @@ export function computeCreditLimitUsd(company: CompanyState): number {
     60000 +
     plantValueUsd * 0.9 +
     Math.max(0, company.cashUsd - debtUsd) * 0.6 +
-    quarterlyRevenueUsd * 4 * 0.8;
+    quarterlyRevenueUsd * 4 * 0.8 +
+    sumReceivablesUsd(company) * RECEIVABLES_COLLATERAL;
   const ratingFactor = Math.max(0, Math.min(1.35, (company.creditRatingScore - 15) / 50));
   return Math.round((collateralUsd * ratingFactor) / 1000) * 1000;
 }
@@ -245,6 +249,12 @@ export function finalizeQuarterFinances(
   }
   company.loans = remainingLoans;
 
+  const workforceCostsUsd = Math.round(Math.max(0, params.workforceCostsUsd ?? 0));
+  const { carFinance } = params;
+  const carFinanceNetUsd = carFinance
+    ? carFinance.interestUsd - carFinance.lossesUsd - carFinance.feesUsd
+    : 0;
+
   const operatingProfit =
     params.revenueUsd -
     params.cogsUsd -
@@ -257,8 +267,10 @@ export function finalizeQuarterFinances(
     dealerNetworkCostsUsd -
     warrantyCostsUsd -
     inventoryHoldingUsd -
+    workforceCostsUsd -
     params.penaltiesAndRecallsUsd +
-    params.licenseNetUsd -
+    params.licenseNetUsd +
+    carFinanceNetUsd -
     interestUsd;
 
   const taxExpenseUsd =
@@ -266,7 +278,12 @@ export function finalizeQuarterFinances(
 
   const netProfitUsd = Math.round(operatingProfit - taxExpenseUsd + params.eventCashDeltaUsd);
 
-  company.cashUsd = Math.round(company.cashUsd + netProfitUsd - actualPrincipalRepaid);
+  company.cashUsd = Math.round(
+    company.cashUsd +
+      netProfitUsd -
+      actualPrincipalRepaid -
+      (carFinance?.receivablesChangeUsd ?? 0)
+  );
 
   let overdraftUsd = 0;
   if (company.cashUsd < 0) {
@@ -313,6 +330,13 @@ export function finalizeQuarterFinances(
     dealerNetworkCostsUsd,
     warrantyCostsUsd,
     inventoryHoldingUsd,
+    ...(workforceCostsUsd ? { workforceCostsUsd } : {}),
+    ...(carFinance?.interestUsd ? { carLoanInterestUsd: carFinance.interestUsd } : {}),
+    ...(carFinance?.lossesUsd ? { carLoanLossesUsd: carFinance.lossesUsd } : {}),
+    ...(carFinance?.feesUsd ? { carLoanFeesUsd: carFinance.feesUsd } : {}),
+    ...(carFinance?.receivablesChangeUsd
+      ? { carLoansChangeUsd: carFinance.receivablesChangeUsd }
+      : {}),
     penaltiesAndRecallsUsd: Math.round(params.penaltiesAndRecallsUsd),
     licenseNetUsd: Math.round(params.licenseNetUsd),
     interestExpenseUsd: Math.round(interestUsd),

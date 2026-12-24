@@ -5,6 +5,7 @@ import type {
   BrandImage,
   MagazineComparisonTest,
   MediaReview,
+  RaceReport,
 } from './gameState';
 
 export interface IncomeStatement {
@@ -26,6 +27,16 @@ export interface IncomeStatement {
   eventCashDeltaUsd: number;
   netProfitUsd: number;
   endingCashUsd: number;
+  /** Recruiting, training and welfare; the wages themselves are part of the production costs */
+  workforceCostsUsd?: number;
+  /** Instalment sales: interest from buyers */
+  carLoanInterestUsd?: number;
+  /** Instalment sales: buyers who stopped paying */
+  carLoanLossesUsd?: number;
+  /** Instalment sales: bank fees and administration */
+  carLoanFeesUsd?: number;
+  /** Growth of the money buyers still owe: lowers the cash, not the result */
+  carLoansChangeUsd?: number;
   /** Regular instalments on loans: they lower the cash, not the result. Missing in older saves */
   loanPrincipalRepaidUsd?: number;
   /** Overdraft the bank granted because the cash would have dropped below zero */
@@ -70,6 +81,8 @@ export type SalesDriverKey =
   | 'body'
   | 'age'
   | 'press'
+  /** Missing in reports saved by older versions */
+  | 'credit'
   | 'marketing';
 
 /** What limited sales: buyers ('demand'), cars in stock ('stock') or dealer capacity ('dealers') */
@@ -160,6 +173,9 @@ export interface QuarterReport {
   /** Player orders that could not be carried out, with the reason */
   rejectedCommands?: string[];
   skillPointsEarned?: number;
+  /** Wage disputes and strikes in the player's plants */
+  workforceNews?: string[];
+  raceReport?: RaceReport;
   /** Names of technologies and competences finished this quarter */
   finishedResearch?: string[];
   mediaReviews?: ModelMediaReviewEntry[];
