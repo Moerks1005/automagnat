@@ -17,7 +17,25 @@ import {
   STATIC_DATASET,
   getEraForYear,
 } from '../../data/index';
-import { FACTORY_TIERS } from '../../engine/initGame';
+import {
+  FACTORY_TIERS,
+  SHIFT_CONFIG,
+  computeShiftChangeCostUsd,
+  getExpansionOffer,
+  getTierUpgradeOffer,
+  syncFactoryFigures,
+  type FactoryShifts,
+} from '../../engine/factoryTiers';
+import {
+  computeLearningFactor,
+  computePurchasingFactor,
+  computeQuarterlyOutput,
+} from '../../engine/modules/scaleEffects';
+import {
+  MIN_EXPORT_PROFIT_RATIO,
+  computeExportProfitRatio,
+  getImportTariffPct,
+} from '../../engine/modules/shipping';
 import type { PlayerCommand } from '../../engine/types/commands';
 import type { CommodityId, FactoryTierId } from '../../engine/types/dataSchemas';
 import type { FactoryState, VehicleModel } from '../../engine/types/gameState';
@@ -35,7 +53,9 @@ import {
   type PlannedPlant,
   type PlantGroup,
 } from '../components/PlantGroupCard';
+import { PlantGrowthCard } from '../components/PlantGrowthCard';
 import { Term } from '../components/Term';
+import { WorkforceCard } from '../components/WorkforceCard';
 import {
   countStock,
   splitUnitsByCapacity,
@@ -56,6 +76,12 @@ const MVP_COMMODITIES: Array<{ id: CommodityId; shortLabel: string }> = [
   { id: 'oil_fuel', shortLabel: 'Öl & Treibstoff' },
   { id: 'wood_textile', shortLabel: 'Holz & Textil' },
 ];
+
+/** Share of the cost saved, from a cost factor such as 0.94 */
+function formatSavingPct(costFactor: number): string {
+  const pct = Math.round((1 - costFactor) * 100);
+  return pct > 0 ? `−${pct} %` : 'noch keine';
+}
 
 const ALL_TIER_ORDER: FactoryTierId[] = [
   'workshop',
@@ -132,7 +158,18 @@ export const ProductionTab: React.FC = () => {
   const effectiveFactories = useMemo(() => {
     if (!gameState) return [];
     const modelMap = new Map(gameState.playerCompany.models.map((m) => [m.id, m]));
-    return gameState.playerCompany.factories.map((fac) => {
+    return gameState.playerCompany.factories.map((plant) => {
+      // Shifts take effect right away, so all figures below already include a planned change
+      const fac = { ...plant };
+      let isExpansionQueued = false;
+      for (const cmd of pendingCommands) {
+        if (cmd.type === 'setFactoryShifts' && cmd.payload.factoryId === plant.id) {
+          fac.shifts = cmd.payload.shifts;
+          syncFactoryFigures(fac);
+        } else if (cmd.type === 'expandFactory' && cmd.payload.factoryId === plant.id) {
+          isExpansionQueued = true;
+        }
+      }
       let effectiveAssignedModelId = fac.assignedModelId;
       let effectiveTargetUnits = fac.targetProductionUnits;
       let effectiveAllocations = { ...fac.exportAllocations };
@@ -192,8 +229,10 @@ export const ProductionTab: React.FC = () => {
 
       return {
         base: fac,
+        plant,
+        isExpansionQueued,
         effectiveAssignedModelId,
-        effectiveTargetUnits,
+        effectiveTargetUnits: Math.min(effectiveTargetUnits, fac.capacityPerQuarter),
         effectiveAllocations,
         effectiveVariantSplit,
         queuedUpgradeTier,
@@ -213,13 +252,24 @@ export const ProductionTab: React.FC = () => {
   }, [pendingCommands]);
 
   const projectedCashDelta = useMemo(() => {
+    const factories = gameState?.playerCompany.factories ?? [];
     let delta = 0;
     for (const cmd of pendingCommands) {
       if (cmd.type === 'buildFactory') {
         delta -= FACTORY_TIERS[cmd.payload.tier].buildCostUsd;
       } else if (cmd.type === 'upgradeFactory') {
-        const cfg = FACTORY_TIERS[cmd.payload.targetTier];
-        delta -= Math.round(cfg.buildCostUsd * 0.72 * (1 - cooDiscount));
+        const plant = factories.find((f) => f.id === cmd.payload.factoryId);
+        if (plant) {
+          const { costUsd } = getTierUpgradeOffer(plant, cmd.payload.targetTier);
+          delta -= Math.round(costUsd * (1 - cooDiscount));
+        }
+      } else if (cmd.type === 'expandFactory') {
+        const plant = factories.find((f) => f.id === cmd.payload.factoryId);
+        const offer = plant ? getExpansionOffer(plant) : null;
+        delta -= Math.round((offer?.costUsd ?? 0) * (1 - cooDiscount));
+      } else if (cmd.type === 'setFactoryShifts') {
+        const plant = factories.find((f) => f.id === cmd.payload.factoryId);
+        if (plant) delta -= computeShiftChangeCostUsd(plant, cmd.payload.shifts);
       } else if (cmd.type === 'takeLoan') {
         delta += cmd.payload.principalUsd;
       } else if (cmd.type === 'repayLoan') {
@@ -227,7 +277,7 @@ export const ProductionTab: React.FC = () => {
       }
     }
     return delta;
-  }, [pendingCommands, cooDiscount]);
+  }, [gameState, pendingCommands, cooDiscount]);
 
   if (!gameState) return null;
 
@@ -417,7 +467,10 @@ export const ProductionTab: React.FC = () => {
       const enabled = model.regionalSalesEnabled[r.id] !== false;
       const banned = model.complianceByRegion[r.id]?.status === 'banned';
       const presence = playerCompany.dealerPresence[r.id] ?? 0;
-      return enabled && !banned && presence >= 0.05;
+      const isWorthIt =
+        computeExportProfitRatio(model, factory.regionId, r.id, gameState, STATIC_DATASET) >=
+        MIN_EXPORT_PROFIT_RATIO;
+      return enabled && !banned && presence >= 0.05 && isWorthIt;
     });
 
     const scores = candidates.map((r) => {
@@ -447,6 +500,22 @@ export const ProductionTab: React.FC = () => {
     upsertCommand(
       (c) => c.type === 'upgradeFactory' && c.payload.factoryId === factory.id,
       { type: 'upgradeFactory', payload: { factoryId: factory.id, targetTier } }
+    );
+  };
+
+  const handleSetShifts = (plant: FactoryState, shifts: FactoryShifts) => {
+    upsertCommand(
+      (c) => c.type === 'setFactoryShifts' && c.payload.factoryId === plant.id,
+      shifts === (plant.shifts ?? 1)
+        ? null
+        : { type: 'setFactoryShifts', payload: { factoryId: plant.id, shifts } }
+    );
+  };
+
+  const handleToggleExpansion = (plant: FactoryState, isQueued: boolean) => {
+    upsertCommand(
+      (c) => c.type === 'expandFactory' && c.payload.factoryId === plant.id,
+      isQueued ? null : { type: 'expandFactory', payload: { factoryId: plant.id } }
     );
   };
 
@@ -497,10 +566,8 @@ export const ProductionTab: React.FC = () => {
 
         const freightPerUnit =
           factoryRegion?.shippingCostPerUnit[region.id] ?? (isLocal ? 10 : 95);
-        const importTariffPct = gameState.regionStates[region.id]?.macro.importTariffPct ?? 15;
-        const tariffPerUnit = isLocal
-          ? 0
-          : Math.round(unitCostRef * (importTariffPct / 100));
+        const importTariffPct = getImportTariffPct(selectedFactory.regionId, region.id, gameState);
+        const tariffPerUnit = Math.round(unitCostRef * (importTariffPct / 100));
 
         const compliance = assignedModel?.complianceByRegion[region.id];
         const dealerPct = Math.round((playerCompany.dealerPresence[region.id] ?? 0) * 100);
@@ -559,6 +626,8 @@ export const ProductionTab: React.FC = () => {
           value={formatCurrency(totalFixedCosts, { compact: true })}
         />
       </div>
+
+      {playerCompany.wageDemand && <WorkforceCard />}
 
       {/* Queued New Factory Builds */}
       {queuedFactoryBuilds.length > 0 && (
@@ -646,6 +715,8 @@ export const ProductionTab: React.FC = () => {
         <Plus className="h-4 w-4" />
         <span>Neues Werk bauen</span>
       </button>
+
+      {!playerCompany.wageDemand && <WorkforceCard />}
 
       {/* Commodity Price Indices Card */}
       <EraCard
@@ -748,7 +819,7 @@ export const ProductionTab: React.FC = () => {
               />
               <StatPill
                 label={<Term id="capacity" />}
-                value={`${selectedFactory.capacityPerQuarter} pro Quartal`}
+                value={`${formatNumber(selectedFactory.capacityPerQuarter)} pro Quartal`}
               />
               <StatPill
                 label="Lohnniveau"
@@ -771,7 +842,11 @@ export const ProductionTab: React.FC = () => {
                 {selectedFactory.pendingTier && (
                   <p className="mt-1">
                     Zielstufe nach Abschluss: {FACTORY_TIERS[selectedFactory.pendingTier].name} (
-                    {FACTORY_TIERS[selectedFactory.pendingTier].capacityPerQuarter} pro Quartal).
+                    {formatNumber(
+                      getTierUpgradeOffer(selectedFactory, selectedFactory.pendingTier)
+                        .capacityPerQuarter
+                    )}{' '}
+                    pro Quartal).
                   </p>
                 )}
               </div>
@@ -929,7 +1004,7 @@ export const ProductionTab: React.FC = () => {
                     step={1}
                     unit=" Stück"
                     leftLabel="0 Stück"
-                    rightLabel={`${selectedFactory.capacityPerQuarter} Stück (100%)`}
+                    rightLabel={`${formatNumber(selectedFactory.capacityPerQuarter)} Stück (100 %)`}
                     onChange={(val) => handleProductionTargetChange(selectedFactory, val)}
                   />
 
@@ -1027,7 +1102,11 @@ export const ProductionTab: React.FC = () => {
                       gameState.regionStates[selectedFactory.regionId]?.macro.wageIndex ?? 1;
                     const effUnitCost = Math.round(
                       assignedModel.unitCostUsd *
-                        (0.65 + 0.35 * tierCfg.laborMultiplier * Math.max(0.5, wageIndex))
+                        (0.65 +
+                          0.35 *
+                            tierCfg.laborMultiplier *
+                            SHIFT_CONFIG[selectedFactory.shifts ?? 1].laborFactor *
+                            Math.max(0.5, wageIndex))
                     );
                     const totalVarCost = effUnitCost * selectedEntry.effectiveTargetUnits;
                     return (
@@ -1044,12 +1123,45 @@ export const ProductionTab: React.FC = () => {
                             {formatCurrency(totalVarCost)} pro Quartal
                           </span>
                         </div>
+                        <div className="mt-1 flex justify-between gap-2">
+                          <span className="text-[var(--text-secondary)]">
+                            <Term id="learning" />
+                          </span>
+                          <span className="font-mono-num font-bold text-[var(--status-green-text)]">
+                            {formatSavingPct(
+                              computeLearningFactor(assignedModel.experienceUnits ?? 0)
+                            )}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex justify-between gap-2">
+                          <span className="text-[var(--text-secondary)]">
+                            <Term id="bulkDiscount" />
+                          </span>
+                          <span className="font-mono-num font-bold text-[var(--status-green-text)]">
+                            {formatSavingPct(
+                              computePurchasingFactor(computeQuarterlyOutput(playerCompany))
+                            )}
+                          </span>
+                        </div>
                       </div>
                     );
                   })()}
                 </div>
               )}
             </EraCard>
+
+            <PlantGrowthCard
+              plant={selectedEntry.plant}
+              plannedShifts={selectedFactory.shifts ?? 1}
+              isExpansionQueued={selectedEntry.isExpansionQueued}
+              hasQueuedUpgrade={selectedEntry.queuedUpgradeTier !== null}
+              costDiscount={cooDiscount}
+              availableCashUsd={projectedCash}
+              onSetShifts={(shifts) => handleSetShifts(selectedEntry.plant, shifts)}
+              onToggleExpansion={() =>
+                handleToggleExpansion(selectedEntry.plant, selectedEntry.isExpansionQueued)
+              }
+            />
 
             {/* 3. Export-Allokation */}
             <EraCard
@@ -1180,11 +1292,11 @@ export const ProductionTab: React.FC = () => {
               </div>
             </EraCard>
 
-            {/* 4. Werk ausbauen */}
+            {/* 4. Neue Fertigung */}
             <EraCard
               collapsible
-              title="Werk ausbauen"
-              subtitle="Mehr Autos und billigere Arbeit, aber höhere Fixkosten"
+              title="Auf neue Fertigung umrüsten"
+              subtitle="Billigere Arbeit und mehr Autos, das Werk steht dafür still"
             >
               {(() => {
                 const currentIdx = ALL_TIER_ORDER.indexOf(selectedFactory.tier);
@@ -1202,13 +1314,16 @@ export const ProductionTab: React.FC = () => {
                     {higherTiers.map((tierId) => {
                       const cfg = FACTORY_TIERS[tierId];
                       const unlocked = cfg.availableFromYear <= currentYear;
-                      const upgradeCost = Math.round(cfg.buildCostUsd * 0.72 * (1 - cooDiscount));
+                      const offer = getTierUpgradeOffer(selectedFactory, tierId);
+                      const upgradeCost = Math.round(offer.costUsd * (1 - cooDiscount));
                       const fixedDelta =
-                        cfg.fixedCostPerQuarterUsd - selectedFactory.fixedCostPerQuarterUsd;
+                        offer.fixedCostPerQuarterUsd - selectedFactory.fixedCostPerQuarterUsd;
                       const isQueued = selectedEntry.queuedUpgradeTier === tierId;
                       const canTrigger =
                         unlocked &&
                         selectedFactory.status === 'active' &&
+                        !selectedFactory.expansionQuartersRemaining &&
+                        !selectedEntry.isExpansionQueued &&
                         projectedCash >= upgradeCost &&
                         !isQueued;
 
@@ -1223,8 +1338,8 @@ export const ProductionTab: React.FC = () => {
                                 {cfg.name}
                               </div>
                               <div className="font-mono-num text-xs text-[var(--text-secondary)]">
-                                Kapazität: {cfg.capacityPerQuarter} pro Quartal · Arbeitsfaktor:{' '}
-                                {Math.round(cfg.laborMultiplier * 100)}%
+                                Bis {formatNumber(offer.capacityPerQuarter)} Autos pro Quartal in einer Schicht · Arbeitszeit
+                                pro Auto {Math.round(cfg.laborMultiplier * 100)} %
                               </div>
                             </div>
                             {!unlocked && (
@@ -1238,8 +1353,9 @@ export const ProductionTab: React.FC = () => {
                             <div className="flex items-center gap-1 font-bold">
                               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                               <span>
-                                Fixkosten steigen um {formatCurrency(fixedDelta)} auf{' '}
-                                {formatCurrency(cfg.fixedCostPerQuarterUsd)} pro Quartal
+                                Fixkosten {fixedDelta >= 0 ? 'steigen' : 'sinken'} um{' '}
+                                {formatCurrency(Math.abs(fixedDelta))} auf{' '}
+                                {formatCurrency(offer.fixedCostPerQuarterUsd)} pro Quartal
                               </span>
                             </div>
                             <div>
@@ -1275,7 +1391,7 @@ export const ProductionTab: React.FC = () => {
                                 className="era-btn era-btn-primary text-xs"
                               >
                                 <Wrench className="h-3.5 w-3.5" />
-                                <span>Ausbauen</span>
+                                <span>Umrüsten</span>
                               </button>
                             )}
                           </div>

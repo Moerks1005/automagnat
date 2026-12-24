@@ -1,3 +1,4 @@
+import { updateRivalCarFinance } from './carFinance';
 import { EXTRA_FEATURES } from '../../data/extraFeatures';
 import {
   SKILLS,
@@ -5,12 +6,11 @@ import {
   type StaffDepartmentId,
   type StaffTier,
 } from '../../data/skills';
-import { FACTORY_TIERS, createAiCompanyFromManufacturer } from '../initGame';
+import { createAiCompanyFromManufacturer } from '../initGame';
 import { randomChance } from '../prng';
 import { isVehicleEquipmentTech } from './techApplication';
 import type {
   BodyStyleDefinition,
-  BuyerSegment,
   EraDefinition,
   ImageAxis,
   ManufacturerDefinition,
@@ -20,7 +20,6 @@ import type { BrandNewsEntry } from '../types/report';
 import type {
   CompanyState,
   ExtraFeatureConfig,
-  FactoryState,
   GameState,
   PaintFinish,
   TuningFocus,
@@ -34,13 +33,17 @@ import {
   getCompanyRegionDealership,
   syncCompanyDealerPresence,
 } from './distribution';
-import { computeFairValuePriceUsd } from './market';
+import { computeFairValuePriceUsd } from './carValue';
 import {
   applyFaceliftToModel,
   createComponentFromPayload,
   createModelVariantFromPayload,
   createVehicleModelFromPayload,
+  isInProduction,
 } from './rd';
+import { closeOutdatedPlants, manageRivalPlants, startPriceWarIfThreatened } from './rivalMoves';
+import { MIN_EXPORT_PROFIT_RATIO, computeExportProfitRatio } from './shipping';
+import { STRATEGIES, getRivalStrategy } from './rivalStrategy';
 import {
   canUnlockSkill,
   getNormalizedStaffTiers,
@@ -48,14 +51,6 @@ import {
   unlockCompanySkill,
 } from './skillsWorkforce';
 
-const SEGMENT_PRICE_MULT: Record<BuyerSegment, number> = {
-  economy: 0.22,
-  family: 0.34,
-  executive: 0.55,
-  luxury: 0.95,
-  sport: 0.65,
-  utility: 0.32,
-};
 
 function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDefinition {
   const exact = dataset.eras.find((e) => year >= e.startYear && year <= e.endYear);
@@ -162,14 +157,16 @@ function selectAiBodyStyle(
   personality: ManufacturerDefinition['personality'],
   dataset: StaticGameDataset,
   year: number,
-  preferUtility = false
+  preferUtility = false,
+  excludedIds: string[] = []
 ): BodyStyleDefinition {
   const available = dataset.bodyStyles.filter(
     (b) =>
       b.availableFromYear <= year &&
       (b.obsoleteAfterYear === undefined || b.obsoleteAfterYear >= year)
   );
-  const pool = available.length > 0 ? available : dataset.bodyStyles;
+  const unused = available.filter((b) => !excludedIds.includes(b.id));
+  const pool = unused.length > 0 ? unused : available.length > 0 ? available : dataset.bodyStyles;
 
   if (preferUtility) {
     const truck = pool.find((b) => b.id === 'light_truck');
@@ -181,13 +178,64 @@ function selectAiBodyStyle(
       ? ['limousine', 'sedan', 'touring', 'coupe', 'phaeton']
       : personality.massMarket >= 0.65
         ? ['sedan', 'phaeton', 'coupe', 'runabout', 'light_truck']
-        : ['sedan', 'coupe', 'roadster', 'touring', 'phaeton'];
+        : getRivalStrategy(personality) === 'sport'
+          ? ['roadster', 'coupe', 'runabout', 'phaeton']
+          : ['sedan', 'coupe', 'roadster', 'touring', 'phaeton'];
 
   for (const id of order) {
     const found = pool.find((b) => b.id === id);
     if (found) return found;
   }
   return pool[0];
+}
+
+/** Whether a car should get a successor with another body instead of just a facelift */
+function isBodyOutmoded(
+  ai: CompanyState,
+  model: VehicleModel,
+  successorBody: BodyStyleDefinition,
+  state: GameState,
+  dataset: StaticGameDataset
+): boolean {
+  if (model.bodyStyleId === successorBody.id) return false;
+  const body = dataset.bodyStyles.find((b) => b.id === model.bodyStyleId);
+  if (body?.obsoleteAfterYear !== undefined && state.date.year > body.obsoleteAfterYear) return true;
+  if (model.bodyStyleId === 'light_truck') return false;
+  const popularity = state.regionStates[ai.homeRegionId]?.activeBodyStyleWeights ?? {};
+  return (popularity[successorBody.id] ?? 0) > (popularity[model.bodyStyleId] ?? 0) * 1.6;
+}
+
+/** Every car in the range needs a plant of its own; the smallest doubled-up plant changes over */
+function assignIdlePlantsToUnbuiltModels(ai: CompanyState): void {
+  for (const model of ai.models) {
+    if (!isInProduction(model) || ai.factories.some((f) => f.assignedModelId === model.id)) continue;
+    const spare = ai.factories
+      .filter(
+        (f) =>
+          f.status === 'active' &&
+          ai.factories.some((o) => o !== f && o.assignedModelId === f.assignedModelId)
+      )
+      .sort((a, b) => a.capacityPerQuarter - b.capacityPerQuarter)[0];
+    if (spare) spare.assignedModelId = model.id;
+  }
+}
+
+/** Hands the plants of a replaced car over to its successor as soon as that is ready */
+function retireReplacedModels(ai: CompanyState): void {
+  for (const successor of ai.models) {
+    if (successor.status !== 'active' || !successor.replacesModelId) continue;
+    const replaced = ai.models.find((m) => m.id === successor.replacesModelId);
+    successor.replacesModelId = undefined;
+    if (!replaced || replaced.status === 'discontinued') continue;
+    replaced.status = 'discontinued';
+    for (const factory of ai.factories) {
+      if (factory.assignedModelId === replaced.id) factory.assignedModelId = successor.id;
+    }
+  }
+}
+
+function lastQuarterCapacity(ai: CompanyState): number {
+  return ai.factories.reduce((sum, f) => sum + f.capacityPerQuarter, 0);
 }
 
 function pickBestReadyComponent(
@@ -240,34 +288,21 @@ function computeCompetitiveRegionalPrice(
   state: GameState,
   dataset: StaticGameDataset
 ): number {
-  const regionState = state.regionStates[regionId];
-  const gdp = regionState?.macro.gdpPerCapitaUsd ?? 3000;
-  const body = dataset.bodyStyles.find((b) => b.id === model.bodyStyleId);
-  const segs = body?.targetSegments ?? ['family'];
-  const avgMult =
-    segs.reduce((s, seg) => s + (SEGMENT_PRICE_MULT[seg] ?? 0.35), 0) / Math.max(1, segs.length);
-  const refPrice = Math.max(450, gdp * avgMult);
-
-  const hasAssembly = ai.factories.some((f) => f.tier === 'assembly_line' && f.status === 'active');
-  const hasBatch = ai.factories.some((f) => f.tier === 'batch_line' && f.status === 'active');
-
-  // Small workshops require higher unit margin to cover fixed overhead; assembly lines win on volume & lower prices
-  const minTierMarkup = hasAssembly ? 1.22 : hasBatch ? 1.32 : 1.44;
-  const markup = Math.max(
-    minTierMarkup,
-    1.36 + personality.luxuryFocus * 0.34 - (hasAssembly ? personality.massMarket * 0.14 : 0)
-  );
+  const strategy = STRATEGIES[getRivalStrategy(personality)];
   const penalty = model.complianceByRegion[regionId]?.penaltyPerUnitUsd ?? 0;
-  const costFloor = Math.round(model.unitCostUsd * (hasAssembly ? 1.15 : 1.28) + penalty * 0.5);
+  const worthToBuyers = computeFairValuePriceUsd(ai, model, regionId, state, dataset);
+  const atWar =
+    ai.priceWar?.regionId === regionId &&
+    ai.priceWar.expiresQuarter > state.date.totalQuartersElapsed;
 
-  const marketTarget = Math.round(
-    refPrice * (hasAssembly ? 0.72 + personality.luxuryFocus * 0.25 : 0.86 + personality.luxuryFocus * 0.14)
+  // Whoever builds cheaply passes part of the savings on and so takes buyers from the others
+  const target = Math.min(
+    worthToBuyers * strategy.priceToWorth,
+    model.unitCostUsd * strategy.maxMarkup
   );
-  const target = Math.max(Math.round(model.unitCostUsd * markup + penalty * 0.4), marketTarget);
-
-  // Rivals used to ask three to four times their unit cost, which the market never accepts
-  const acceptedByBuyers = Math.round(computeFairValuePriceUsd(ai, model, regionId) * 1.2);
-  return Math.max(costFloor, Math.min(Math.round(refPrice * 1.03), target, acceptedByBuyers));
+  const priced = target * (atWar ? ai.priceWar!.priceFactor : 1) + penalty * 0.4;
+  const costFloor = model.unitCostUsd * (atWar ? 1.12 : strategy.minMarkup) + penalty * 0.5;
+  return Math.round(Math.max(costFloor, priced));
 }
 
 /**
@@ -620,6 +655,7 @@ export function runAiQuarterDecisions(
     const aiShortName = 
       dataset.manufacturers.find((m) => m.id === ai.id)?.shortName ?? aiLabel.split(' ')[0];
     const personality = getPersonality(ai, dataset);
+    const strategy = STRATEGIES[getRivalStrategy(personality)];
 
     // Handle insolvent AI
     if (ai.insolvencyQuarters >= 3) {
@@ -639,12 +675,19 @@ export function runAiQuarterDecisions(
       continue;
     }
 
+    updateRivalCarFinance(ai, year, dataset);
     manageAiDealershipsAndWarranty(ai, personality, state, dataset, isGlobalCrisis);
 
     // 1. Dynamic R&D / Marketing budget response to cash & macro crises
     const hasLargePlant = ai.factories.some((f) => f.tier === 'assembly_line' || f.tier === 'batch_line');
     const baseRd = Math.round((1500 + personality.innovation * 1500) * diffRdBoost * (hasLargePlant ? 1.45 : 1.0));
-    const baseMkt = Math.round((750 + personality.aggressiveness * 1000) * (hasLargePlant ? 1.45 : 1.0));
+    const lastRevenueUsd = ai.models.reduce((sum, m) => sum + m.lastQuarterRevenueUsd, 0);
+    const baseMkt = Math.round(
+      Math.max(
+        (750 + personality.aggressiveness * 1000) * (hasLargePlant ? 1.45 : 1.0),
+        lastRevenueUsd * (0.01 + personality.aggressiveness * 0.02)
+      )
+    );
     if (ai.cashUsd < 55000 || isGlobalCrisis) {
       ai.rdBudgetUsd = Math.max(450, Math.round(baseRd * 0.35));
       ai.marketingBudgetUsd = Math.max(250, Math.round(baseMkt * 0.35));
@@ -932,70 +975,12 @@ export function runAiQuarterDecisions(
       }
     }
 
-    // 5. Historical factory expansion & Assembly Line transition
-    const totalRecentSales = ai.models.reduce((s, m) => s + m.lastQuarterUnitsSold, 0);
-    if (
-      !isGlobalCrisis &&
-      ai.lastQuarterProfitUsd > -5000 &&
-      ai.factories.every((f) => f.status === 'active')
-    ) {
-      const hasAssembly = ai.factories.some((f) => f.tier === 'assembly_line');
-      const hasBatch = ai.factories.some((f) => f.tier === 'batch_line');
+    // 5. Plants grow with sales
+    closeOutdatedPlants(ai);
+    manageRivalPlants(ai, { strategy, state, isGlobalCrisis, aiLabel, aiShortName, logs });
+    startPriceWarIfThreatened(ai, { personality, state, dataset, isGlobalCrisis, aiLabel, logs });
 
-      if (
-        year >= FACTORY_TIERS.assembly_line.availableFromYear &&
-        !hasAssembly &&
-        totalRecentSales >= 140 &&
-        personality.massMarket >= 0.55 &&
-        personality.luxuryFocus < 0.78 &&
-        ai.cashUsd >= FACTORY_TIERS.assembly_line.buildCostUsd + 110000
-      ) {
-        const targetFactory = ai.factories[0];
-        if (targetFactory && ai.factories.length === 1 && ai.cashUsd >= 300000) {
-          // Build dedicated assembly line while keeping existing workshop running
-          const buildCost = FACTORY_TIERS.assembly_line.buildCostUsd;
-          ai.cashUsd -= buildCost;
-          const newFactory: FactoryState = {
-            id: `fac_${ai.id}_${currentQ}`,
-            regionId: ai.homeRegionId,
-            name: `${aiShortName} Fließbandwerk`,
-            tier: 'assembly_line',
-            capacityPerQuarter: FACTORY_TIERS.assembly_line.capacityPerQuarter,
-            fixedCostPerQuarterUsd: FACTORY_TIERS.assembly_line.fixedCostPerQuarterUsd,
-            status: 'building',
-            quartersRemaining: FACTORY_TIERS.assembly_line.buildQuarters,
-            assignedModelId: targetFactory.assignedModelId,
-            targetProductionUnits: 450,
-            exportAllocations: { ...targetFactory.exportAllocations },
-            lastQuarterProducedUnits: 0,
-          };
-          ai.factories.push(newFactory);
-          logs.push(`${aiLabel} errichtet ein hochmodernes Fließbandwerk (${year})!`);
-        } else if (targetFactory) {
-          const upgradeCost = Math.round(FACTORY_TIERS.assembly_line.buildCostUsd * 0.72);
-          ai.cashUsd -= upgradeCost;
-          targetFactory.status = 'retooling';
-          targetFactory.pendingTier = 'assembly_line';
-          targetFactory.quartersRemaining = FACTORY_TIERS.assembly_line.retoolQuarters;
-          logs.push(`${aiLabel} rüstet Stammwerk auf Fließbandfertigung um (${year})!`);
-        }
-      } else if (
-        year >= FACTORY_TIERS.batch_line.availableFromYear &&
-        !hasBatch &&
-        !hasAssembly &&
-        totalRecentSales >= 45 &&
-        ai.cashUsd >= FACTORY_TIERS.batch_line.buildCostUsd + 85000
-      ) {
-        const targetFactory = ai.factories[0];
-        if (targetFactory && targetFactory.tier === 'workshop') {
-          const upgradeCost = Math.round(FACTORY_TIERS.batch_line.buildCostUsd * 0.72);
-          ai.cashUsd -= upgradeCost;
-          targetFactory.status = 'retooling';
-          targetFactory.pendingTier = 'batch_line';
-          targetFactory.quartersRemaining = FACTORY_TIERS.batch_line.retoolQuarters;
-        }
-      }
-    }
+    retireReplacedModels(ai);
 
     // 6. Launch new models or facelift aging / non-compliant models
     const hasModelInRd = ai.models.some((m) => m.status === 'in_rd' || m.status === 'facelift');
@@ -1009,8 +994,8 @@ export function runAiQuarterDecisions(
       if (eng && trans && chas) {
         const needsNewPortfolioSlot =
           activeModels.length === 0 ||
-          (activeModels.length < 2 &&
-            ai.factories.length >= 2 &&
+          (activeModels.length < strategy.maxModels &&
+            lastQuarterCapacity(ai) >= 250 * activeModels.length &&
             ai.cashUsd >= 110000);
 
         const compliantKitIds = findComplianceSupplierKits(ai, neededRegTags, dataset, year);
@@ -1024,7 +1009,13 @@ export function runAiQuarterDecisions(
 
         if (needsNewPortfolioSlot) {
           const preferUtility = activeModels.length === 1 && personality.massMarket >= 0.6;
-          const bodyStyle = selectAiBodyStyle(personality, dataset, year, preferUtility);
+          const bodyStyle = selectAiBodyStyle(
+            personality,
+            dataset,
+            year,
+            preferUtility,
+            activeModels.map((m) => m.bodyStyleId)
+          );
           const trimOpts = buildAiModelTrimOptions(
             personality,
             bodyStyle.id,
@@ -1087,14 +1078,16 @@ export function runAiQuarterDecisions(
           });
 
           if (modelToRefresh) {
-            const bodyDef = dataset.bodyStyles.find((b) => b.id === modelToRefresh.bodyStyleId);
-            const isBodyObsolete =
-              bodyDef?.obsoleteAfterYear !== undefined && year > bodyDef.obsoleteAfterYear;
+            const bodyStyle = selectAiBodyStyle(
+              personality,
+              dataset,
+              year,
+              false,
+              activeModels.filter((m) => m !== modelToRefresh).map((m) => m.bodyStyleId)
+            );
 
-            if (isBodyObsolete) {
-              // Retire obsolete body style and design successor
-              modelToRefresh.status = 'discontinued';
-              const bodyStyle = selectAiBodyStyle(personality, dataset, year);
+            if (isBodyOutmoded(ai, modelToRefresh, bodyStyle, state, dataset)) {
+              // The old car stays in production until its successor is ready
               const trimOpts = buildAiModelTrimOptions(
                 personality,
                 bodyStyle.id,
@@ -1136,6 +1129,7 @@ export function runAiQuarterDecisions(
                   dataset
                 );
               }
+              successor.replacesModelId = modelToRefresh.id;
               ai.models.push(successor);
             } else {
               const trimOpts = buildAiModelTrimOptions(
@@ -1157,8 +1151,7 @@ export function runAiQuarterDecisions(
                 },
                 ai,
                 era,
-                dataset,
-                state.commodityPrices
+                year
               );
               const idx = ai.models.findIndex((m) => m.id === modelToRefresh.id);
               if (idx !== -1) ai.models[idx] = facelifted;
@@ -1259,7 +1252,7 @@ export function runAiQuarterDecisions(
 
     // 7. Assign models to factories, adjust prices, export expansion & production targets
     const latestActiveModel = [...ai.models]
-      .filter((m) => m.status === 'active')
+      .filter(isInProduction)
       .sort((a, b) => a.ageQuarters - b.ageQuarters)[0];
 
     // Gradual export expansion when profitable or home market is small
@@ -1288,7 +1281,7 @@ export function runAiQuarterDecisions(
     }
 
     for (const model of ai.models) {
-      if (model.status !== 'active') continue;
+      if (!isInProduction(model)) continue;
       for (const region of dataset.regions) {
         if (!model.regionalSalesEnabled[region.id]) continue;
         const targetPrice = computeCompetitiveRegionalPrice(
@@ -1312,6 +1305,8 @@ export function runAiQuarterDecisions(
       }
     }
 
+    assignIdlePlantsToUnbuiltModels(ai);
+    const plannedByModel = new Map<string, number>();
     for (const factory of ai.factories) {
       if (factory.status !== 'active') continue;
       const assigned = ai.models.find((m) => m.id === factory.assignedModelId);
@@ -1320,7 +1315,7 @@ export function runAiQuarterDecisions(
       }
 
       const activeModel = ai.models.find((m) => m.id === factory.assignedModelId);
-      if (!activeModel || activeModel.status !== 'active') {
+      if (!activeModel || !isInProduction(activeModel)) {
         factory.targetProductionUnits = 0;
         continue;
       }
@@ -1337,7 +1332,9 @@ export function runAiQuarterDecisions(
         );
       } else {
         const buffer = isGlobalCrisis ? 1.05 : 1.18;
-        const desired = Math.round(activeModel.lastQuarterUnitsSold * buffer) - currentStock;
+        const desired = Math.round(activeModel.lastQuarterUnitsSold * buffer) -
+          currentStock -
+          (plannedByModel.get(activeModel.id) ?? 0);
         const minRun = isGlobalCrisis ? 0 : Math.min(10, Math.round(factory.capacityPerQuarter * 0.15));
         factory.targetProductionUnits = Math.max(
           minRun,
@@ -1345,10 +1342,14 @@ export function runAiQuarterDecisions(
         );
       }
 
+      plannedByModel.set(
+        activeModel.id,
+        (plannedByModel.get(activeModel.id) ?? 0) + factory.targetProductionUnits
+      );
+
       // Smart AI export allocations across enabled, non-banned regions
       const allocs: Record<string, number> = {};
       let weightSum = 0;
-      const factoryRegion = dataset.regions.find((r) => r.id === factory.regionId);
       for (const region of dataset.regions) {
         if (!activeModel.regionalSalesEnabled[region.id]) continue;
         if (activeModel.complianceByRegion[region.id]?.status === 'banned') continue;
@@ -1356,8 +1357,15 @@ export function runAiQuarterDecisions(
         if (pres < 0.04 && region.id !== factory.regionId) continue;
 
         const mkt = Math.max(20, state.regionStates[region.id]?.totalMarketSizeUnits ?? 50);
-        const ship = factoryRegion?.shippingCostPerUnit[region.id] ?? 120;
-        const w = (mkt * Math.max(0.08, pres)) / (1 + ship / 110);
+        const profitRatio = computeExportProfitRatio(
+          activeModel,
+          factory.regionId,
+          region.id,
+          state,
+          dataset
+        );
+        if (profitRatio < MIN_EXPORT_PROFIT_RATIO) continue;
+        const w = mkt * Math.max(0.08, pres) * Math.min(1, profitRatio);
         allocs[region.id] = w;
         weightSum += w;
       }

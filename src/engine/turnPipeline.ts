@@ -1,12 +1,19 @@
 import { MARKETING_CAMPAIGN_TYPES } from '../data/extraFeatures';
 import { STAFF_DEPARTMENTS } from '../data/skills';
-import { FACTORY_TIERS } from './initGame';
+import {
+  FACTORY_TIERS,
+  computeShiftChangeCostUsd,
+  getExpansionOffer,
+  getTierUpgradeOffer,
+  syncFactoryFigures,
+} from './factoryTiers';
 import {
   getBodyStylePopularityAtDate,
   getCommodityPricesAtDate,
   getRegionMacroAtDate,
 } from './interpolator';
 import { runAiQuarterDecisions, spawnNewAiManufacturers } from './modules/ai';
+import { describePriceWar } from './modules/rivalMoves';
 import {
   generateAnnualMagazineAwards,
   generateQuarterlyComparisonTests,
@@ -34,6 +41,18 @@ import {
   computeCreditSpreadPct,
   finalizeQuarterFinances,
 } from './modules/finance';
+import {
+  FINANCE_COMPANY_COST_USD,
+  isFinanceModeAvailable,
+  settleCarFinance,
+} from './modules/carFinance';
+import { canRace, computeRaceCostUsd, getRace, runRace } from './modules/motorsport';
+import {
+  changeWorkforcePolicy,
+  computeWarrantyFactor,
+  raiseWageDemand,
+  settleWageDemand,
+} from './modules/workforce';
 import { updateCompanyBrandImages } from './modules/image';
 import { executeManagers } from './modules/managers';
 import { runGlobalMarketSimulation } from './modules/market';
@@ -82,7 +101,9 @@ import type {
   GlobalModelRankingEntry,
   LoanRecord,
   ModelMarketingCampaign,
+  RaceEntry,
   RegionalBrandCampaign,
+  WageDemandAnswer,
 } from './types/gameState';
 import type {
   HistorySnapshot,
@@ -101,6 +122,8 @@ function resolveEraFromDataset(dataset: StaticGameDataset, year: number): EraDef
   }
   return fallback;
 }
+
+const MAX_RACE_REPORTS = 24;
 
 function formatUsd(amount: number): string {
   return `$${Math.round(amount).toLocaleString('de-DE')}`;
@@ -206,6 +229,8 @@ function applyPlayerCommandsInternal(
   rejectedCommands: string[];
   completedSkillName?: string;
   oneOffPayments: OneOffPayment[];
+  wageAnswer?: WageDemandAnswer;
+  raceEntry?: RaceEntry;
 } {
   const player = state.playerCompany;
   const era = resolveEraFromDataset(dataset, state.date.year);
@@ -216,6 +241,8 @@ function applyPlayerCommandsInternal(
   let cmdSeq = 0;
   const rejectedCommands: string[] = [];
   const oneOffPayments: OneOffPayment[] = [];
+  let wageAnswer: WageDemandAnswer | undefined;
+  let raceEntry: RaceEntry | undefined;
   /** Names a payment for the quarter report; costs that belong to the net result set inResult */
   const notePayment = (
     label: string,
@@ -300,8 +327,6 @@ function applyPlayerCommandsInternal(
             cmd.payload,
             player,
             era,
-            dataset,
-            state.commodityPrices,
             state.date.year
           );
           manualOverrideKeys.add(`facelift:${cmd.payload.modelId}`);
@@ -552,6 +577,10 @@ function applyPlayerCommandsInternal(
         if (model) {
           model.qaLevel = clamp(cmd.payload.qaLevel, 0.5, 1.5);
           model.cutCornersActive = cmd.payload.cutCornersActive;
+          if (model.pendingFacelift) {
+            model.pendingFacelift.qaLevel = model.qaLevel;
+            model.pendingFacelift.cutCornersActive = model.cutCornersActive;
+          }
           recomputeModelAttributesAndCosts(
             model,
             player.components,
@@ -747,10 +776,12 @@ function applyPlayerCommandsInternal(
           factory &&
           targetCfg &&
           factory.status === 'active' &&
+          !factory.expansionQuartersRemaining &&
           targetCfg.availableFromYear <= state.date.year
         ) {
           const discount = getUmrüstungCostDiscount(player, dataset);
-          const cost = Math.round(targetCfg.buildCostUsd * 0.72 * (1 - discount));
+          const offer = getTierUpgradeOffer(factory, cmd.payload.targetTier);
+          const cost = Math.round(offer.costUsd * (1 - discount));
           if (!canAfford(cost, `Ausbau „${factory.name}“`)) break;
           player.cashUsd -= cost;
           cashDeltaUsd -= cost;
@@ -758,6 +789,44 @@ function applyPlayerCommandsInternal(
           factory.status = 'retooling';
           factory.pendingTier = cmd.payload.targetTier;
           factory.quartersRemaining = targetCfg.retoolQuarters;
+        }
+        break;
+      }
+
+      case 'expandFactory': {
+        const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
+        const offer = factory ? getExpansionOffer(factory) : null;
+        if (factory && offer) {
+          const cost = Math.round(offer.costUsd * (1 - getUmrüstungCostDiscount(player, dataset)));
+          if (!canAfford(cost, `Neue Hallen für „${factory.name}“`)) break;
+          player.cashUsd -= cost;
+          cashDeltaUsd -= cost;
+          notePayment(`Neue Hallen für „${factory.name}“`, -cost);
+          factory.expansionQuartersRemaining = offer.quarters;
+        }
+        break;
+      }
+
+      case 'setFactoryShifts': {
+        const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
+        const { shifts } = cmd.payload;
+        if (
+          factory &&
+          factory.status === 'active' &&
+          shifts !== (factory.shifts ?? 1) &&
+          shifts <= FACTORY_TIERS[factory.tier].maxShifts
+        ) {
+          const cost = computeShiftChangeCostUsd(factory, shifts);
+          if (!canAfford(cost, `Neue Schicht in „${factory.name}“`)) break;
+          player.cashUsd -= cost;
+          cashDeltaUsd -= cost;
+          notePayment(`Neue Schicht in „${factory.name}“ angelernt`, -cost);
+          factory.shifts = shifts;
+          syncFactoryFigures(factory);
+          factory.targetProductionUnits = Math.min(
+            factory.targetProductionUnits,
+            factory.capacityPerQuarter
+          );
         }
         break;
       }
@@ -928,6 +997,52 @@ function applyPlayerCommandsInternal(
         break;
       }
 
+      case 'setWorkforcePolicy': {
+        changeWorkforcePolicy(player, cmd.payload);
+        break;
+      }
+
+      case 'answerWageDemand': {
+        wageAnswer = cmd.payload.answer;
+        break;
+      }
+
+      case 'setCarFinance': {
+        const { mode, terms, limitUsd } = cmd.payload;
+        if (!isFinanceModeAvailable(mode, state.date.year)) break;
+        if (mode === 'own' && !player.carLoans) {
+          const label = 'Eigene Finanzgesellschaft';
+          if (!canAfford(FINANCE_COMPANY_COST_USD, label)) break;
+          player.cashUsd -= FINANCE_COMPANY_COST_USD;
+          cashDeltaUsd -= FINANCE_COMPANY_COST_USD;
+          eventCashDeltaUsd -= FINANCE_COMPANY_COST_USD;
+          notePayment(
+            label,
+            -FINANCE_COMPANY_COST_USD,
+            true,
+            'Einmalige Gründungskosten, damit Käufer ihre Raten direkt bei Ihnen zahlen.'
+          );
+          player.carLoans = [];
+        }
+        player.carFinance = { mode, terms, limitUsd: Math.max(0, Math.round(limitUsd)) };
+        break;
+      }
+
+      case 'enterRace': {
+        const { modelId, effort } = cmd.payload;
+        const race = getRace(player.homeRegionId, state.date.year, state.date.quarter);
+        const model = player.models.find((m) => m.id === modelId);
+        if (!race || !model || !canRace(model) || raceEntry) break;
+        const cost = computeRaceCostUsd(effort, state.date.year);
+        if (!canAfford(cost, race.name)) break;
+        player.cashUsd -= cost;
+        cashDeltaUsd -= cost;
+        eventCashDeltaUsd -= cost;
+        notePayment(`Start beim Rennen „${race.name}“`, -cost, true);
+        raceEntry = { modelId, effort };
+        break;
+      }
+
       case 'resolveBoardEvent': {
         const boardEvent = state.pendingBoardEvents.find((e) => e.id === cmd.payload.eventId);
         const res = resolveBoardEventChoice(
@@ -974,6 +1089,8 @@ function applyPlayerCommandsInternal(
     manualOverrideKeys,
     rejectedCommands,
     oneOffPayments,
+    wageAnswer,
+    raceEntry,
     completedSkillName: training.completedSkillName,
   };
 }
@@ -1011,10 +1128,16 @@ function buildSummaryMetrics(state: GameState, globalSharePct: number): Record<s
   };
 }
 
+export interface StepOptions {
+  /** Leaves out strikes and race results, which nobody can know in advance */
+  isForecast?: boolean;
+}
+
 export function stepQuarter(
   state: GameState,
   commands: PlayerCommand[],
-  dataset: StaticGameDataset
+  dataset: StaticGameDataset,
+  { isForecast = false }: StepOptions = {}
 ): { nextState: GameState; report: QuarterReport } {
   const nextState: GameState = structuredClone(state);
   const simYear = nextState.date.year;
@@ -1026,12 +1149,15 @@ export function stepQuarter(
   // Apply queued player commands before running the 12-stage turn
   const startingCashUsd = nextState.playerCompany.cashUsd;
   const {
-    eventCashDeltaUsd,
+    eventCashDeltaUsd: commandCashDeltaUsd,
     manualOverrideKeys,
     rejectedCommands,
     oneOffPayments,
     completedSkillName,
+    wageAnswer,
+    raceEntry,
   } = applyPlayerCommandsInternal(nextState, commands, dataset);
+  let eventCashDeltaUsd = commandCashDeltaUsd;
 
   // Stage 1: Time, Macro Interpolation, Active Event Modifiers & Historical AI Spawns
   nextState.commodityPrices = getCommodityPricesAtDate(
@@ -1053,6 +1179,7 @@ export function stepQuarter(
       effectiveDemandMultiplier: 1.0,
       activeBodyStyleWeights: { ...bodyWeights },
       totalMarketSizeUnits: existing?.totalMarketSizeUnits ?? 0,
+      affordabilityFactor: existing?.affordabilityFactor ?? 1,
       companyMarketShares: existing?.companyMarketShares ?? {},
     };
   }
@@ -1091,6 +1218,7 @@ export function stepQuarter(
     currentEra,
     nextState.date.totalQuartersElapsed,
     playerRdMult,
+    nextState.commodityPrices,
     simYear
   );
   for (const techId of playerRdRes.newlyUnlockedTechIds) {
@@ -1135,6 +1263,7 @@ export function stepQuarter(
       currentEra,
       nextState.date.totalQuartersElapsed,
       aiRdMult,
+      nextState.commodityPrices,
       simYear
     );
     if (aiRdRes.completedModels.length > 0) {
@@ -1217,6 +1346,17 @@ export function stepQuarter(
 
   // Stage 4: AI Competitor Moves
   const aiTurnLogs = runAiQuarterDecisions(nextState, dataset);
+  for (const ai of nextState.aiCompanies) {
+    if (ai.priceWar?.startedQuarter !== nextState.date.totalQuartersElapsed) continue;
+    const companyName = ai.name ?? ai.id;
+    brandNews.push({
+      kind: 'price_war',
+      companyId: ai.id,
+      companyName,
+      regionId: ai.priceWar.regionId,
+      text: describePriceWar(companyName, ai.priceWar.regionId, dataset),
+    });
+  }
 
   // Stage 5: Regulations, Homologation & 1-5 Star Safety
   syncActiveRegulations(nextState, dataset);
@@ -1332,6 +1472,8 @@ export function stepQuarter(
     nextState,
     dataset
   );
+  const cashBeforeSalesUsd = nextState.playerCompany.cashUsd;
+  const workforceNews = settleWageDemand(nextState, wageAnswer, dataset, !isForecast);
   const prodRes = advanceFactoriesAndProduce(nextState, dataset, disruptedSupplierIds);
 
   // Stage 7: Regional Market Demand & Sales
@@ -1355,6 +1497,30 @@ export function stepQuarter(
 
   // Stage 8: Quality, Recalls & Gray-Area Risk Checks
   const riskRes = evaluateQualityRecallsAndScandals(nextState, dataset, currentEra);
+
+  const raceReport = isForecast ? null : runRace(nextState, raceEntry, dataset);
+  if (raceReport) {
+    if (nextState.magazine) {
+      nextState.magazine.raceReports = [
+        raceReport,
+        ...(nextState.magazine.raceReports ?? []),
+      ].slice(0, MAX_RACE_REPORTS);
+    }
+    if (raceReport.player) {
+      const { prizeUsd, skillPoints } = raceReport.player;
+      nextState.playerCompany.skillPoints =
+        (nextState.playerCompany.skillPoints ?? 0) + skillPoints;
+      if (prizeUsd > 0) {
+        nextState.playerCompany.cashUsd += prizeUsd;
+        eventCashDeltaUsd += prizeUsd;
+        oneOffPayments.push({
+          label: `Preisgeld „${raceReport.name}“`,
+          amountUsd: prizeUsd,
+          inResult: true,
+        });
+      }
+    }
+  }
 
   // Stage 9: Patent & License Royalties
   const royaltyRes = settlePatentRoyalties(
@@ -1392,8 +1558,11 @@ export function stepQuarter(
     simYear,
     dataset
   );
+  const playerWarrantyCostUsd = Math.round(
+    playerWarrantySummary.totalCostUsd * computeWarrantyFactor(nextState.playerCompany)
+  );
   nextState.playerCompany.lastQuarterDealerNetworkCostUsd = playerDealerCostUsd;
-  nextState.playerCompany.lastQuarterWarrantyCostUsd = playerWarrantySummary.totalCostUsd;
+  nextState.playerCompany.lastQuarterWarrantyCostUsd = playerWarrantyCostUsd;
 
   const playerFinancialSummary = finalizeQuarterFinances(nextState.playerCompany, {
     revenueUsd: marketRes.revenueByCompany[playerId] ?? 0,
@@ -1411,7 +1580,14 @@ export function stepQuarter(
     taxRatePct,
     staffWagesUsd: playerStaffWagesUsd,
     dealerNetworkCostsUsd: playerDealerCostUsd,
-    warrantyCostsUsd: playerWarrantySummary.totalCostUsd,
+    warrantyCostsUsd: playerWarrantyCostUsd,
+    workforceCostsUsd: prodRes.workforceCostsUsd,
+    carFinance: settleCarFinance(
+      nextState.playerCompany,
+      marketRes.revenueByCompanyRegion[playerId] ?? {},
+      nextState,
+      cashBeforeSalesUsd
+    ),
     inventoryHoldingUsd: marketRes.inventoryHoldingByCompany[playerId] ?? 0,
     extraMarketingExpenseUsd:
       computeActiveCampaignSpendUsd(nextState.playerCompany) +
@@ -1447,6 +1623,12 @@ export function stepQuarter(
       staffWagesUsd: aiStaffWagesUsd,
       dealerNetworkCostsUsd: aiDealerCostUsd,
       warrantyCostsUsd: aiWarrantySummary.totalCostUsd,
+      carFinance: settleCarFinance(
+        ai,
+        marketRes.revenueByCompanyRegion[ai.id] ?? {},
+        nextState,
+        ai.cashUsd
+      ),
       inventoryHoldingUsd: marketRes.inventoryHoldingByCompany[ai.id] ?? 0,
       extraMarketingExpenseUsd:
         computeActiveCampaignSpendUsd(ai) + computeActiveRegionalBrandCampaignSpendUsd(ai),
@@ -1518,6 +1700,8 @@ export function stepQuarter(
       summaryMetrics: buildSummaryMetrics(nextState, globalMarketSharePct),
     };
   }
+
+  workforceNews.push(...raiseWageDemand(nextState, dataset));
 
   // Advance calendar date to next quarter
   const nextQuarter: 1 | 2 | 3 | 4 =
@@ -1652,6 +1836,8 @@ export function stepQuarter(
     modelSummaries,
     managerActionLogs,
     regulatoryAlerts,
+    workforceNews: workforceNews.length > 0 ? workforceNews : undefined,
+    raceReport: raceReport ?? undefined,
     recallAndScandalEvents: riskRes.logs,
     patentNews,
     supplierNews,

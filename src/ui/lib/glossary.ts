@@ -52,9 +52,17 @@ export const GLOSSARY = {
     term: 'Technik oder Kompetenz?',
     text: 'Techniken sind Erfindungen, die Ihre Ingenieure mit Entwicklungsgeld erforschen. Kompetenzen sind Können der Firma, das sie mit Kompetenzpunkten lernt. Beides dauert mehrere Quartale und lässt sich in eine Warteschlange stellen.',
   },
+  learning: {
+    term: 'Ersparnis durch Übung',
+    text: 'Je mehr Autos eines Modells Sie bauen, desto schneller und billiger wird jedes weitere. Ein neuer Motor oder ein neues Fahrgestell kostet einen Teil dieser Übung.',
+  },
+  bulkDiscount: {
+    term: 'Mengenrabatt im Einkauf',
+    text: 'Wer viele Autos pro Quartal baut, bekommt Stahl, Gummi und Teile billiger. Der Rabatt beginnt ab etwa 150 Autos pro Quartal.',
+  },
   facelift: {
     term: 'Überarbeitung',
-    text: 'Frischt ein bestehendes Modell mit neuer Technik auf. Währenddessen wird es nicht gebaut.',
+    text: 'Frischt ein bestehendes Modell mit neuer Technik auf. Das bisherige Auto wird solange weiter gebaut und verkauft, einige Kunden warten aber auf das neue.',
   },
   approval: {
     term: 'Zulassung',
@@ -75,6 +83,18 @@ export const GLOSSARY = {
   forecast: {
     term: 'Absatzvorschau',
     text: 'Schätzung für das kommende Quartal mit allen vorgemerkten Entscheidungen. Ein Verkaufsleiter macht sie genauer, Überraschungen bleiben möglich.',
+  },
+  crewMood: {
+    term: 'Stimmung',
+    text: 'Zufriedene Leute arbeiten sorgfältiger, bleiben länger und streiken seltener. Lohn, Arbeitszeit und Sozialleistungen bestimmen sie.',
+  },
+  crewRoutine: {
+    term: 'Übung',
+    text: 'Wie gut die Leute ihre Handgriffe beherrschen. Sie wächst mit der Zeit und sinkt, wenn viele Neue angelernt werden.',
+  },
+  receivables: {
+    term: 'Offene Raten',
+    text: 'Geld, das Käufer Ihnen noch schulden. Es fehlt in der Kasse, bis die Raten bezahlt sind.',
   },
 } as const;
 

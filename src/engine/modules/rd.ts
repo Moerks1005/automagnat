@@ -15,12 +15,14 @@ import { estimateModelMediaReviewRange } from './mediaReview';
 import { computeCompanyCapabilities } from './skillsWorkforce';
 import { isVehicleEquipmentTech } from './techApplication';
 import type {
+  AttributeKey,
   BodyStyleDefinition,
   CommodityId,
   EraDefinition,
   StaticGameDataset,
 } from '../types/dataSchemas';
 import type {
+  ModelFaceliftPlan,
   ChassisSpec,
   CompanyState,
   ComponentDesign,
@@ -40,11 +42,50 @@ import type {
   StartFaceliftPayload,
   StartModelDesignPayload,
 } from '../types/commands';
+import {
+  VARIANT_EXPERIENCE_SHARE,
+  computeLearningFactor,
+  computePurchasingFactor,
+  computeQuarterlyOutput,
+  computeRetainedExperience,
+} from './scaleEffects';
 import type {
   CompanyCapabilitySummary,
   ComponentPreviewResult,
   VehiclePreviewResult,
 } from '../../worker/protocol';
+
+/** Up to here a car simply gets the points it earns; beyond, every further point is harder won */
+const EASY_RATING = 55;
+
+/**
+ * Buyers get used to better cars gradually, not on New Year's Day of a new era: the caps of the
+ * eras apply to the middle of each era and shift evenly in between.
+ */
+export function getAttributeExpectations(eras: EraDefinition[], year: number): VehicleAttributes {
+  const anchors = [...eras]
+    .sort((a, b) => a.startYear - b.startYear)
+    .map((e) => ({ year: (e.startYear + e.endYear + 1) / 2, caps: e.attributeNormalizationCaps }));
+  const next = anchors.findIndex((a) => a.year >= year);
+  if (next === 0) return { ...anchors[0].caps };
+  if (next === -1) return { ...anchors[anchors.length - 1].caps };
+  const from = anchors[next - 1];
+  const to = anchors[next];
+  const t = (year - from.year) / (to.year - from.year);
+  const result = { ...from.caps };
+  for (const key of Object.keys(result) as AttributeKey[]) {
+    result[key] = from.caps[key] + (to.caps[key] - from.caps[key]) * t;
+  }
+  return result;
+}
+
+/** Points from 0 to just below 100; meeting the expectation of the time gives about 78 */
+export function rateAttribute(raw: number, expected: number): number {
+  const ratio = (raw / Math.max(1, expected)) * 100;
+  if (ratio <= EASY_RATING) return ratio;
+  const headroom = 100 - EASY_RATING;
+  return EASY_RATING + headroom * (1 - Math.exp(-(ratio - EASY_RATING) / (headroom * 1.45)));
+}
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -923,6 +964,7 @@ function computeVehicleInternal(
     subsystemTechIds: string[];
     supplierKitIds: string[];
     platformSharingDiscountPct: number;
+    experienceUnits?: number;
   },
   components: ComponentDesign[],
   era: EraDefinition,
@@ -1244,38 +1286,17 @@ function computeVehicleInternal(
     raw.safety *= caps.deptExecution.testing_qa;
   }
 
-  // Era normalization against attributeNormalizationCaps -> 0..100
+  // Rated against what buyers of the year expect -> 0..100
+  const expectations = getAttributeExpectations(dataset.eras, currentYear ?? era.startYear);
+  const rate = (key: AttributeKey): number =>
+    clamp(Math.round(rateAttribute(raw[key], expectations[key])), 1, 100);
   const attributes: VehicleAttributes = {
-    performance: clamp(
-      Math.round((raw.performance / Math.max(1, era.attributeNormalizationCaps.performance)) * 100),
-      1,
-      100,
-    ),
-    comfort: clamp(
-      Math.round((raw.comfort / Math.max(1, era.attributeNormalizationCaps.comfort)) * 100),
-      1,
-      100,
-    ),
-    reliability: clamp(
-      Math.round((raw.reliability / Math.max(1, era.attributeNormalizationCaps.reliability)) * 100),
-      1,
-      100,
-    ),
-    safety: clamp(
-      Math.round((raw.safety / Math.max(1, era.attributeNormalizationCaps.safety)) * 100),
-      1,
-      100,
-    ),
-    efficiency: clamp(
-      Math.round((raw.efficiency / Math.max(1, era.attributeNormalizationCaps.efficiency)) * 100),
-      1,
-      100,
-    ),
-    style: clamp(
-      Math.round((raw.style / Math.max(1, era.attributeNormalizationCaps.style)) * 100),
-      1,
-      100,
-    ),
+    performance: rate('performance'),
+    comfort: rate('comfort'),
+    reliability: rate('reliability'),
+    safety: rate('safety'),
+    efficiency: rate('efficiency'),
+    style: rate('style'),
   };
 
   const safetyStars = clamp(Number((1.0 + (attributes.safety / 100) * 4.0).toFixed(1)), 1.0, 5.0);
@@ -1302,7 +1323,9 @@ function computeVehicleInternal(
     shortcutCostMult *
     materialQualityCostMult *
     workmanshipCostMult *
-    sharingProductionDiscount;
+    sharingProductionDiscount *
+    computeLearningFactor(params.experienceUnits ?? 0) *
+    (company ? computePurchasingFactor(computeQuarterlyOutput(company)) : 1);
 
   return {
     attributes,
@@ -1524,6 +1547,7 @@ export function recomputeModelAttributesAndCosts(
       subsystemTechIds: model.subsystemTechIds,
       supplierKitIds: model.supplierKitIds,
       platformSharingDiscountPct: model.platformSharingDiscountPct,
+      experienceUnits: model.experienceUnits,
     },
     components,
     era,
@@ -1713,6 +1737,9 @@ export function createModelVariantFromPayload(
   model.parentModelId = rootParentId;
   model.variantLabel = variantLabel;
   model.launchedYear = currentYear;
+  model.experienceUnits = Math.round(
+    (parentModel.experienceUnits ?? 0) * VARIANT_EXPERIENCE_SHARE,
+  );
   model.platformSharingDiscountPct = Math.max(
     50,
     computePlatformSharingDiscountPct(
@@ -1726,13 +1753,17 @@ export function createModelVariantFromPayload(
   return model;
 }
 
+/** Cars being facelifted are still built and sold in their present form */
+export function isInProduction(model: Pick<VehicleModel, 'status'>): boolean {
+  return model.status === 'active' || model.status === 'facelift';
+}
+
+/** Starts work on an improved version. The present car stays as it is until that is ready. */
 export function applyFaceliftToModel(
   model: VehicleModel,
   payload: StartFaceliftPayload,
   company: CompanyState,
   era: EraDefinition,
-  dataset: StaticGameDataset,
-  commodityPrices: Record<CommodityId, number>,
   currentYear?: number,
 ): VehicleModel {
   const caps = computeCompanyCapabilities(company, era, currentYear ?? era.startYear);
@@ -1740,8 +1771,7 @@ export function applyFaceliftToModel(
   const nextBodyMaterial = payload.bodyMaterial ?? model.bodyMaterial;
   const nextPaint = payload.paintFinish ?? model.paintFinish ?? 'standard_color';
 
-  const updated: VehicleModel = {
-    ...model,
+  const plan: ModelFaceliftPlan = {
     engineId: payload.engineId ?? model.engineId,
     transmissionId: payload.transmissionId ?? model.transmissionId,
     chassisId: payload.chassisId ?? model.chassisId,
@@ -1780,12 +1810,7 @@ export function applyFaceliftToModel(
       : [...model.subsystemTechIds]
     ).filter(isVehicleEquipmentTech),
     supplierKitIds: payload.supplierKitIds ? [...payload.supplierKitIds] : [...model.supplierKitIds],
-    regionalPrices: { ...model.regionalPrices },
-    regionalSalesEnabled: { ...model.regionalSalesEnabled },
-    grayAreaBypasses: { ...model.grayAreaBypasses },
-    complianceByRegion: { ...model.complianceByRegion },
-    status: 'facelift',
-    rdProgress: 0,
+    platformSharingDiscountPct: model.platformSharingDiscountPct,
   };
 
   let extraPoints = 0;
@@ -1793,28 +1818,24 @@ export function applyFaceliftToModel(
   if (payload.chassisId && payload.chassisId !== model.chassisId) extraPoints += 25;
   if (payload.transmissionId && payload.transmissionId !== model.transmissionId) extraPoints += 15;
 
-  updated.platformSharingDiscountPct = Math.max(
+  plan.platformSharingDiscountPct = Math.max(
     model.platformSharingDiscountPct,
     computePlatformSharingDiscountPct(
-      updated.engineId,
-      updated.transmissionId,
-      updated.chassisId,
+      plan.engineId,
+      plan.transmissionId,
+      plan.chassisId,
       company.models,
       model.id,
     ),
   );
 
-  updated.rdRequired = Math.max(55, Math.round(model.rdRequired * 0.25 + extraPoints));
-  recomputeModelAttributesAndCosts(
-    updated,
-    company.components,
-    era,
-    dataset,
-    commodityPrices,
-    company,
-    currentYear,
-  );
-  return updated;
+  return {
+    ...model,
+    status: 'facelift',
+    rdProgress: 0,
+    rdRequired: Math.max(55, Math.round(model.rdRequired * 0.25 + extraPoints)),
+    pendingFacelift: plan,
+  };
 }
 
 export function getPlayerRdSpeedMultiplier(
@@ -1855,9 +1876,10 @@ export function computeRdPointsPerProject(
 export function advanceCompanyRd(
   company: CompanyState,
   dataset: StaticGameDataset,
-  _era: EraDefinition,
+  era: EraDefinition,
   currentQuarter: number,
   rdSpeedMultiplier: number,
+  commodityPrices: Record<CommodityId, number>,
   currentYear?: number,
 ): {
   newlyUnlockedTechIds: string[];
@@ -1872,7 +1894,7 @@ export function advanceCompanyRd(
 
   // Age already-active models by 1 quarter before new completions occur
   for (const model of company.models) {
-    if (model.status === 'active') {
+    if (isInProduction(model)) {
       model.ageQuarters += 1;
     }
   }
@@ -1930,7 +1952,8 @@ export function advanceCompanyRd(
 
   // 3. Advance models in R&D or facelift
   for (const model of inRdModels) {
-    const componentsReady = [model.engineId, model.transmissionId, model.chassisId].every(
+    const target = model.pendingFacelift ?? model;
+    const componentsReady = [target.engineId, target.transmissionId, target.chassisId].every(
       (compId) => company.components.find((c) => c.id === compId)?.status === 'ready',
     );
 
@@ -1946,6 +1969,20 @@ export function advanceCompanyRd(
       model.rdProgress = model.rdRequired;
       model.status = 'active';
       if (wasFacelift) {
+        if (model.pendingFacelift) {
+          model.experienceUnits = computeRetainedExperience(model, model.pendingFacelift);
+          Object.assign(model, model.pendingFacelift);
+          model.pendingFacelift = undefined;
+          recomputeModelAttributesAndCosts(
+            model,
+            company.components,
+            era,
+            dataset,
+            commodityPrices,
+            company,
+            currentYear,
+          );
+        }
         model.ageQuarters = 0;
         model.faceliftCount += 1;
         logs.push(`Überarbeitung fertig: ${model.name}`);

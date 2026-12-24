@@ -120,13 +120,13 @@ describe('Zersplitterter Markt der Pionierzeit', () => {
   it('dampens only large shares, still rewards better offers and ends by 1920', () => {
     const split = computeMarketSplit(1905, 'realistic');
     expect(dampenShare(0.03, 400, split)).toBe(0.03);
-    expect(dampenShare(0.2, 400, split)).toBeCloseTo(0.1, 5);
+    expect(dampenShare(0.2, 800, split)).toBeCloseTo(0.1, 5);
     expect(dampenShare(0.3, 400, split)).toBeGreaterThan(dampenShare(0.2, 400, split));
     // The tiny markets of the first years stay open for newcomers
     expect(dampenShare(0.2, 60, split)).toBe(0.2);
     expect(dampenShare(0.4, 400, computeMarketSplit(1920, 'realistic'))).toBeCloseTo(0.4, 10);
-    expect(dampenShare(0.2, 400, computeMarketSplit(1905, 'hardcore'))).toBeLessThan(
-      dampenShare(0.2, 400, split)
+    expect(dampenShare(0.2, 800, computeMarketSplit(1905, 'hardcore'))).toBeLessThan(
+      dampenShare(0.2, 800, split)
     );
   });
 });

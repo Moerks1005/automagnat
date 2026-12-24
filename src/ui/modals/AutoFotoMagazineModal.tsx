@@ -32,6 +32,7 @@ import {
   formatGermanGrade,
   getGradeStyle,
 } from '../components/MediaReviewCard';
+import { RaceReportCard } from '../components/RaceReportCard';
 import { SegmentedTabs, StatPill, formatCurrency, formatNumber } from '../components/UiPrimitives';
 import { VehicleSilhouette } from '../components/VehicleSilhouette';
 
@@ -244,6 +245,7 @@ export const AutoFotoMagazineModal: React.FC = () => {
               badge: magazine.annualAwards.length || undefined,
             },
             { value: 'rankings', label: 'Bestenliste' },
+            { value: 'races', label: 'Rennen' },
           ]}
         />
 
@@ -536,6 +538,18 @@ export const AutoFotoMagazineModal: React.FC = () => {
         )}
 
         {/* ==================== 3. JAHRESPREISE ==================== */}
+        {section === 'races' && (
+          <div className="flex flex-col gap-2.5">
+            {(magazine.raceReports ?? []).length === 0 ? (
+              <p className="font-ui rounded-[var(--radius-card)] border border-dashed border-[var(--border-subtle)] p-4 text-center text-xs text-[var(--text-muted)]">
+                Noch kein Rennen gefahren. Die Saison läuft vom 2. bis zum 4. Quartal.
+              </p>
+            ) : (
+              magazine.raceReports?.map((race) => <RaceReportCard key={race.id} report={race} />)
+            )}
+          </div>
+        )}
+
         {section === 'awards' && (
           <div className="space-y-3">
             {magazine.annualAwards.length === 0 ? (

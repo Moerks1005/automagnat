@@ -6,6 +6,7 @@ import {
   Award,
   CheckCircle2,
   FileText,
+  Flag,
   Flame,
   Gavel,
   Globe2,
@@ -31,6 +32,14 @@ import {
   TECH_MAP,
 } from '../../data/index';
 import { FACTORY_TIERS } from '../../engine/initGame';
+import { CREDIT_TERMS } from '../../engine/modules/carFinance';
+import {
+  RACE_EFFORTS,
+  RACE_KINDS,
+  canRace,
+  computeRaceCostUsd,
+  getRace,
+} from '../../engine/modules/motorsport';
 import type { PlayerCommand } from '../../engine/types/commands';
 import type { ImageAxis } from '../../engine/types/dataSchemas';
 import type { GameState } from '../../engine/types/gameState';
@@ -41,6 +50,7 @@ import { useUiStore } from '../../store/useUiStore';
 import { Term } from '../components/Term';
 import { EraCard, StatPill, TrafficBadge, formatCurrency, formatNumber } from '../components/UiPrimitives';
 import { goToTarget } from '../lib/navigation';
+import { findPlanned } from '../lib/planCommand';
 import { countOpenSkills, getPlannedSkillIds, getPlannedTechIds } from '../lib/researchPlanView';
 import { explainModelSales } from '../lib/salesReasons';
 
@@ -115,7 +125,7 @@ function describePendingCommand(
     case 'startFacelift':
       return {
         title: `Überarbeitung: ${findModelName(cmd.payload.modelId)}`,
-        detail: 'Wird währenddessen nicht gebaut',
+        detail: 'Das bisherige Auto wird solange weiter gebaut',
       };
     case 'createModelVariant':
       return {
@@ -227,10 +237,20 @@ function describePendingCommand(
     case 'upgradeFactory': {
       const tierCfg = FACTORY_TIERS[cmd.payload.targetTier];
       return {
-        title: `Werk-Ausbau: ${findFactoryName(cmd.payload.factoryId)}`,
-        detail: `Ausbau auf ${tierCfg?.name ?? cmd.payload.targetTier}`,
+        title: `Umrüstung: ${findFactoryName(cmd.payload.factoryId)}`,
+        detail: `Neue Fertigung: ${tierCfg?.name ?? cmd.payload.targetTier}`,
       };
     }
+    case 'expandFactory':
+      return {
+        title: `Neue Hallen: ${findFactoryName(cmd.payload.factoryId)}`,
+        detail: 'Verdoppelt das Werk, die Produktion läuft weiter',
+      };
+    case 'setFactoryShifts':
+      return {
+        title: `Schichten: ${findFactoryName(cmd.payload.factoryId)}`,
+        detail: `Künftig ${cmd.payload.shifts} ${cmd.payload.shifts === 1 ? 'Schicht' : 'Schichten'}`,
+      };
     case 'assignFactoryModel':
       return {
         title: `Werksbelegung: ${findFactoryName(cmd.payload.factoryId)}`,
@@ -323,6 +343,38 @@ function describePendingCommand(
         title: `Regional-Kampagne: ${regionNameFn(cmd.payload.regionId)}`,
         detail: `Fokus ${cmd.payload.focus} · ${formatCurrency(cmd.payload.quarterlyBudgetUsd)}  pro Quartal (${cmd.payload.durationQuarters} Q)`,
       };
+    case 'setWorkforcePolicy':
+      return {
+        title: 'Belegschaft: neue Bedingungen',
+        detail: `Lohn ${cmd.payload.wagePct} % des Üblichen, ${
+          cmd.payload.hours === 'long' ? 'lange' : cmd.payload.hours === 'short' ? 'kurze' : 'übliche'
+        } Arbeitswoche`,
+      };
+    case 'answerWageDemand':
+      return {
+        title: 'Antwort auf die Lohnforderung',
+        detail:
+          cmd.payload.answer === 'accept'
+            ? 'Zustimmen'
+            : cmd.payload.answer === 'compromise'
+              ? 'Die Hälfte anbieten'
+              : 'Ablehnen',
+      };
+    case 'setCarFinance':
+      return {
+        title: 'Ratenkauf ändern',
+        detail:
+          cmd.payload.mode === 'none'
+            ? 'Nur Barzahlung'
+            : cmd.payload.mode === 'bank'
+              ? 'Über eine Partnerbank'
+              : `Eigene Finanzgesellschaft, Bedingungen: ${CREDIT_TERMS[cmd.payload.terms].label}`,
+      };
+    case 'enterRace':
+      return {
+        title: `Rennen: ${findModelName(cmd.payload.modelId)}`,
+        detail: `${RACE_EFFORTS[cmd.payload.effort].label} für ${formatCurrency(computeRaceCostUsd(cmd.payload.effort, state.date.year))}`,
+      };
     case 'cancelRegionalBrandCampaign':
       return {
         title: 'Regional-Kampagne stoppen',
@@ -351,6 +403,7 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
   const setShowQuarterReportSheet = useUiStore((s) => s.setShowQuarterReportSheet);
   const setShowAnnualTop10Modal = useUiStore((s) => s.setShowAnnualTop10Modal);
   const setShowAutoFotoModal = useUiStore((s) => s.setShowAutoFotoModal);
+  const setShowRaceSheet = useUiStore((s) => s.setShowRaceSheet);
 
   const [showAllTasks, setShowAllTasks] = useState(false);
 
@@ -406,6 +459,20 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
         setCorpSubTab('finance');
         setActiveTab('corp');
       },
+    });
+  }
+
+  const { wageDemand } = playerCompany;
+  if (wageDemand && !findPlanned(pendingCommands, 'answerWageDemand')) {
+    const plantName =
+      playerCompany.factories.find((f) => f.id === wageDemand.factoryId)?.name ?? 'Ihr Werk';
+    warnings.push({
+      id: 'warn-wage-demand',
+      severity: 'red',
+      title: `${plantName}: Arbeiter fordern ${wageDemand.raisePct} % mehr Lohn`,
+      detail: 'Antworten Sie noch in diesem Quartal, sonst droht ein Streik.',
+      actionLabel: 'Antworten',
+      onAction: () => goToTarget({ kind: 'production' }),
     });
   }
 
@@ -569,6 +636,10 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
       onAction: () => goToTarget({ kind: 'skills' }),
     });
   }
+
+  const race = getRace(playerCompany.homeRegionId, date.year, date.quarter);
+  const raceEntry = findPlanned(pendingCommands, 'enterRace')?.payload;
+  const canEnterRace = race !== null && !gameState.gameOver && playerCompany.models.some(canRace);
 
   const severityRank: Record<SmartWarning['severity'], number> = { red: 0, yellow: 1, info: 2 };
   // "You lost money" is only worth a slot when nothing more concrete explains it
@@ -746,6 +817,29 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
             )}
           </div>
         </EraCard>
+      )}
+
+      {race && canEnterRace && (
+        <button
+          type="button"
+          onClick={() => setShowRaceSheet(true)}
+          className="era-card font-ui flex min-h-[52px] w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left"
+        >
+          <Flag className="h-5 w-5 shrink-0 text-[var(--accent-text)]" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-bold leading-tight text-[var(--text-primary)]">
+              {race.name}
+            </span>
+            <span className="mt-0.5 block text-xs leading-snug text-[var(--text-secondary)]">
+              {raceEntry
+                ? `Gemeldet: ${RACE_EFFORTS[raceEntry.effort].label}`
+                : `${RACE_KINDS[race.kind].label} in diesem Quartal, ab ${formatCurrency(computeRaceCostUsd('stock', date.year))}`}
+            </span>
+          </span>
+          <span className="shrink-0 text-xs font-semibold text-[var(--accent-text)] underline">
+            {raceEntry ? 'Ändern' : 'Teilnehmen'}
+          </span>
+        </button>
       )}
 
       {date.totalQuartersElapsed < 8 && activeModels.length === 0 && (
