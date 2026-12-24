@@ -120,6 +120,7 @@ export const PlantGrowthCard: React.FC<PlantGrowthCardProps> = ({
                 Verdoppelt das Werk auf {formatNumber(offer.capacityPerQuarter)} Autos pro Quartal.
                 Die Fixkosten steigen auf {formatCurrency(offer.fixedCostPerQuarterUsd)}. Bauzeit{' '}
                 {offer.quarters} Quartale, das Werk läuft weiter.
+                {tier.baseLines !== null && ' Danach ist Platz für eine Linie mehr.'}
               </p>
               <button
                 type="button"

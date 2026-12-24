@@ -55,6 +55,7 @@ import {
 } from './modules/workforce';
 import { updateCompanyBrandImages } from './modules/image';
 import { executeManagers } from './modules/managers';
+import { MIN_PRESTIGE_TO_HIRE, getBuildingDiscount } from './modules/managerSkill';
 import { runGlobalMarketSimulation } from './modules/market';
 import { evaluateModelMediaReviewWithRng } from './modules/mediaReview';
 import {
@@ -64,6 +65,15 @@ import {
   grantPatentIfEligible,
   settlePatentRoyalties,
 } from './modules/patents';
+import {
+  buildsModel,
+  fitToCapacity,
+  getFamilyId,
+  getPlantOrders,
+  planPlantOrders,
+  resolveWantedOrders,
+  setPlantOrders,
+} from './productionLines';
 import { advanceFactoriesAndProduce } from './modules/production';
 import { evaluateQualityRecallsAndScandals } from './modules/qualityRisk';
 import {
@@ -131,16 +141,6 @@ function formatUsd(amount: number): string {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
-}
-
-function getUmrüstungCostDiscount(company: CompanyState, dataset: StaticGameDataset): number {
-  const prodMgr = company.managers.production;
-  if (!prodMgr || !prodMgr.enabled) return 0;
-  const arch = dataset.managers.find((m) => m.id === prodMgr.archetypeId);
-  if (arch && arch.perkEffect.metric === 'retooling_discount') {
-    return clamp(arch.perkEffect.value, 0, 0.25);
-  }
-  return 0;
 }
 
 function computeActiveCampaignSpendUsd(company: CompanyState): number {
@@ -367,17 +367,9 @@ function applyPlayerCommandsInternal(
             (c) => c.modelId !== model.id
           );
           for (const fac of player.factories) {
-            if (fac.variantProductionSplit && model.id in fac.variantProductionSplit) {
-              const nextSplit = { ...fac.variantProductionSplit };
-              delete nextSplit[model.id];
-              fac.variantProductionSplit =
-                Object.keys(nextSplit).length > 0 ? nextSplit : undefined;
-            }
-            if (fac.assignedModelId === model.id) {
-              fac.assignedModelId = null;
-              fac.targetProductionUnits = 0;
-              fac.variantProductionSplit = undefined;
-            }
+            if (!buildsModel(fac, model.id)) continue;
+            const remaining = getPlantOrders(fac).filter((order) => order.modelId !== model.id);
+            setPlantOrders(fac, remaining, player.models);
           }
         }
         break;
@@ -779,7 +771,7 @@ function applyPlayerCommandsInternal(
           !factory.expansionQuartersRemaining &&
           targetCfg.availableFromYear <= state.date.year
         ) {
-          const discount = getUmrüstungCostDiscount(player, dataset);
+          const discount = getBuildingDiscount(player, currentQ, dataset);
           const offer = getTierUpgradeOffer(factory, cmd.payload.targetTier);
           const cost = Math.round(offer.costUsd * (1 - discount));
           if (!canAfford(cost, `Ausbau „${factory.name}“`)) break;
@@ -797,12 +789,13 @@ function applyPlayerCommandsInternal(
         const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
         const offer = factory ? getExpansionOffer(factory) : null;
         if (factory && offer) {
-          const cost = Math.round(offer.costUsd * (1 - getUmrüstungCostDiscount(player, dataset)));
+          const cost = Math.round(offer.costUsd * (1 - getBuildingDiscount(player, currentQ, dataset)));
           if (!canAfford(cost, `Neue Hallen für „${factory.name}“`)) break;
           player.cashUsd -= cost;
           cashDeltaUsd -= cost;
           notePayment(`Neue Hallen für „${factory.name}“`, -cost);
           factory.expansionQuartersRemaining = offer.quarters;
+          manualOverrideKeys.add(`factory_size:${factory.id}`);
         }
         break;
       }
@@ -822,73 +815,44 @@ function applyPlayerCommandsInternal(
           cashDeltaUsd -= cost;
           notePayment(`Neue Schicht in „${factory.name}“ angelernt`, -cost);
           factory.shifts = shifts;
+          manualOverrideKeys.add(`factory_size:${factory.id}`);
           syncFactoryFigures(factory);
-          factory.targetProductionUnits = Math.min(
-            factory.targetProductionUnits,
-            factory.capacityPerQuarter
-          );
+          const fitting = fitToCapacity(getPlantOrders(factory), factory.capacityPerQuarter);
+          setPlantOrders(factory, fitting, player.models);
         }
         break;
       }
 
-      case 'assignFactoryModel': {
-        const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
-        if (factory) {
-          const oldModel = factory.assignedModelId
-            ? player.models.find((m) => m.id === factory.assignedModelId)
-            : undefined;
-          const newModel = cmd.payload.modelId
-            ? player.models.find((m) => m.id === cmd.payload.modelId)
-            : undefined;
-          const sameFamily = Boolean(
-            oldModel &&
-              newModel &&
-              (oldModel.parentModelId ?? oldModel.id) === (newModel.parentModelId ?? newModel.id)
-          );
-          const switchingExistingModel =
-            factory.assignedModelId !== null &&
-            cmd.payload.modelId !== null &&
-            factory.assignedModelId !== cmd.payload.modelId &&
-            factory.status === 'active' &&
-            !sameFamily;
-          factory.assignedModelId = cmd.payload.modelId;
-          if (cmd.payload.modelId === null) {
-            factory.targetProductionUnits = 0;
-            factory.variantProductionSplit = undefined;
-          } else {
-            // A freshly assigned plant starts at full capacity instead of silently building nothing
-            if (factory.targetProductionUnits <= 0) {
-              factory.targetProductionUnits = factory.capacityPerQuarter;
-            }
-            if (!sameFamily) {
-              factory.variantProductionSplit = undefined;
-            }
-            if (switchingExistingModel) {
-              factory.status = 'retooling';
-              factory.quartersRemaining = FACTORY_TIERS[factory.tier].retoolQuarters;
-            }
-          }
-          manualOverrideKeys.add(`factory_model:${factory.id}`);
-        }
-        break;
-      }
-
-      case 'setFactoryProduction': {
-        const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
-        if (factory) {
-          factory.targetProductionUnits = Math.max(
-            0,
-            Math.min(factory.capacityPerQuarter, Math.round(cmd.payload.targetUnits))
-          );
-          manualOverrideKeys.add(`factory_prod:${factory.id}`);
-        }
-        break;
-      }
-
+      case 'setFactoryOrders':
+      case 'assignFactoryModel':
+      case 'setFactoryProduction':
       case 'setFactoryVariantSplit': {
         const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
-        if (factory) {
-          factory.variantProductionSplit = { ...cmd.payload.splits };
+        if (!factory) break;
+        let wanted = resolveWantedOrders(cmd, factory, player.models);
+        let plan = planPlantOrders(factory, wanted, player.models);
+        const discount = getBuildingDiscount(player, currentQ, dataset);
+        const costUsd = Math.round(plan.setupCostUsd * (1 - discount));
+        const label = `Neue Linie in „${factory.name}“`;
+        if (costUsd > 0 && !canAfford(costUsd, label)) {
+          const existing = getPlantOrders(factory).map((o) => getFamilyId(o.modelId, player.models));
+          wanted = wanted.filter((o) => existing.includes(getFamilyId(o.modelId, player.models)));
+          plan = planPlantOrders(factory, wanted, player.models);
+        } else if (costUsd > 0) {
+          player.cashUsd -= costUsd;
+          cashDeltaUsd -= costUsd;
+          notePayment(label, -costUsd);
+        }
+        for (const modelId of plan.rejectedModelIds) {
+          const name = player.models.find((m) => m.id === modelId)?.name ?? modelId;
+          rejectedCommands.push(`Keine Linie frei: „${factory.name}“ kann „${name}“ nicht bauen.`);
+        }
+        setPlantOrders(factory, plan.orders, player.models);
+        if (cmd.type !== 'setFactoryProduction') {
+          manualOverrideKeys.add(`factory_model:${factory.id}`);
+        }
+        if (cmd.type === 'setFactoryOrders' || cmd.type === 'setFactoryProduction') {
+          manualOverrideKeys.add(`factory_prod:${factory.id}`);
         }
         break;
       }
@@ -962,8 +926,12 @@ function applyPlayerCommandsInternal(
       }
 
       case 'setBudgets': {
+        const marketingBudgetUsd = Math.max(0, Math.round(cmd.payload.marketingBudgetUsd));
+        if (marketingBudgetUsd !== player.marketingBudgetUsd) {
+          manualOverrideKeys.add('marketing_budget');
+        }
         player.rdBudgetUsd = Math.max(0, Math.round(cmd.payload.rdBudgetUsd));
-        player.marketingBudgetUsd = Math.max(0, Math.round(cmd.payload.marketingBudgetUsd));
+        player.marketingBudgetUsd = marketingBudgetUsd;
         player.marketingFocus = cmd.payload.marketingFocus;
         manualOverrideKeys.add('rd_budget');
         break;
@@ -972,6 +940,13 @@ function applyPlayerCommandsInternal(
       case 'hireManager': {
         const arch = dataset.managers.find((m) => m.id === cmd.payload.archetypeId);
         if (arch && arch.availableFromYear <= state.date.year) {
+          const minPrestige = MIN_PRESTIGE_TO_HIRE[arch.tier];
+          if (player.globalImage.prestige < minPrestige) {
+            rejectedCommands.push(
+              `${arch.title} sagt ab: Ihre Marke braucht dafür ein Prestige von ${minPrestige}.`
+            );
+            break;
+          }
           player.managers[arch.role] = {
             role: arch.role,
             archetypeId: arch.id,
@@ -1333,15 +1308,10 @@ export function stepQuarter(
   }
 
   // Stage 3: Smart Automation (4 Department Managers)
-  const cashBeforeManagersUsd = nextState.playerCompany.cashUsd;
-  const managerActionLogs = executeManagers(nextState, manualOverrideKeys, dataset);
-  const managerCashDeltaUsd = nextState.playerCompany.cashUsd - cashBeforeManagersUsd;
-  if (managerCashDeltaUsd !== 0) {
-    oneOffPayments.push({
-      label: 'Kredittilgung durch die Finanzleitung',
-      amountUsd: managerCashDeltaUsd,
-      inResult: false,
-    });
+  const managerTurn = executeManagers(nextState, manualOverrideKeys, dataset);
+  const managerActionLogs = managerTurn.logs;
+  for (const { label, amountUsd } of managerTurn.payments) {
+    oneOffPayments.push({ label, amountUsd: -amountUsd, inResult: false });
   }
 
   // Stage 4: AI Competitor Moves

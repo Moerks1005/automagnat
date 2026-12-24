@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  BODY_STYLE_MAP,
   COMMODITY_MAP,
   REGION_MAP,
   STATIC_DATASET,
@@ -23,9 +22,15 @@ import {
   computeShiftChangeCostUsd,
   getExpansionOffer,
   getTierUpgradeOffer,
-  syncFactoryFigures,
   type FactoryShifts,
 } from '../../engine/factoryTiers';
+import {
+  fitToCapacity,
+  getMaxLines,
+  getPlantOrders,
+  isPlantOrderCommand,
+} from '../../engine/productionLines';
+import { getBuildingDiscount } from '../../engine/modules/managerSkill';
 import {
   computeLearningFactor,
   computePurchasingFactor,
@@ -38,7 +43,7 @@ import {
 } from '../../engine/modules/shipping';
 import type { PlayerCommand } from '../../engine/types/commands';
 import type { CommodityId, FactoryTierId } from '../../engine/types/dataSchemas';
-import type { FactoryState, VehicleModel } from '../../engine/types/gameState';
+import type { FactoryState, ProductionOrder, VehicleModel } from '../../engine/types/gameState';
 import { resolveRegionName, resolveSupplierName } from '../../storage/namePackService';
 import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
@@ -50,12 +55,18 @@ import {
   PlantGroupCard,
   getFactoryImage,
   getFactoryStatusInfo,
-  type PlannedPlant,
   type PlantGroup,
 } from '../components/PlantGroupCard';
+import { PlantOrdersEditor } from '../components/PlantOrdersEditor';
 import { PlantGrowthCard } from '../components/PlantGrowthCard';
 import { Term } from '../components/Term';
 import { WorkforceCard } from '../components/WorkforceCard';
+import {
+  addModelToOrders,
+  countUsedLines,
+  planPlant,
+  type PlannedPlant,
+} from '../lib/plantPlan';
 import {
   countStock,
   splitUnitsByCapacity,
@@ -144,103 +155,19 @@ export const ProductionTab: React.FC = () => {
   const currentYear = gameState?.date.year ?? 1900;
   const currentEra = getEraForYear(currentYear);
 
-  const cooDiscount = useMemo(() => {
-    if (!gameState) return 0;
-    const prodMgr = gameState.playerCompany.managers.production;
-    if (!prodMgr || !prodMgr.enabled) return 0;
-    const arch = STATIC_DATASET.managers.find((m) => m.id === prodMgr.archetypeId);
-    if (arch && arch.perkEffect.metric === 'retooling_discount') {
-      return Math.max(0, Math.min(0.25, arch.perkEffect.value));
-    }
-    return 0;
-  }, [gameState]);
+  const cooDiscount = gameState
+    ? getBuildingDiscount(
+        gameState.playerCompany,
+        gameState.date.totalQuartersElapsed,
+        STATIC_DATASET
+      )
+    : 0;
 
-  const effectiveFactories = useMemo(() => {
+  const plannedPlants = useMemo<PlannedPlant[]>(() => {
     if (!gameState) return [];
-    const modelMap = new Map(gameState.playerCompany.models.map((m) => [m.id, m]));
-    return gameState.playerCompany.factories.map((plant) => {
-      // Shifts take effect right away, so all figures below already include a planned change
-      const fac = { ...plant };
-      let isExpansionQueued = false;
-      for (const cmd of pendingCommands) {
-        if (cmd.type === 'setFactoryShifts' && cmd.payload.factoryId === plant.id) {
-          fac.shifts = cmd.payload.shifts;
-          syncFactoryFigures(fac);
-        } else if (cmd.type === 'expandFactory' && cmd.payload.factoryId === plant.id) {
-          isExpansionQueued = true;
-        }
-      }
-      let effectiveAssignedModelId = fac.assignedModelId;
-      let effectiveTargetUnits = fac.targetProductionUnits;
-      let effectiveAllocations = { ...fac.exportAllocations };
-      let effectiveVariantSplit: Record<string, number> | undefined = fac.variantProductionSplit
-        ? { ...fac.variantProductionSplit }
-        : undefined;
-      let queuedUpgradeTier: FactoryTierId | null = null;
-      let queuedModelSwitch = false;
-
-      for (const cmd of pendingCommands) {
-        if (cmd.type === 'assignFactoryModel' && cmd.payload.factoryId === fac.id) {
-          const prevM = effectiveAssignedModelId ? modelMap.get(effectiveAssignedModelId) : undefined;
-          const nextM = cmd.payload.modelId ? modelMap.get(cmd.payload.modelId) : undefined;
-          const sameFamily = Boolean(
-            prevM &&
-              nextM &&
-              (prevM.parentModelId ?? prevM.id) === (nextM.parentModelId ?? nextM.id)
-          );
-          effectiveAssignedModelId = cmd.payload.modelId;
-          // A newly assigned plant runs at full capacity unless told otherwise
-          if (cmd.payload.modelId !== null && effectiveTargetUnits === 0) {
-            effectiveTargetUnits = fac.capacityPerQuarter;
-          }
-          if (cmd.payload.modelId === null) {
-            effectiveTargetUnits = 0;
-            effectiveVariantSplit = undefined;
-          } else if (!sameFamily) {
-            effectiveVariantSplit = undefined;
-          }
-          queuedModelSwitch = cmd.payload.modelId !== fac.assignedModelId;
-        } else if (cmd.type === 'setFactoryProduction' && cmd.payload.factoryId === fac.id) {
-          effectiveTargetUnits = cmd.payload.targetUnits;
-        } else if (cmd.type === 'setFactoryVariantSplit' && cmd.payload.factoryId === fac.id) {
-          effectiveVariantSplit = { ...cmd.payload.splits };
-        } else if (cmd.type === 'setExportAllocations' && cmd.payload.factoryId === fac.id) {
-          effectiveAllocations = { ...cmd.payload.allocations };
-        } else if (cmd.type === 'upgradeFactory' && cmd.payload.factoryId === fac.id) {
-          queuedUpgradeTier = cmd.payload.targetTier;
-        }
-      }
-
-      const oldModel = fac.assignedModelId ? modelMap.get(fac.assignedModelId) : undefined;
-      const newModel = effectiveAssignedModelId ? modelMap.get(effectiveAssignedModelId) : undefined;
-      const sameFamily = Boolean(
-        oldModel &&
-          newModel &&
-          (oldModel.parentModelId ?? oldModel.id) === (newModel.parentModelId ?? newModel.id)
-      );
-
-      const willRetoolOnModelSwitch =
-        queuedModelSwitch &&
-        fac.status === 'active' &&
-        fac.assignedModelId !== null &&
-        effectiveAssignedModelId !== null &&
-        fac.assignedModelId !== effectiveAssignedModelId &&
-        !sameFamily;
-
-      return {
-        base: fac,
-        plant,
-        isExpansionQueued,
-        effectiveAssignedModelId,
-        effectiveTargetUnits: Math.min(effectiveTargetUnits, fac.capacityPerQuarter),
-        effectiveAllocations,
-        effectiveVariantSplit,
-        queuedUpgradeTier,
-        queuedModelSwitch,
-        willRetoolOnModelSwitch,
-      };
-    });
-  }, [gameState, pendingCommands]);
+    const { factories, models } = gameState.playerCompany;
+    return factories.map((plant) => planPlant(plant, pendingCommands, models, cooDiscount));
+  }, [gameState, pendingCommands, cooDiscount]);
 
   const queuedFactoryBuilds = useMemo(() => {
     return pendingCommands
@@ -276,8 +203,8 @@ export const ProductionTab: React.FC = () => {
         delta -= cmd.payload.amountUsd;
       }
     }
-    return delta;
-  }, [gameState, pendingCommands, cooDiscount]);
+    return delta - plannedPlants.reduce((sum, p) => sum + p.setupCostUsd, 0);
+  }, [gameState, pendingCommands, plannedPlants, cooDiscount]);
 
   if (!gameState) return null;
 
@@ -297,29 +224,30 @@ export const ProductionTab: React.FC = () => {
     0
   );
 
-  const selectedEntry =
-    effectiveFactories.find((f) => f.base.id === selectedFactoryId) ?? null;
+  const selectedEntry = plannedPlants.find((p) => p.plant.id === selectedFactoryId) ?? null;
   const selectedFactory = selectedEntry?.base ?? null;
-
-  const assignedModel = selectedEntry?.effectiveAssignedModelId
-    ? playerCompany.models.find((m) => m.id === selectedEntry.effectiveAssignedModelId) ?? null
-    : null;
+  const selectedModels = (selectedEntry?.orders ?? [])
+    .map((order) => playerCompany.models.find((m) => m.id === order.modelId))
+    .filter((m): m is VehicleModel => m !== undefined);
 
   const availableModels = playerCompany.models.filter((m) => m.status !== 'discontinued');
 
   const nameRegion = (id: string) =>
     resolveRegionName(id, activePack, REGION_MAP.get(id)?.defaultName ?? id);
 
-  // One card per model, idle plants first because they cost money without earning any
+  // One card per model, idle plants first because they cost money without earning any.
+  // A plant with several models gets a card of its own.
   const plantGroups: PlantGroup[] = [];
-  for (const entry of effectiveFactories) {
-    const model =
-      playerCompany.models.find((m) => m.id === entry.effectiveAssignedModelId) ?? null;
-    const group = plantGroups.find((g) => g.model?.id === model?.id);
-    if (group) group.plants.push(entry);
-    else plantGroups.push({ model, plants: [entry] });
+  for (const planned of plannedPlants) {
+    const models = planned.orders
+      .map((order) => playerCompany.models.find((m) => m.id === order.modelId))
+      .filter((m): m is VehicleModel => m !== undefined);
+    const key = models.length > 1 ? planned.plant.id : (models[0]?.id ?? 'idle');
+    const group = plantGroups.find((g) => g.key === key);
+    if (group) group.plants.push(planned);
+    else plantGroups.push({ key, models, plants: [planned] });
   }
-  plantGroups.sort((a, b) => Number(a.model !== null) - Number(b.model !== null));
+  plantGroups.sort((a, b) => Number(a.models.length > 0) - Number(b.models.length > 0));
 
   const openBuildSheet = () => {
     const defaultRegion = playerCompany.homeRegionId || STATIC_DATASET.regions[0].id;
@@ -339,59 +267,55 @@ export const ProductionTab: React.FC = () => {
     setSelectedFactoryId(factoryId);
   };
 
-  const handleAssignModel = (factory: FactoryState, modelId: string | null) => {
-    if (modelId === factory.assignedModelId) {
-      upsertCommand(
-        (c) => c.type === 'assignFactoryModel' && c.payload.factoryId === factory.id,
-        null
-      );
-      return;
-    }
-    upsertCommand(
-      (c) => c.type === 'assignFactoryModel' && c.payload.factoryId === factory.id,
-      { type: 'assignFactoryModel', payload: { factoryId: factory.id, modelId } }
-    );
-  };
-
-  const handleProductionTargetChange = (factory: FactoryState, targetUnits: number) => {
-    const clamped = Math.max(0, Math.min(factory.capacityPerQuarter, Math.round(targetUnits)));
-    const hasQueuedAssignment = useGameStore
+  const findOrderCommand = (factoryId: string) =>
+    useGameStore
       .getState()
-      .pendingCommands.some(
-        (c) => c.type === 'assignFactoryModel' && c.payload.factoryId === factory.id
-      );
-    if (clamped === factory.targetProductionUnits && !hasQueuedAssignment) {
-      upsertCommand(
-        (c) => c.type === 'setFactoryProduction' && c.payload.factoryId === factory.id,
-        null
-      );
-      return;
-    }
+      .pendingCommands.find((c) => isPlantOrderCommand(c) && c.payload.factoryId === factoryId);
+
+  const setOrders = (plant: FactoryState, orders: ProductionOrder[]) => {
+    const current = getPlantOrders(plant);
+    const isUnchanged =
+      orders.length === current.length &&
+      current.every((c) => orders.some((o) => o.modelId === c.modelId && o.units === c.units));
     upsertCommand(
-      (c) => c.type === 'setFactoryProduction' && c.payload.factoryId === factory.id,
-      { type: 'setFactoryProduction', payload: { factoryId: factory.id, targetUnits: clamped } }
+      (c) => isPlantOrderCommand(c) && c.payload.factoryId === plant.id,
+      isUnchanged
+        ? null
+        : {
+            type: 'setFactoryOrders',
+            payload: {
+              factoryId: plant.id,
+              orders: orders.map(({ modelId, units }) => ({ modelId, units })),
+            },
+          }
     );
   };
 
-  const setGroupUnits = (plants: PlannedPlant[], units: number) => {
+  const handleSetUnits = (planned: PlannedPlant, modelId: string, units: number) =>
+    setOrders(
+      planned.plant,
+      planned.orders.map((o) => (o.modelId === modelId ? { ...o, units } : o))
+    );
+
+  const setGroupUnits = (plants: PlannedPlant[], modelId: string, units: number) => {
     const shares = splitUnitsByCapacity(
       units,
       plants.map((p) => p.base.capacityPerQuarter)
     );
-    plants.forEach((plant, i) => handleProductionTargetChange(plant.base, shares[i]));
+    plants.forEach((planned, i) => handleSetUnits(planned, modelId, shares[i]));
   };
 
-  // A new assignment starts with what will probably sell. Without a forecast it stays at full
-  // capacity, and an amount the player has chosen in the meantime is never overwritten.
-  const planUnitsForNewAssignment = async (modelId: string, plants: PlannedPlant[]) => {
-    const plantIds = new Set(plants.map((p) => p.base.id));
-    const hasChosenUnits = () =>
-      useGameStore
-        .getState()
-        .pendingCommands.some(
-          (c) => c.type === 'setFactoryProduction' && plantIds.has(c.payload.factoryId)
-        );
-    if (hasChosenUnits()) return;
+  const countUnitsElsewhere = (modelId: string, plants: PlannedPlant[]) =>
+    plannedPlants
+      .filter((p) => !plants.includes(p))
+      .flatMap((p) => p.orders)
+      .reduce((sum, order) => sum + (order.modelId === modelId ? order.units : 0), 0);
+
+  /** Cars of a model these plants should build to meet the forecast, or null without a forecast */
+  const suggestUnits = async (
+    modelId: string,
+    plants: PlannedPlant[]
+  ): Promise<number | null> => {
     try {
       const { points } = await simWorkerClient.forecastModelSales({
         state: gameState,
@@ -399,44 +323,115 @@ export const ProductionTab: React.FC = () => {
         modelId,
         priceFactors: [1],
       });
-      const latest = useGameStore.getState();
-      const isStillPlanned = latest.pendingCommands.some(
-        (c) =>
-          c.type === 'assignFactoryModel' &&
-          plantIds.has(c.payload.factoryId) &&
-          c.payload.modelId === modelId
-      );
-      if (!points[0] || !isStillPlanned || hasChosenUnits()) return;
-      const capacity = plants.reduce((sum, p) => sum + p.base.capacityPerQuarter, 0);
-      const units = suggestProductionUnits(
+      if (!points[0]) return null;
+      return suggestProductionUnits(
         points[0],
-        countStock(gameState.playerCompany, modelId),
-        capacity
+        countStock(playerCompany, modelId) + countUnitsElsewhere(modelId, plants),
+        plants.reduce((sum, p) => sum + p.base.capacityPerQuarter, 0)
       );
-      if (units > 0) setGroupUnits(plants, units);
     } catch {
       // The hint below the slider still warns about too many cars
+      return null;
     }
   };
 
-  const handleVariantSplitChange = (
-    factory: FactoryState,
-    currentSplits: Record<string, number>,
-    variantId: string,
-    weight: number
+  // A new assignment starts with what will probably sell. Without a forecast it keeps its first
+  // amount, and an amount the player has chosen in the meantime is never overwritten.
+  const refineWithForecast = async (
+    modelId: string,
+    plants: PlannedPlant[],
+    apply: (units: number) => void
   ) => {
-    const nextSplits: Record<string, number> = {
-      ...currentSplits,
-      [variantId]: Math.max(0, Math.min(100, Math.round(weight))),
-    };
-    upsertCommand(
-      (c) => c.type === 'setFactoryVariantSplit' && c.payload.factoryId === factory.id,
-      {
-        type: 'setFactoryVariantSplit',
-        payload: { factoryId: factory.id, splits: nextSplits },
-      }
+    const planned = plants.map((p) => findOrderCommand(p.plant.id));
+    const units = await suggestUnits(modelId, plants);
+    const isStillPlanned = plants.every((p, i) => findOrderCommand(p.plant.id) === planned[i]);
+    if (units && isStillPlanned) apply(units);
+  };
+
+  const handleAssignGroup = (plants: PlannedPlant[], modelId: string | null) => {
+    const assign = (unitsPerPlant: number[]) =>
+      plants.forEach(({ plant }, i) =>
+        setOrders(plant, modelId ? [{ modelId, units: unitsPerPlant[i] }] : [])
+      );
+    const capacities = plants.map((p) => p.base.capacityPerQuarter);
+    assign(plants.map((p, i) => p.plannedUnits || capacities[i]));
+    if (!modelId) return;
+    void refineWithForecast(modelId, plants, (units) =>
+      assign(splitUnitsByCapacity(units, capacities))
     );
   };
+
+  const handleReplaceModel = (
+    planned: PlannedPlant,
+    modelId: string,
+    nextModelId: string | null
+  ) => {
+    if (nextModelId && planned.orders.length === 1) {
+      handleAssignGroup([planned], nextModelId);
+      return;
+    }
+    setOrders(
+      planned.plant,
+      nextModelId
+        ? planned.orders.map((o) =>
+            o.modelId === modelId ? { modelId: nextModelId, units: o.units } : o
+          )
+        : planned.orders.filter((o) => o.modelId !== modelId)
+    );
+  };
+
+  const handleAddModel = (planned: PlannedPlant, modelId: string) => {
+    const add = (wantedUnits?: number) =>
+      setOrders(
+        planned.plant,
+        addModelToOrders(planned.orders, modelId, planned.base.capacityPerQuarter, wantedUnits)
+      );
+    add();
+    void refineWithForecast(modelId, [planned], add);
+  };
+
+  const handleSplitByDemand = async (planned: PlannedPlant) => {
+    const before = findOrderCommand(planned.plant.id);
+    const suggestions = await Promise.all(
+      planned.orders.map((order) =>
+        playerCompany.models.some((m) => m.id === order.modelId && m.status !== 'in_rd')
+          ? suggestUnits(order.modelId, [planned])
+          : null
+      )
+    );
+    if (findOrderCommand(planned.plant.id) !== before) return;
+    const wanted = planned.orders.map((o, i) => ({ ...o, units: suggestions[i] ?? o.units }));
+    setOrders(planned.plant, fitToCapacity(wanted, planned.base.capacityPerQuarter));
+  };
+
+  const renderOrdersEditor = (planned: PlannedPlant) => (
+    <PlantOrdersEditor
+      planned={planned}
+      models={availableModels}
+      costDiscount={cooDiscount}
+      availableCashUsd={projectedCash}
+      onSetUnits={(modelId, units) => handleSetUnits(planned, modelId, units)}
+      onReplaceModel={(modelId, nextId) => handleReplaceModel(planned, modelId, nextId)}
+      onAddModel={(modelId) => handleAddModel(planned, modelId)}
+      onDistributeByDemand={() => void handleSplitByDemand(planned)}
+      renderDemandHint={(order) => {
+        const model = playerCompany.models.find((m) => m.id === order.modelId);
+        if (model?.status !== 'active' || planned.base.status !== 'active') return null;
+        const freeUnits = planned.base.capacityPerQuarter - planned.plannedUnits;
+        return (
+          <DemandHint
+            gameState={gameState}
+            commands={pendingCommands}
+            modelId={order.modelId}
+            capacity={order.units + freeUnits}
+            targetUnits={order.units}
+            elsewhereUnits={countUnitsElsewhere(order.modelId, [planned])}
+            onApply={(units) => handleSetUnits(planned, order.modelId, units)}
+          />
+        );
+      }}
+    />
+  );
 
   const handleExportWeightChange = (
     factory: FactoryState,
@@ -458,19 +453,22 @@ export const ProductionTab: React.FC = () => {
 
   const handleDistributeByDemand = (
     factory: FactoryState,
-    model: VehicleModel | null
+    models: VehicleModel[]
   ) => {
     const nextAlloc: Record<string, number> = {};
     const candidates = STATIC_DATASET.regions.filter((r) => {
       if (r.id === factory.regionId) return true;
-      if (!model) return false;
-      const enabled = model.regionalSalesEnabled[r.id] !== false;
-      const banned = model.complianceByRegion[r.id]?.status === 'banned';
       const presence = playerCompany.dealerPresence[r.id] ?? 0;
-      const isWorthIt =
-        computeExportProfitRatio(model, factory.regionId, r.id, gameState, STATIC_DATASET) >=
-        MIN_EXPORT_PROFIT_RATIO;
-      return enabled && !banned && presence >= 0.05 && isWorthIt;
+      return (
+        presence >= 0.05 &&
+        models.some(
+          (model) =>
+            model.regionalSalesEnabled[r.id] !== false &&
+            model.complianceByRegion[r.id]?.status !== 'banned' &&
+            computeExportProfitRatio(model, factory.regionId, r.id, gameState, STATIC_DATASET) >=
+              MIN_EXPORT_PROFIT_RATIO
+        )
+      );
     });
 
     const scores = candidates.map((r) => {
@@ -510,6 +508,9 @@ export const ProductionTab: React.FC = () => {
         ? null
         : { type: 'setFactoryShifts', payload: { factoryId: plant.id, shifts } }
     );
+    // Orders are limited by the capacity at their turn, so they have to follow the shifts
+    const orderCommand = findOrderCommand(plant.id);
+    if (orderCommand) upsertCommand((c) => c === orderCommand, orderCommand);
   };
 
   const handleToggleExpansion = (plant: FactoryState, isQueued: boolean) => {
@@ -547,21 +548,25 @@ export const ProductionTab: React.FC = () => {
   const exportRegionRows = useMemo(() => {
     if (!selectedFactory || !selectedEntry) return [];
     const factoryRegion = REGION_MAP.get(selectedFactory.regionId);
-    const alloc = selectedEntry.effectiveAllocations;
+    const alloc = selectedEntry.exportAllocations;
     const totalWeight = Object.values(alloc).reduce((s, v) => s + Math.max(0, v), 0);
-    const unitCostRef = assignedModel?.unitCostUsd ?? 650;
+    const unitCostRef =
+      selectedModels.length > 0
+        ? selectedModels.reduce((sum, m) => sum + m.unitCostUsd, 0) / selectedModels.length
+        : 650;
 
     return STATIC_DATASET.regions
       .map((region) => {
         const isLocal = region.id === selectedFactory.regionId;
-        const isEnabledForModel = assignedModel
-          ? assignedModel.regionalSalesEnabled[region.id] !== false
-          : isLocal;
+        const isEnabledForModel =
+          selectedModels.length > 0
+            ? selectedModels.some((m) => m.regionalSalesEnabled[region.id] !== false)
+            : isLocal;
         const weight = Math.max(0, alloc[region.id] ?? 0);
         const sharePct = totalWeight > 0 ? Math.round((weight / totalWeight) * 100) : 0;
         const estUnits =
           totalWeight > 0
-            ? Math.round((selectedEntry.effectiveTargetUnits * weight) / totalWeight)
+            ? Math.round((selectedEntry.plannedUnits * weight) / totalWeight)
             : 0;
 
         const freightPerUnit =
@@ -569,11 +574,15 @@ export const ProductionTab: React.FC = () => {
         const importTariffPct = getImportTariffPct(selectedFactory.regionId, region.id, gameState);
         const tariffPerUnit = Math.round(unitCostRef * (importTariffPct / 100));
 
-        const compliance = assignedModel?.complianceByRegion[region.id];
+        const statuses = selectedModels.map((m) => m.complianceByRegion[region.id]?.status);
+        const complianceStatus = (['banned', 'penalized'] as const).find((status) =>
+          statuses.includes(status)
+        );
         const dealerPct = Math.round((playerCompany.dealerPresence[region.id] ?? 0) * 100);
-        const stock = assignedModel
-          ? playerCompany.regionalInventory[region.id]?.[assignedModel.id] ?? 0
-          : 0;
+        const stock = selectedModels.reduce(
+          (sum, m) => sum + (playerCompany.regionalInventory[region.id]?.[m.id] ?? 0),
+          0
+        );
 
         return {
           region,
@@ -587,7 +596,7 @@ export const ProductionTab: React.FC = () => {
           tariffPerUnit,
           importTariffPct,
           totalLogisticsPerUnit: freightPerUnit + tariffPerUnit,
-          complianceStatus: compliance?.status ?? 'compliant',
+          complianceStatus: complianceStatus ?? 'compliant',
           dealerPct,
           stock,
         };
@@ -604,7 +613,7 @@ export const ProductionTab: React.FC = () => {
   }, [
     selectedFactory,
     selectedEntry,
-    assignedModel,
+    selectedModels,
     gameState.regionStates,
     playerCompany.dealerPresence,
     playerCompany.regionalInventory,
@@ -669,41 +678,41 @@ export const ProductionTab: React.FC = () => {
       )}
 
       <div className="space-y-3">
-        {plantGroups.map((group) => (
-          <PlantGroupCard
-            key={group.model?.id ?? 'idle'}
-            group={group}
-            models={availableModels}
-            nameRegion={nameRegion}
-            onSelectPlant={handleSelectFactory}
-            onSetLoad={(loadPct) => {
-              for (const entry of group.plants) {
-                handleProductionTargetChange(
-                  entry.base,
-                  (entry.base.capacityPerQuarter * loadPct) / 100
-                );
+        {plantGroups.map((group) => {
+          const model = group.models[0] ?? null;
+          return (
+            <PlantGroupCard
+              key={group.key}
+              group={group}
+              models={availableModels}
+              nameRegion={nameRegion}
+              onSelectPlant={handleSelectFactory}
+              onSetLoad={(loadPct) => {
+                if (!model) return;
+                for (const planned of group.plants) {
+                  const units = Math.round((planned.base.capacityPerQuarter * loadPct) / 100);
+                  handleSetUnits(planned, model.id, units);
+                }
+              }}
+              onAssignModel={(modelId) => handleAssignGroup(group.plants, modelId)}
+              editor={group.plants.length === 1 ? renderOrdersEditor(group.plants[0]) : undefined}
+              demandHint={
+                model?.status === 'active' &&
+                group.plants.some((p) => p.base.status === 'active') ? (
+                  <DemandHint
+                    gameState={gameState}
+                    commands={pendingCommands}
+                    modelId={model.id}
+                    capacity={group.plants.reduce((sum, p) => sum + p.base.capacityPerQuarter, 0)}
+                    targetUnits={group.plants.reduce((sum, p) => sum + p.plannedUnits, 0)}
+                    elsewhereUnits={countUnitsElsewhere(model.id, group.plants)}
+                    onApply={(units) => setGroupUnits(group.plants, model.id, units)}
+                  />
+                ) : null
               }
-            }}
-            onAssignModel={(modelId) => {
-              for (const entry of group.plants) handleAssignModel(entry.base, modelId);
-              if (modelId) void planUnitsForNewAssignment(modelId, group.plants);
-            }}
-            demandHint={
-              group.model &&
-              group.model.status === 'active' &&
-              group.plants.some((p) => p.base.status === 'active') ? (
-                <DemandHint
-                  gameState={gameState}
-                  commands={pendingCommands}
-                  modelId={group.model.id}
-                  capacity={group.plants.reduce((sum, p) => sum + p.base.capacityPerQuarter, 0)}
-                  targetUnits={group.plants.reduce((sum, p) => sum + p.effectiveTargetUnits, 0)}
-                  onApply={(units) => setGroupUnits(group.plants, units)}
-                />
-              ) : null
-            }
-          />
-        ))}
+            />
+          );
+        })}
       </div>
 
       {/* Build New Factory CTA */}
@@ -852,24 +861,7 @@ export const ProductionTab: React.FC = () => {
               </div>
             )}
 
-            {/* 1. Modell zuweisen */}
-            <EraCard
-              title="Modell"
-              subtitle="Was dieses Werk baut"
-            >
-              {selectedFactory.assignedModelId === null ? (
-                <div className="mb-3 rounded-[var(--radius-control)] border border-[var(--status-green-border)] bg-[var(--status-green-bg)] px-3 py-2 font-ui text-xs text-[var(--status-green-text)]">
-                  Das Werk ist frei und kann sofort anfangen.
-                </div>
-              ) : (
-                <div className="mb-3 rounded-[var(--radius-control)] border border-[var(--status-yellow-border)] bg-[var(--status-yellow-bg)] px-3 py-2 font-ui text-xs text-[var(--status-yellow-text)]">
-                  Bei einem anderen Modell braucht das Werk eine <Term id="retooling" /> und steht{' '}
-                  <strong>{FACTORY_TIERS[selectedFactory.tier].retoolQuarters} Quartal(e)</strong>{' '}
-                  still. Die Fixkosten von {formatCurrency(selectedFactory.fixedCostPerQuarterUsd)}{' '}
-                  laufen weiter.
-                </div>
-              )}
-
+            <EraCard title="Modelle" subtitle="Was dieses Werk baut">
               {availableModels.length === 0 ? (
                 <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-center">
                   <p className="font-ui text-xs text-[var(--text-muted)]">
@@ -888,84 +880,50 @@ export const ProductionTab: React.FC = () => {
                   </button>
                 </div>
               ) : (
+                renderOrdersEditor(selectedEntry)
+              )}
+            </EraCard>
+
+            {selectedModels.length > 0 && (
+              <EraCard title="Kosten pro Auto" subtitle="Material und Arbeit in diesem Werk">
                 <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => handleAssignModel(selectedFactory, null)}
-                    className={`flex min-h-[44px] w-full items-center justify-between rounded-[var(--radius-control)] border px-3 py-2 text-left font-ui text-xs transition-colors ${
-                      selectedEntry.effectiveAssignedModelId === null
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] font-bold text-[var(--text-primary)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    <span>Kein Modell (Werk im Leerlauf)</span>
-                    {selectedEntry.effectiveAssignedModelId === null && (
-                      <CheckCircle2 className="h-4 w-4 text-[var(--accent-text)]" />
-                    )}
-                  </button>
-
-                  {availableModels.map((model) => {
-                    const isSelected = selectedEntry.effectiveAssignedModelId === model.id;
-                    const existingFacModel = selectedFactory.assignedModelId
-                      ? playerCompany.models.find((m) => m.id === selectedFactory.assignedModelId)
-                      : undefined;
-                    const sameFamilySwitch = Boolean(
-                      existingFacModel &&
-                        (existingFacModel.parentModelId ?? existingFacModel.id) ===
-                          (model.parentModelId ?? model.id)
+                  {selectedModels.map((model) => {
+                    const wageIndex =
+                      gameState.regionStates[selectedFactory.regionId]?.macro.wageIndex ?? 1;
+                    const unitCost = Math.round(
+                      model.unitCostUsd *
+                        (0.65 +
+                          0.35 *
+                            FACTORY_TIERS[selectedFactory.tier].laborMultiplier *
+                            SHIFT_CONFIG[selectedFactory.shifts ?? 1].laborFactor *
+                            Math.max(0.5, wageIndex))
                     );
-                    const willTriggerRetool =
-                      selectedFactory.status === 'active' &&
-                      selectedFactory.assignedModelId !== null &&
-                      selectedFactory.assignedModelId !== model.id &&
-                      !sameFamilySwitch;
-                    const bodyName =
-                      BODY_STYLE_MAP.get(model.bodyStyleId)?.name ?? model.bodyStyleId;
-                    const suppliers = getEffectiveModelSuppliers(
-                      model,
-                      playerCompany.components
-                    );
-
+                    const units =
+                      selectedEntry.orders.find((o) => o.modelId === model.id)?.units ?? 0;
+                    const suppliers = getEffectiveModelSuppliers(model, playerCompany.components);
                     return (
-                      <button
+                      <div
                         key={model.id}
-                        type="button"
-                        onClick={() => handleAssignModel(selectedFactory, model.id)}
-                        className={`flex min-h-[44px] w-full flex-col gap-1 rounded-[var(--radius-control)] border px-3 py-2 text-left transition-colors ${
-                          isSelected
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'
-                        }`}
+                        className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-ui text-[var(--text-secondary)]"
                       >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="font-ui text-sm font-bold text-[var(--text-primary)] truncate">
-                            {model.name}
-                          </span>
-                          <span className="font-mono-num text-xs font-semibold text-[var(--text-primary)]">
-                            {formatCurrency(model.unitCostUsd)} pro Stück
+                        <div className="flex justify-between gap-2 text-sm font-bold text-[var(--text-primary)]">
+                          <span className="min-w-0">{model.name}</span>
+                          <span className="font-mono-num shrink-0">{formatCurrency(unitCost)}</span>
+                        </div>
+                        <div className="mt-1 flex justify-between gap-2">
+                          <span>Zusammen pro Quartal</span>
+                          <span className="font-mono-num font-bold text-[var(--text-primary)]">
+                            {formatCurrency(unitCost * units)}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-ui text-[var(--text-muted)]">
-                          <span>
-                            {bodyName} ·{' '}
-                            {model.status === 'active'
-                              ? 'Serienreif'
-                              : model.status === 'in_rd'
-                                ? 'In Entwicklung'
-                                : 'Wird überarbeitet'}
+                        <div className="mt-1 flex justify-between gap-2">
+                          <Term id="learning" />
+                          <span className="font-mono-num font-bold text-[var(--status-green-text)]">
+                            {formatSavingPct(computeLearningFactor(model.experienceUnits ?? 0))}
                           </span>
-                          {willTriggerRetool ? (
-                            <span className="font-semibold text-[var(--status-yellow-text)]">
-                              +{FACTORY_TIERS[selectedFactory.tier].retoolQuarters} Quartal(e) Umrüstung
-                            </span>
-                          ) : sameFamilySwitch && selectedFactory.assignedModelId !== model.id ? (
-                            <span className="font-semibold text-[var(--status-green-text)]">
-                              0 Q Umrüstung (Modellfamilie)
-                            </span>
-                          ) : null}
                         </div>
                         {suppliers.length > 0 && (
-                          <div className="text-[10px] font-ui text-[var(--text-muted)]">
+                          <div className="mt-1 text-[11px] text-[var(--text-muted)]">
                             Zulieferer:{' '}
                             {suppliers
                               .map((id) =>
@@ -979,176 +937,20 @@ export const ProductionTab: React.FC = () => {
                               .join(', ')}
                           </div>
                         )}
-                      </button>
+                      </div>
                     );
                   })}
-                </div>
-              )}
-            </EraCard>
-
-            {/* 2. Stückzahl-Slider & Varianten-Mix */}
-            <EraCard
-              title="Stückzahl"
-            >
-              {!assignedModel ? (
-                <p className="font-ui text-xs text-[var(--text-muted)]">
-                  Bitte weisen Sie dem Werk zuerst ein Fahrzeugmodell zu.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  <SliderField
-                    label="Zielmenge pro Quartal"
-                    value={selectedEntry.effectiveTargetUnits}
-                    min={0}
-                    max={selectedFactory.capacityPerQuarter}
-                    step={1}
-                    unit=" Stück"
-                    leftLabel="0 Stück"
-                    rightLabel={`${formatNumber(selectedFactory.capacityPerQuarter)} Stück (100 %)`}
-                    onChange={(val) => handleProductionTargetChange(selectedFactory, val)}
-                  />
-
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {[0, 0.5, 0.75, 1].map((pct) => {
-                      const target = Math.round(selectedFactory.capacityPerQuarter * pct);
-                      const isMatch = selectedEntry.effectiveTargetUnits === target;
-                      return (
-                        <button
-                          key={pct}
-                          type="button"
-                          onClick={() => handleProductionTargetChange(selectedFactory, target)}
-                          className={`min-h-[44px] rounded-[var(--radius-control)] border font-mono-num text-xs font-semibold ${
-                            isMatch
-                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {Math.round(pct * 100)}%
-                        </button>
-                      );
-                    })}
+                  <div className="flex justify-between gap-2 px-3 text-xs font-ui text-[var(--text-secondary)]">
+                    <Term id="bulkDiscount" />
+                    <span className="font-mono-num font-bold text-[var(--status-green-text)]">
+                      {formatSavingPct(
+                        computePurchasingFactor(computeQuarterlyOutput(playerCompany))
+                      )}
+                    </span>
                   </div>
-
-                  {(() => {
-                    const familyRootId = assignedModel.parentModelId ?? assignedModel.id;
-                    const familyMembers = playerCompany.models.filter(
-                      (m) =>
-                        (m.status === 'active' || m.status === 'facelift') &&
-                        (m.parentModelId ?? m.id) === familyRootId
-                    );
-                    if (familyMembers.length < 2) return null;
-
-                    const baseSplits: Record<string, number> = {};
-                    const eqWeight = Math.round(100 / familyMembers.length);
-                    for (const fm of familyMembers) {
-                      baseSplits[fm.id] =
-                        selectedEntry.effectiveVariantSplit?.[fm.id] ?? eqWeight;
-                    }
-                    const weightSum = Object.values(baseSplits).reduce((s, v) => s + v, 0);
-
-                    return (
-                      <div className="space-y-2 rounded-[var(--radius-control)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-ui text-xs font-bold text-[var(--text-primary)]">
-                              Varianten-Mix auf dieser Linie
-                            </div>
-                            <div className="font-ui text-[11px] text-[var(--text-secondary)]">
-                              Verteilt die {formatNumber(selectedEntry.effectiveTargetUnits)} Stück ohne Umrüstung auf Basismodell & Varianten.
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2.5">
-                          {familyMembers.map((fm) => {
-                            const w = baseSplits[fm.id] ?? 0;
-                            const sharePct =
-                              weightSum > 0
-                                ? Math.round((w / weightSum) * 100)
-                                : fm.id === assignedModel.id
-                                  ? 100
-                                  : 0;
-                            const estUnits = Math.round(
-                              (selectedEntry.effectiveTargetUnits * sharePct) / 100
-                            );
-                            return (
-                              <SliderField
-                                key={fm.id}
-                                label={`${fm.name}${fm.variantLabel ? ` (${fm.variantLabel})` : ' (Basis)'}`}
-                                value={w}
-                                min={0}
-                                max={100}
-                                step={5}
-                                onChange={(val) =>
-                                  handleVariantSplitChange(
-                                    selectedFactory,
-                                    baseSplits,
-                                    fm.id,
-                                    val
-                                  )
-                                }
-                                formatValue={() => `${sharePct} % (~${estUnits} Stück)`}
-                              />
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {(() => {
-                    const tierCfg = FACTORY_TIERS[selectedFactory.tier];
-                    const wageIndex =
-                      gameState.regionStates[selectedFactory.regionId]?.macro.wageIndex ?? 1;
-                    const effUnitCost = Math.round(
-                      assignedModel.unitCostUsd *
-                        (0.65 +
-                          0.35 *
-                            tierCfg.laborMultiplier *
-                            SHIFT_CONFIG[selectedFactory.shifts ?? 1].laborFactor *
-                            Math.max(0.5, wageIndex))
-                    );
-                    const totalVarCost = effUnitCost * selectedEntry.effectiveTargetUnits;
-                    return (
-                      <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-ui">
-                        <div className="flex justify-between gap-2">
-                          <span className="text-[var(--text-secondary)]">Effektive Stückkosten (Werk):</span>
-                          <span className="font-mono-num font-bold text-[var(--text-primary)]">
-                            {formatCurrency(effUnitCost)} / Stück
-                          </span>
-                        </div>
-                        <div className="mt-1 flex justify-between gap-2">
-                          <span className="text-[var(--text-secondary)]">Variable Produktionskosten:</span>
-                          <span className="font-mono-num font-bold text-[var(--text-primary)]">
-                            {formatCurrency(totalVarCost)} pro Quartal
-                          </span>
-                        </div>
-                        <div className="mt-1 flex justify-between gap-2">
-                          <span className="text-[var(--text-secondary)]">
-                            <Term id="learning" />
-                          </span>
-                          <span className="font-mono-num font-bold text-[var(--status-green-text)]">
-                            {formatSavingPct(
-                              computeLearningFactor(assignedModel.experienceUnits ?? 0)
-                            )}
-                          </span>
-                        </div>
-                        <div className="mt-1 flex justify-between gap-2">
-                          <span className="text-[var(--text-secondary)]">
-                            <Term id="bulkDiscount" />
-                          </span>
-                          <span className="font-mono-num font-bold text-[var(--status-green-text)]">
-                            {formatSavingPct(
-                              computePurchasingFactor(computeQuarterlyOutput(playerCompany))
-                            )}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })()}
                 </div>
-              )}
-            </EraCard>
+              </EraCard>
+            )}
 
             <PlantGrowthCard
               plant={selectedEntry.plant}
@@ -1171,7 +973,7 @@ export const ProductionTab: React.FC = () => {
               headerRight={
                 <button
                   type="button"
-                  onClick={() => handleDistributeByDemand(selectedFactory, assignedModel)}
+                  onClick={() => handleDistributeByDemand(selectedFactory, selectedModels)}
                   className="era-btn era-btn-secondary px-2.5 py-1 text-[11px]"
                 >
                   Automatisch
@@ -1228,13 +1030,13 @@ export const ProductionTab: React.FC = () => {
                               Werksstandort
                             </span>
                           )}
-                          {!row.isEnabledForModel && assignedModel && (
+                          {!row.isEnabledForModel && selectedModels.length > 0 && (
                             <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-ui text-[10px] text-[var(--text-muted)]">
                               Vertrieb aus
                             </span>
                           )}
                         </div>
-                        {assignedModel && (
+                        {selectedModels.length > 0 && (
                           <TrafficBadge
                             status={
                               row.complianceStatus === 'banned'
@@ -1279,7 +1081,7 @@ export const ProductionTab: React.FC = () => {
                           onChange={(val) =>
                             handleExportWeightChange(
                               selectedFactory,
-                              selectedEntry.effectiveAllocations,
+                              selectedEntry.exportAllocations,
                               row.region.id,
                               val
                             )
@@ -1318,6 +1120,12 @@ export const ProductionTab: React.FC = () => {
                       const upgradeCost = Math.round(offer.costUsd * (1 - cooDiscount));
                       const fixedDelta =
                         offer.fixedCostPerQuarterUsd - selectedFactory.fixedCostPerQuarterUsd;
+                      const maxLines = getMaxLines({
+                        tier: tierId,
+                        expansionLevel: offer.expansionLevel,
+                      });
+                      const surplusModels =
+                        countUsedLines(selectedEntry.orders, playerCompany.models) - maxLines;
                       const isQueued = selectedEntry.queuedUpgradeTier === tierId;
                       const canTrigger =
                         unlocked &&
@@ -1360,7 +1168,15 @@ export const ProductionTab: React.FC = () => {
                             </div>
                             <div>
                               Umrüstung: Das Werk steht <strong>{cfg.retoolQuarters} Quartal(e)</strong> still.
+                              Danach hat es Platz für {maxLines} Linien.
                             </div>
+                            {surplusModels > 0 && (
+                              <div>
+                                Für {surplusModels === 1 ? 'ein Modell' : `${surplusModels} Modelle`}{' '}
+                                fehlt dann eine Linie. Behalten werden die Modelle mit den größten
+                                Stückzahlen.
+                              </div>
+                            )}
                           </div>
 
                           <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -1513,6 +1329,11 @@ export const ProductionTab: React.FC = () => {
                     <span>Fix: {formatCurrency(cfg.fixedCostPerQuarterUsd)} pro Quartal</span>
                     <span>Bauzeit: {cfg.buildQuarters} Q</span>
                   </div>
+                  <span className="text-[11px] font-ui text-[var(--text-secondary)]">
+                    {cfg.baseLines === null
+                      ? 'Baut beliebig viele Modelle nebeneinander'
+                      : `Platz für ${cfg.baseLines} Linien mit je einem Modell`}
+                  </span>
                 </button>
               );
             })}

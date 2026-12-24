@@ -29,6 +29,7 @@ import {
   TUNING_FOCUS_META,
   getEraForYear,
 } from '../../data/index';
+import { buildsModel } from '../../engine/productionLines';
 import { computeRacHorsepower } from '../../engine/modules/rd';
 import {
   ENGINE_LAYOUT_PROFILES,
@@ -1313,7 +1314,7 @@ export const RdTab: React.FC = () => {
                           {model.status !== 'discontinued' && (
                             <div className="grid grid-cols-2 gap-2 pt-1">
                               {model.status === 'active' &&
-                                !playerCompany.factories.some((f) => f.assignedModelId === model.id) && (
+                                !playerCompany.factories.some((f) => buildsModel(f, model.id)) && (
                                   <button
                                     type="button"
                                     onClick={() => setActiveTab('production')}

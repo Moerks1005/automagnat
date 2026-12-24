@@ -13,6 +13,8 @@ export interface DemandHintProps {
   modelId: string;
   capacity: number;
   targetUnits: number;
+  /** Cars of this model that other plants will build */
+  elsewhereUnits?: number;
   onApply: (units: number) => void;
 }
 
@@ -23,6 +25,7 @@ export const DemandHint: React.FC<DemandHintProps> = ({
   modelId,
   capacity,
   targetUnits,
+  elsewhereUnits = 0,
   onApply,
 }) => {
   const { forecast } = useModelForecast(gameState, commands, modelId, PLANNED_PRICE_ONLY);
@@ -30,7 +33,7 @@ export const DemandHint: React.FC<DemandHintProps> = ({
   if (!point) return null;
 
   const stock = countStock(gameState.playerCompany, modelId);
-  const suggested = suggestProductionUnits(point, stock, capacity);
+  const suggested = suggestProductionUnits(point, stock + elsewhereUnits, capacity);
   const { low, high } = point.interestedUnits;
   const tooMany = targetUnits > suggested + Math.max(3, suggested * 0.2);
   const tooFew = targetUnits < suggested - Math.max(3, suggested * 0.2);
@@ -47,6 +50,9 @@ export const DemandHint: React.FC<DemandHintProps> = ({
       <p>
         Erwartet werden {formatNumber(low)} bis {formatNumber(high)} Interessenten.
         {stock > 0 ? ` Auf Lager stehen schon ${formatNumber(stock)} Autos.` : ''}
+        {elsewhereUnits > 0
+          ? ` Andere Werke bauen davon schon ${formatNumber(elsewhereUnits)}.`
+          : ''}
         {tooMany ? ' Sie bauen mehr, als sich voraussichtlich verkaufen lässt.' : ''}
       </p>
       {(tooMany || tooFew) && (

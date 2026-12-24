@@ -28,6 +28,11 @@ import {
   computeCreditLimitUsd,
   computeCreditSpreadPct,
 } from '../../engine/modules/finance';
+import {
+  MIN_PRESTIGE_TO_HIRE,
+  computeManagerSkill,
+  getManagerSkill,
+} from '../../engine/modules/managerSkill';
 import { STRATEGIES, describeRivalStrategy } from '../../engine/modules/rivalStrategy';
 import type { PlayerCommand } from '../../engine/types/commands';
 import type { ImageAxis, ManagerRole } from '../../engine/types/dataSchemas';
@@ -42,6 +47,8 @@ import { useGameStore } from '../../store/useGameStore';
 import { useNamePackStore } from '../../store/useNamePackStore';
 import { useUiStore, type CorpSubTab } from '../../store/useUiStore';
 import { BottomSheet } from '../components/BottomSheet';
+import { ManagerDutyPanel } from '../components/ManagerDutyPanel';
+import { ManagerSkillMeter } from '../components/ManagerSkillMeter';
 import { QuarterLedger } from '../components/QuarterLedger';
 import { Term } from '../components/Term';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
@@ -71,12 +78,12 @@ const ROLE_META: Array<{ role: ManagerRole; title: string; subtitle: string }> =
   {
     role: 'sales',
     title: 'Vertriebsleiter',
-    subtitle: 'Preise, Gewinn pro Auto und Rabatte auf alte Lagerware',
+    subtitle: 'Preise, Länder, Händler und Werbung',
   },
   {
     role: 'production',
     title: 'Produktionsleiter',
-    subtitle: 'Stückzahlen, Reserve im Lager und Verteilung auf die Regionen',
+    subtitle: 'Stückzahlen, Modelle, Hallen, Schichten und Verteilung auf die Länder',
   },
   {
     role: 'rd',
@@ -409,6 +416,8 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
       }
     );
   };
+
+  const prestige = gameState.playerCompany.globalImage.prestige;
 
   const handleManualSave = async () => {
     setSaveFeedback(null);
@@ -1232,7 +1241,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
               </p>
             ) : (
               <div className="space-y-1.5">
-                {lastReport.managerActionLogs.slice(0, 12).map((log, idx) => (
+                {lastReport.managerActionLogs.map((log, idx) => (
                   <div
                     key={`${log.role}-${idx}`}
                     className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs font-ui"
@@ -1251,6 +1260,18 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                 ))}
               </div>
             )}
+          </EraCard>
+
+          <EraCard
+            title={`Ihr Prestige: ${Math.round(prestige)}`}
+            subtitle="Es entscheidet, wer für Sie arbeitet und wie gut"
+          >
+            <p className="font-ui text-xs leading-relaxed text-[var(--text-secondary)]">
+              Erfahrene Leute kommen ab Prestige {MIN_PRESTIGE_TO_HIRE.senior}, Spitzenkräfte ab{' '}
+              {MIN_PRESTIGE_TO_HIRE.veteran}. Steigt Ihr Prestige, arbeitet auch die jetzige Leitung
+              besser. Fällt es, macht sie mehr Fehler. Werbung mit Schwerpunkt Prestige, gute Autos
+              und wenige, dafür gut betreute Länder heben es.
+            </p>
           </EraCard>
 
           {/* All 4 Manager Roles */}
@@ -1305,6 +1326,14 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                           <div className="font-mono-num mt-0.5 text-[11px] text-[var(--text-muted)]">
                             Gehalt: {formatCurrency(currentArch.quarterlySalaryUsd)} / Quartal
                           </div>
+                          <ManagerSkillMeter
+                            archetype={currentArch}
+                            skill={getManagerSkill(
+                              gameState.playerCompany,
+                              mgr,
+                              gameState.date.totalQuartersElapsed
+                            )}
+                          />
                         </div>
                       </div>
 
@@ -1363,107 +1392,14 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                           Regeln (Ihre eigenen Entscheidungen gehen vor)
                         </div>
 
-                        {role === 'sales' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleUpdateManagerRules(role, mgr.enabled, {
-                                  ...mgr.rules,
-                                  autoPriceEnabled: !Boolean(mgr.rules.autoPriceEnabled),
-                                })
-                              }
-                              className="era-btn era-btn-secondary w-full justify-between text-xs"
-                            >
-                              <span>Automatische Preisanpassung</span>
-                              <span className="font-mono-num font-bold">
-                                {Boolean(mgr.rules.autoPriceEnabled) ? 'EIN' : 'AUS'}
-                              </span>
-                            </button>
-
-                            <SliderField
-                              label="Zielmarge"
-                              value={Number(mgr.rules.minTargetMarginPct ?? 14)}
-                              min={5}
-                              max={40}
-                              step={1}
-                              unit=" %"
-                              onChange={(val) =>
-                                handleUpdateManagerRules(role, mgr.enabled, {
-                                  ...mgr.rules,
-                                  minTargetMarginPct: val,
-                                })
-                              }
-                            />
-
-                            <SliderField
-                              label="Räumungsrabatt-Schwelle (Lageralter)"
-                              value={Number(mgr.rules.clearanceDiscountThresholdQuarters ?? 2)}
-                              min={1}
-                              max={6}
-                              step={1}
-                              unit=" Q"
-                              onChange={(val) =>
-                                handleUpdateManagerRules(role, mgr.enabled, {
-                                  ...mgr.rules,
-                                  clearanceDiscountThresholdQuarters: val,
-                                })
-                              }
-                            />
-                          </>
-                        )}
-
-                        {role === 'production' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleUpdateManagerRules(role, mgr.enabled, {
-                                  ...mgr.rules,
-                                  autoAdjustVolume: !(mgr.rules.autoAdjustVolume !== false),
-                                })
-                              }
-                              className="era-btn era-btn-secondary w-full justify-between text-xs"
-                            >
-                              <span>Stückzahl automatisch anpassen</span>
-                              <span className="font-mono-num font-bold">
-                                {mgr.rules.autoAdjustVolume !== false ? 'EIN' : 'AUS'}
-                              </span>
-                            </button>
-
-                            <SliderField
-                              label="Produktionspuffer"
-                              value={Number(mgr.rules.safetyBufferPct ?? 15)}
-                              min={0}
-                              max={50}
-                              step={5}
-                              unit=" %"
-                              onChange={(val) =>
-                                handleUpdateManagerRules(role, mgr.enabled, {
-                                  ...mgr.rules,
-                                  safetyBufferPct: val,
-                                })
-                              }
-                            />
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleUpdateManagerRules(role, mgr.enabled, {
-                                  ...mgr.rules,
-                                  autoOptimizeExportRouting: !(
-                                    mgr.rules.autoOptimizeExportRouting !== false
-                                  ),
-                                })
-                              }
-                              className="era-btn era-btn-secondary w-full justify-between text-xs"
-                            >
-                              <span>Export-Routing optimieren</span>
-                              <span className="font-mono-num font-bold">
-                                {mgr.rules.autoOptimizeExportRouting !== false ? 'EIN' : 'AUS'}
-                              </span>
-                            </button>
-                          </>
+                        {(role === 'sales' || role === 'production') && (
+                          <ManagerDutyPanel
+                            role={role}
+                            rules={mgr.rules}
+                            onChange={(rules) =>
+                              handleUpdateManagerRules(role, mgr.enabled, rules)
+                            }
+                          />
                         )}
 
                         {role === 'rd' && (
@@ -1605,7 +1541,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                         className="h-14 w-14 shrink-0 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4] object-contain sm:h-16 sm:w-16"
                       />
                       <div className="font-ui text-xs text-[var(--text-secondary)]">
-                        Posten aktuell unbesetzt. Wähle unten einen passenden Kandidaten, um diesen Bereich zu automatisieren.
+                        Posten aktuell unbesetzt. Wählen Sie unten jemanden aus, der diesen Bereich für Sie übernimmt.
                       </div>
                     </div>
                   )}
@@ -1613,11 +1549,13 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                   {/* Hire / Promote Candidates */}
                   <div className="space-y-2">
                     <div className="font-ui text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                      {mgr ? 'Beförderung / Umbesetzung' : 'Kandidaten einstellen'}
+                      {mgr ? 'Posten neu besetzen' : 'Wer sich bewirbt'}
                     </div>
                     {roleCandidates.map((cand) => {
                       const isCurrent = mgr?.archetypeId === cand.id;
-                      const unlocked = cand.availableFromYear <= gameState.date.year;
+                      const minPrestige = MIN_PRESTIGE_TO_HIRE[cand.tier];
+                      const isKnown = cand.availableFromYear <= gameState.date.year;
+                      const unlocked = isKnown && prestige >= minPrestige;
 
                       return (
                         <div
@@ -1636,9 +1574,11 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                               <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-[var(--text-secondary)]">
                                 {TIER_LABELS[cand.tier]}
                               </span>
-                              {!unlocked && (
+                              {!isCurrent && !unlocked && (
                                 <span className="rounded bg-[var(--status-yellow-bg)] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-[var(--status-yellow-text)]">
-                                  ab {cand.availableFromYear}
+                                  {isKnown
+                                    ? `braucht Prestige ${minPrestige}`
+                                    : `ab ${cand.availableFromYear}`}
                                 </span>
                               )}
                             </div>
@@ -1648,6 +1588,12 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                             <div className="font-mono-num mt-0.5 text-[11px] text-[var(--text-muted)]">
                               {formatCurrency(cand.quarterlySalaryUsd)} / Quartal
                             </div>
+                            {!isCurrent && (
+                              <ManagerSkillMeter
+                                archetype={cand}
+                                skill={computeManagerSkill(cand.tier, prestige)}
+                              />
+                            )}
                           </div>
 
                           <button
@@ -1669,7 +1615,7 @@ export const CorpTab: React.FC<CorpTabProps> = ({ onStartNewGame }) => {
                           >
                             <UserCheck className="h-4 w-4" />
                             <span>
-                              {isCurrent ? 'Aktiv' : mgr ? 'Befördern' : 'Einstellen'}
+                              {isCurrent ? 'Aktiv' : 'Einstellen'}
                             </span>
                           </button>
                         </div>

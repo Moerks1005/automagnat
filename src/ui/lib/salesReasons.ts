@@ -1,5 +1,11 @@
+import {
+  buildsModel,
+  getPlannedUnits,
+  getPlantOrders,
+  getUnitsOfModel,
+} from '../../engine/productionLines';
 import { computeCreditDemandShare, getCarFinance } from '../../engine/modules/carFinance';
-import type { CompanyState, GameState } from '../../engine/types/gameState';
+import type { CompanyState, FactoryState, GameState } from '../../engine/types/gameState';
 import type {
   ModelMarketDiagnostics,
   ModelSalesSummary,
@@ -50,7 +56,7 @@ function explainStock(
   company: CompanyState,
   regionName: string
 ): { reason: string; label: string; target?: GameTarget } {
-  const plants = company.factories.filter((f) => f.assignedModelId === summary.modelId);
+  const plants = company.factories.filter((f) => buildsModel(f, summary.modelId));
   if (plants.length === 0) {
     return { reason: 'Kein Werk baut dieses Modell.', label: 'Werk zuweisen' };
   }
@@ -67,8 +73,18 @@ function explainStock(
       label: 'Verteilung ändern',
     };
   }
-  const target = plants.reduce((sum, f) => sum + f.targetProductionUnits, 0);
-  const capacity = plants.reduce((sum, f) => sum + f.capacityPerQuarter, 0);
+  const isInSetup = (f: FactoryState) =>
+    getPlantOrders(f).some((o) => o.modelId === summary.modelId && Boolean(o.setupQuarters));
+  if (plants.every(isInSetup)) {
+    return { reason: 'Die Linie für dieses Modell wird noch eingerichtet.', label: 'Zum Werk' };
+  }
+  const target = plants.reduce((sum, f) => sum + getUnitsOfModel(f, summary.modelId), 0);
+  // What other models leave free in the same plants
+  const capacity = plants.reduce(
+    (sum, f) =>
+      sum + getUnitsOfModel(f, summary.modelId) + f.capacityPerQuarter - getPlannedUnits(f),
+    0
+  );
   if (target < capacity) {
     return {
       reason: `Zu wenig Autos: Geplant sind ${target.toLocaleString('de-DE')}, möglich wären ${capacity.toLocaleString('de-DE')} pro Quartal.`,
@@ -213,8 +229,7 @@ export function explainModelSales(
   const isProblem = leftover > Math.max(5, summary.unitsSold * 0.25);
   // With more than a quarter's sales unsold, building fewer cars saves the most money
   const plannedUnits = company.factories
-    .filter((f) => f.assignedModelId === summary.modelId)
-    .reduce((sum, f) => sum + f.targetProductionUnits, 0);
+    .reduce((sum, f) => sum + getUnitsOfModel(f, summary.modelId), 0);
   if (leftover > Math.max(5, summary.unitsSold) && plannedUnits > summary.unitsSold) {
     return {
       ...base,

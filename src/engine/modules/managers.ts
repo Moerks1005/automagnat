@@ -1,9 +1,11 @@
 import type { EraDefinition, StaticGameDataset } from '../types/dataSchemas';
 import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
 import type { ManagerActionLog } from '../types/report';
-import { computeFairValuePriceUsd } from './carValue';
-import { MIN_EXPORT_PROFIT_RATIO, computeExportProfitRatio } from './shipping';
-import { applyFaceliftToModel, isInProduction } from './rd';
+import type { DutyContext, ManagerPayment } from './managerDuties';
+import { runProductionDuties } from './managerProduction';
+import { runSalesDuties } from './managerSales';
+import { getManagerSkill } from './managerSkill';
+import { applyFaceliftToModel } from './rd';
 import { createTechProject } from './researchPlan';
 import { isVehicleEquipmentTech } from './techApplication';
 
@@ -48,165 +50,35 @@ function getMissingComplianceTagsForModel(
   return tags;
 }
 
+export interface ManagerTurnResult {
+  logs: ManagerActionLog[];
+  payments: ManagerPayment[];
+}
+
 export function executeManagers(
   state: GameState,
   manualOverrideKeys: Set<string>,
   dataset: StaticGameDataset
-): ManagerActionLog[] {
+): ManagerTurnResult {
   const logs: ManagerActionLog[] = [];
+  const payments: ManagerPayment[] = [];
   const company = state.playerCompany;
   const currentQ = state.date.totalQuartersElapsed;
   const era = resolveEraFromDataset(dataset, state.date.year);
 
-  // 1. Sales Manager (Vertriebsleiter)
-  const salesMgr = company.managers.sales;
-  if (salesMgr && salesMgr.enabled) {
-    const autoPriceEnabled = Boolean(salesMgr.rules.autoPriceEnabled);
-    const minTargetMarginPct = Number(salesMgr.rules.minTargetMarginPct ?? 14);
-    const clearanceThreshold = Number(salesMgr.rules.clearanceDiscountThresholdQuarters ?? 2);
+  // 1. Sales and production; sales goes first, because plants supply the markets it opens
+  const runDuties = (role: 'sales' | 'production', run: (ctx: DutyContext) => void) => {
+    const manager = company.managers[role];
+    if (!manager?.enabled) return;
+    const ownPayments: ManagerPayment[] = [];
+    const skill = getManagerSkill(company, manager, currentQ);
+    run({ state, company, dataset, manager, skill, manualOverrideKeys, logs, payments: ownPayments });
+    payments.push(...ownPayments);
+  };
+  runDuties('sales', runSalesDuties);
+  runDuties('production', runProductionDuties);
 
-    for (const model of company.models) {
-      if (!isInProduction(model)) continue;
-      if (manualOverrideKeys.has(`price:${model.id}:*`)) continue;
-
-      for (const region of dataset.regions) {
-        const regionId = region.id;
-        if (!model.regionalSalesEnabled[regionId]) continue;
-        if (manualOverrideKeys.has(`price:${model.id}:${regionId}`)) continue;
-
-        const currentPrice =
-          model.regionalPrices[regionId] ?? Math.round(model.unitCostUsd * 1.25);
-        const stock = company.regionalInventory[regionId]?.[model.id] ?? 0;
-        const invAge = company.inventoryAgeQuarters[regionId]?.[model.id] ?? 0;
-
-        if (stock > 0 && invAge >= clearanceThreshold) {
-          const minClearancePrice = Math.round(model.unitCostUsd * 1.02);
-          const discounted = Math.max(minClearancePrice, Math.round(currentPrice * 0.93));
-          if (discounted < currentPrice) {
-            model.regionalPrices[regionId] = discounted;
-            logs.push({
-              role: 'sales',
-              message: `Lager-Räumungsrabatt für „${model.name}“ in ${region.defaultName}: $${currentPrice} → $${discounted} (Bestand ${invAge} Q alt).`,
-            });
-          }
-        } else if (autoPriceEnabled) {
-          const penalty = model.complianceByRegion[regionId]?.penaltyPerUnitUsd ?? 0;
-          const minPrice = Math.round(
-            model.unitCostUsd * (1 + minTargetMarginPct / 100) + penalty * 0.5
-          );
-          const worthToBuyers = computeFairValuePriceUsd(company, model, regionId, state, dataset);
-          const targetPrice = Math.max(minPrice, Math.round(worthToBuyers * 0.98));
-
-          if (Math.abs(targetPrice - currentPrice) >= 20) {
-            model.regionalPrices[regionId] = targetPrice;
-            logs.push({
-              role: 'sales',
-              message: `Preis für „${model.name}“ in ${region.defaultName} an den Wert für die Kunden angepasst ($${currentPrice} → $${targetPrice}).`,
-            });
-          }
-        }
-      }
-    }
-  }
-
-  // 2. Production Manager (Produktionsleiter / COO)
-  const prodMgr = company.managers.production;
-  if (prodMgr && prodMgr.enabled) {
-    const autoAdjustVolume = prodMgr.rules.autoAdjustVolume !== false;
-    const safetyBufferPct = Number(prodMgr.rules.safetyBufferPct ?? 15);
-    const autoOptimizeExports = prodMgr.rules.autoOptimizeExportRouting !== false;
-
-    const factoriesPerModel = new Map<string, number>();
-    for (const f of company.factories) {
-      if (f.status === 'active' && f.assignedModelId) {
-        factoriesPerModel.set(
-          f.assignedModelId,
-          (factoriesPerModel.get(f.assignedModelId) ?? 0) + 1
-        );
-      }
-    }
-
-    for (const factory of company.factories) {
-      if (factory.status !== 'active' || !factory.assignedModelId) continue;
-      const model = company.models.find((m) => m.id === factory.assignedModelId);
-      if (!model || (model.status !== 'active' && model.status !== 'facelift')) continue;
-
-      if (autoAdjustVolume && !manualOverrideKeys.has(`factory_prod:${factory.id}`)) {
-        let totalInventory = 0;
-        for (const rInv of Object.values(company.regionalInventory)) {
-          totalInventory += rInv[model.id] ?? 0;
-        }
-
-        const factoryCount = Math.max(1, factoriesPerModel.get(model.id) ?? 1);
-        let desiredProduction: number;
-
-        if (model.lastQuarterUnitsSold === 0 && totalInventory === 0) {
-          desiredProduction = Math.max(5, Math.round(factory.capacityPerQuarter * 0.45));
-        } else {
-          const desiredStock = Math.round(
-            model.lastQuarterUnitsSold * (1 + safetyBufferPct / 100)
-          );
-          const totalNeeded = Math.max(0, desiredStock - totalInventory);
-          desiredProduction = Math.min(
-            factory.capacityPerQuarter,
-            Math.round(totalNeeded / factoryCount)
-          );
-        }
-
-        if (Math.abs(desiredProduction - factory.targetProductionUnits) >= 4) {
-          const prev = factory.targetProductionUnits;
-          factory.targetProductionUnits = desiredProduction;
-          logs.push({
-            role: 'production',
-            message: `Produktionsziel in „${factory.name}“ (${model.name}) angepasst: ${prev} → ${desiredProduction} pro Quartal.`,
-          });
-        }
-      }
-
-      if (autoOptimizeExports && !manualOverrideKeys.has(`factory_alloc:${factory.id}`)) {
-        const scores: Record<string, number> = {};
-        let scoreSum = 0;
-
-        for (const region of dataset.regions) {
-          if (!model.regionalSalesEnabled[region.id]) continue;
-          if (model.complianceByRegion[region.id]?.status === 'banned') continue;
-          const presence = company.dealerPresence[region.id] ?? 0;
-          if (presence < 0.05 && region.id !== factory.regionId) continue;
-
-          const profitRatio = computeExportProfitRatio(
-            model,
-            factory.regionId,
-            region.id,
-            state,
-            dataset
-          );
-          if (profitRatio < MIN_EXPORT_PROFIT_RATIO) continue;
-          const marketPull =
-            (state.regionStates[region.id]?.totalMarketSizeUnits ?? 100) *
-            Math.max(0.08, presence);
-
-          const score = marketPull * Math.min(1, profitRatio) * (region.id === factory.regionId ? 1.6 : 1.0);
-          if (score > 0) {
-            scores[region.id] = score;
-            scoreSum += score;
-          }
-        }
-
-        if (scoreSum > 0) {
-          const nextAllocs: Record<string, number> = {};
-          for (const [rId, sc] of Object.entries(scores)) {
-            const pct = Math.round((sc / scoreSum) * 100);
-            if (pct > 0) nextAllocs[rId] = pct;
-          }
-          if (Object.keys(nextAllocs).length > 0) {
-            factory.exportAllocations = nextAllocs;
-          }
-        }
-      }
-    }
-  }
-
-  // 3. R&D Manager (Technischer Direktor / CTO)
+  // 2. R&D Manager (Technischer Direktor / CTO)
   const rdMgr = company.managers.rd;
   if (rdMgr && rdMgr.enabled) {
     const rdFocus = String(rdMgr.rules.rdFocus ?? 'balanced');
@@ -334,7 +206,7 @@ export function executeManagers(
     }
   }
 
-  // 4. Finance Manager (Finanzvorstand / CFO)
+  // 3. Finance Manager (Finanzvorstand / CFO)
   const finMgr = company.managers.finance;
   if (finMgr && finMgr.enabled) {
     const minCashReserveUsd = Number(finMgr.rules.minCashReserveUsd ?? 20000);
@@ -357,6 +229,7 @@ export function executeManagers(
         if (repayAmount >= 1000) {
           targetLoan.remainingUsd -= repayAmount;
           company.cashUsd -= repayAmount;
+          payments.push({ label: 'Kredittilgung durch die Finanzleitung', amountUsd: repayAmount });
           company.loans = company.loans.filter((l) => l.remainingUsd > 0);
           logs.push({
             role: 'finance',
@@ -378,5 +251,5 @@ export function executeManagers(
     }
   }
 
-  return logs;
+  return { logs, payments };
 }

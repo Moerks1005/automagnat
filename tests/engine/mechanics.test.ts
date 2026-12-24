@@ -842,6 +842,7 @@ describe('Automagnat Core Engine Mechanics', () => {
     const activeModel = state.playerCompany.models.find((m) => m.status === 'active')!;
     const factory = state.playerCompany.factories[0];
 
+    state.playerCompany.globalImage.prestige = 60; // experienced managers only join respected brands
     // Hire all 4 managers, enable sales autoPrice, take a loan so CFO repays excess cash,
     // assign model to factory (COO adjusts volume), and send manual setModelPrice for central_europe
     const manualPriceCentralEurope = 1425;
@@ -854,7 +855,8 @@ describe('Automagnat Core Engine Mechanics', () => {
           payload: {
             role: 'sales',
             enabled: true,
-            rules: { autoPriceEnabled: true, minTargetMarginPct: 14 },
+            // Keep France open, otherwise sales would close it as unprofitable
+            rules: { autoPriceEnabled: true, minTargetMarginPct: 14, autoMarkets: false },
           },
         },
         { type: 'hireManager', payload: { archetypeId: 'mgr_prod_senior' } },

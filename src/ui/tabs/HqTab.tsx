@@ -32,6 +32,7 @@ import {
   TECH_MAP,
 } from '../../data/index';
 import { FACTORY_TIERS } from '../../engine/initGame';
+import { getPlannedUnits, isPlantOrderCommand } from '../../engine/productionLines';
 import { CREDIT_TERMS } from '../../engine/modules/carFinance';
 import {
   RACE_EFFORTS,
@@ -251,6 +252,16 @@ function describePendingCommand(
         title: `Schichten: ${findFactoryName(cmd.payload.factoryId)}`,
         detail: `Künftig ${cmd.payload.shifts} ${cmd.payload.shifts === 1 ? 'Schicht' : 'Schichten'}`,
       };
+    case 'setFactoryOrders': {
+      const { factoryId, orders } = cmd.payload;
+      return {
+        title: `Werksbelegung: ${findFactoryName(factoryId)}`,
+        detail:
+          orders.length > 0
+            ? orders.map((o) => `${formatNumber(o.units)} × ${findModelName(o.modelId)}`).join(', ')
+            : 'Leerlauf',
+      };
+    }
     case 'assignFactoryModel':
       return {
         title: `Werksbelegung: ${findFactoryName(cmd.payload.factoryId)}`,
@@ -512,11 +523,11 @@ export const HqTab: React.FC<HqTabProps> = ({ onOpenGameOver }) => {
   const idleFactories = activeFactories.filter((fac) => {
     const queuedAssign = pendingCommands.some(
       (c) =>
-        (c.type === 'assignFactoryModel' || c.type === 'setFactoryProduction') &&
+        isPlantOrderCommand(c) &&
         c.payload.factoryId === fac.id
     );
     if (queuedAssign) return false;
-    return fac.assignedModelId === null || fac.targetProductionUnits <= 0;
+    return getPlannedUnits(fac) <= 0;
   });
 
   if (idleFactories.length > 0 && activeModels.length > 0) {

@@ -22,7 +22,11 @@ export const GLOSSARY = {
   },
   retooling: {
     term: 'Umrüstung',
-    text: 'Beim Wechsel auf ein anderes Modell oder beim Ausbau steht das Werk still. Die Fixkosten laufen weiter.',
+    text: 'Beim Wechsel auf ein anderes Modell steht die Linie still, beim Umbau auf eine neue Fertigung das ganze Werk. Die Fixkosten laufen weiter. Eine Manufaktur wechselt Modelle ohne Umrüstung.',
+  },
+  line: {
+    term: 'Linien',
+    text: 'Auf jeder Linie entsteht ein Modell mit seinen Varianten. Alle Linien teilen sich die Kapazität des Werks. Eine Gruppenfertigung hat Platz für 2, ein Fließbandwerk für 3 Linien, und mit jedem Hallenausbau kommt eine dazu.',
   },
   creditLine: {
     term: 'Kreditrahmen',
@@ -82,7 +86,7 @@ export const GLOSSARY = {
   },
   forecast: {
     term: 'Absatzvorschau',
-    text: 'Schätzung für das kommende Quartal mit allen vorgemerkten Entscheidungen. Ein Verkaufsleiter macht sie genauer, Überraschungen bleiben möglich.',
+    text: 'Schätzung für das kommende Quartal mit allen vorgemerkten Entscheidungen. Eine gute Vertriebsleitung macht sie genauer, Überraschungen bleiben möglich.',
   },
   crewMood: {
     term: 'Stimmung',
