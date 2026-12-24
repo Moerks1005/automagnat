@@ -2212,7 +2212,11 @@ export const RdTab: React.FC = () => {
           })()}
 
           {(() => {
-            const compImgFile = resolveComponentImage(compType, engineSpec, chassisSpec);
+            const compImgFile = resolveComponentImage(compType, {
+              engine: engineSpec,
+              transmission: transSpec,
+              chassis: chassisSpec,
+            });
             return (
               <div
                 key={compImgFile}
