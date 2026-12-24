@@ -30,6 +30,7 @@ import {
   getPlantOrders,
   isPlantOrderCommand,
 } from '../../engine/productionLines';
+import { getBuildingDiscount } from '../../engine/modules/managerSkill';
 import {
   computeLearningFactor,
   computePurchasingFactor,
@@ -154,16 +155,13 @@ export const ProductionTab: React.FC = () => {
   const currentYear = gameState?.date.year ?? 1900;
   const currentEra = getEraForYear(currentYear);
 
-  const cooDiscount = useMemo(() => {
-    if (!gameState) return 0;
-    const prodMgr = gameState.playerCompany.managers.production;
-    if (!prodMgr || !prodMgr.enabled) return 0;
-    const arch = STATIC_DATASET.managers.find((m) => m.id === prodMgr.archetypeId);
-    if (arch && arch.perkEffect.metric === 'retooling_discount') {
-      return Math.max(0, Math.min(0.25, arch.perkEffect.value));
-    }
-    return 0;
-  }, [gameState]);
+  const cooDiscount = gameState
+    ? getBuildingDiscount(
+        gameState.playerCompany,
+        gameState.date.totalQuartersElapsed,
+        STATIC_DATASET
+      )
+    : 0;
 
   const plannedPlants = useMemo<PlannedPlant[]>(() => {
     if (!gameState) return [];

@@ -14,6 +14,7 @@ import {
 import { estimateModelMediaReviewRange } from './mediaReview';
 import { computeCompanyCapabilities } from './skillsWorkforce';
 import { isVehicleEquipmentTech } from './techApplication';
+import { getManagerPerk } from './managerSkill';
 import type {
   AttributeKey,
   BodyStyleDefinition,
@@ -1851,12 +1852,8 @@ export function getPlayerRdSpeedMultiplier(
       mult *= mod.rdSpeedMultiplier;
     }
   }
-  const rdMgr = company.managers.rd;
-  if (rdMgr && rdMgr.enabled) {
-    const arch = dataset.managers.find((m) => m.id === rdMgr.archetypeId);
-    if (arch && arch.perkEffect.metric === 'rd_speed') {
-      mult *= 1 + arch.perkEffect.value;
-    }
+  if (company.managers.rd?.enabled) {
+    mult *= 1 + getManagerPerk(company, 'rd', 'rd_speed', currentQ, dataset);
   }
   return mult;
 }

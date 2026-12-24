@@ -86,7 +86,7 @@ export const GLOSSARY = {
   },
   forecast: {
     term: 'Absatzvorschau',
-    text: 'Schätzung für das kommende Quartal mit allen vorgemerkten Entscheidungen. Ein Verkaufsleiter macht sie genauer, Überraschungen bleiben möglich.',
+    text: 'Schätzung für das kommende Quartal mit allen vorgemerkten Entscheidungen. Eine gute Vertriebsleitung macht sie genauer, Überraschungen bleiben möglich.',
   },
   crewMood: {
     term: 'Stimmung',

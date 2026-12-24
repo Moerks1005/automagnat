@@ -220,14 +220,18 @@ Alle Spiel-Logiken, Speichereinträge und JSON-Referenzen arbeiten ausschließli
 
 ## 8. Abteilungsleiter (Smart Automation) ab `v0.0.1`
 
-Um wiederkehrende Routine-Klicks auf dem Smartphone zu vermeiden, lassen sich bereits in `v0.0.1` **4 Abteilungsleiter** einstellen. Jeder Manager besitzt eine Kompetenzstufe (*Junior*, *Erfahren*, *Veteran* mit kleinem passiven Bonus und Gehalt) sowie schaltbare Wenn-Dann-Regeln:
+Vier Abteilungsleiter nehmen dem Spieler Arbeit ab. Jede Aufgabe lässt sich einzeln übergeben; eigene Befehle desselben Quartals gehen immer vor.
 
-| Rolle | Kernaufgaben & Automatisierungsregeln | Passiver Kompetenz-Perk (Beispiel) |
+| Rolle | Aufgaben | Vorteil (bei Können 50) |
 | :--- | :--- | :--- |
-| **Vertriebsleiter (VP Sales)** | Automatische Preisanpassung an Zielmarge (z. B. `min 12%`) oder Wettbewerber; automatische Preisreduktion bei Lagerüberhang (`> 2 Quartale Bestand`). | +2 % bis +6 % Absatzgeschwindigkeit in überfüllten Märkten |
-| **Produktionsleiter (COO)** | Passt Produktionsziele pro Quartal automatisch an Vorquartals-Absatz + Sicherheitsbestand (z. B. `+15%`) an; balanciert Zuteilung nach geringsten Fracht-/Zollkosten. | -2 % bis -5 % Retooling- & Verschwendungskosten |
-| **Technischer Direktor (CTO)** | Verteilt F&E-Budget gemäß Schwerpunkt (*Ausgewogen / Patente jagen / Qualität*); **warnt automatisch 4 Quartale vor neuen Gesetzen** und kann Facelift-Entwürfe vorbereiten. | +5 % bis +12 % F&E-Effizienz |
-| **Finanzvorstand (CFO)** | Hält eiserne Liquiditätsreserve; tilgt automatisch teure Kredite bei Überschuss; warnt vor kritischer Runway (< 3 Quartale) und verwaltet Lizenz-Preisempfehlungen. | -0,5 % bis -1,25 % Kreditzins-Spread |
+| **Vertriebsleiter** | Preise nach Kundenwert, Rabatte auf alte Lagerautos, Länder öffnen und schließen, Händlernetz, Werbebudget und Kampagnen | +2 / 4 / 6 % Verkauf |
+| **Produktionsleiter** | Stückzahlen nach Nachfrage, Modelle und Linien, Hallen und Schichten, Verteilung auf Länder. Neue Werke und Umbau auf neue Fertigungsstufen bleiben beim Spieler. | -2 / 3,5 / 5 % Umbaukosten |
+| **Technischer Direktor** | Reihenfolge der Forschung, Warnung vor Gesetzen, Nachrüstung | +5 / 8 / 12 % Entwicklung |
+| **Finanzvorstand** | Geldreserve, Tilgung teurer Kredite, Warnungen | -0,5 / 0,85 / 1,25 Prozentpunkte Zins |
+
+**Prestige:** Erfahrene Leute kommen ab Prestige 36, Spitzenkräfte ab 48. Können = 10 / 22 / 34 (Stufe) + 0,8 × Prestige + bis zu 8 für Betriebszugehörigkeit, höchstens 98. Es wird jedes Quartal mit dem aktuellen Prestige berechnet und bestimmt, wie stark die Leitung Preise und Nachfrage falsch einschätzt und wie groß ihr Vorteil ist (`managerSkill.ts`).
+
+**Ausgaben:** Verkauf und Produktion geben pro Quartal höchstens den eingestellten Anteil der Kasse aus und lassen immer $15.000 übrig.
 
 ---
 

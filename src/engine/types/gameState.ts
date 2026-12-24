@@ -348,6 +348,11 @@ export interface VehicleModel {
   complianceByRegion: Record<string, ModelComplianceResult>;
   platformSharingDiscountPct: number;
   lastQuarterUnitsSold: number;
+  /** Player only: buyers and dealers per region, the figures managers plan with */
+  lastQuarterDemand?: Record<
+    string,
+    { interestedUnits: number; soldUnits: number; dealerCapacity: number }
+  >;
   lastQuarterRevenueUsd: number;
   lastQuarterProfitUsd: number;
   cumulativeUnitsSold: number;

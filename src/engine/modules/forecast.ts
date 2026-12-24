@@ -3,6 +3,7 @@ import type { PlayerCommand } from '../types/commands';
 import type { CompanyState, GameState } from '../types/gameState';
 import type { SalesBottleneck } from '../types/report';
 import { stepQuarter } from '../turnPipeline';
+import { getManagerSkill } from './managerSkill';
 
 export interface ForecastRange {
   low: number;
@@ -36,12 +37,10 @@ export interface ModelSalesForecastRequest {
 }
 
 /** Half width of the forecast range: a sales manager knows the market better than guesswork */
-export function computeForecastUncertainty(company: CompanyState): number {
-  const archetypeId = company.managers.sales?.archetypeId;
-  if (!archetypeId) return 0.25;
-  if (archetypeId.includes('veteran')) return 0.08;
-  if (archetypeId.includes('senior')) return 0.12;
-  return 0.18;
+export function computeForecastUncertainty(company: CompanyState, currentQuarter: number): number {
+  const manager = company.managers.sales;
+  if (!manager) return 0.25;
+  return 0.22 - 0.0014 * getManagerSkill(company, manager, currentQuarter);
 }
 
 /** Stable per model and quarter, so the range neither flickers nor always centres on the truth */
@@ -153,7 +152,10 @@ export function forecastModelSales(
   request: ModelSalesForecastRequest,
   dataset: StaticGameDataset
 ): ModelSalesForecast {
-  const halfWidth = computeForecastUncertainty(request.state.playerCompany);
+  const halfWidth = computeForecastUncertainty(
+    request.state.playerCompany,
+    request.state.date.totalQuartersElapsed
+  );
   return {
     modelId: request.modelId,
     uncertaintyPct: Math.round(halfWidth * 100),

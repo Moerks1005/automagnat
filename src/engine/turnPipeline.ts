@@ -55,6 +55,7 @@ import {
 } from './modules/workforce';
 import { updateCompanyBrandImages } from './modules/image';
 import { executeManagers } from './modules/managers';
+import { MIN_PRESTIGE_TO_HIRE, getBuildingDiscount } from './modules/managerSkill';
 import { runGlobalMarketSimulation } from './modules/market';
 import { evaluateModelMediaReviewWithRng } from './modules/mediaReview';
 import {
@@ -140,16 +141,6 @@ function formatUsd(amount: number): string {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
-}
-
-function getUmrüstungCostDiscount(company: CompanyState, dataset: StaticGameDataset): number {
-  const prodMgr = company.managers.production;
-  if (!prodMgr || !prodMgr.enabled) return 0;
-  const arch = dataset.managers.find((m) => m.id === prodMgr.archetypeId);
-  if (arch && arch.perkEffect.metric === 'retooling_discount') {
-    return clamp(arch.perkEffect.value, 0, 0.25);
-  }
-  return 0;
 }
 
 function computeActiveCampaignSpendUsd(company: CompanyState): number {
@@ -780,7 +771,7 @@ function applyPlayerCommandsInternal(
           !factory.expansionQuartersRemaining &&
           targetCfg.availableFromYear <= state.date.year
         ) {
-          const discount = getUmrüstungCostDiscount(player, dataset);
+          const discount = getBuildingDiscount(player, currentQ, dataset);
           const offer = getTierUpgradeOffer(factory, cmd.payload.targetTier);
           const cost = Math.round(offer.costUsd * (1 - discount));
           if (!canAfford(cost, `Ausbau „${factory.name}“`)) break;
@@ -798,12 +789,13 @@ function applyPlayerCommandsInternal(
         const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
         const offer = factory ? getExpansionOffer(factory) : null;
         if (factory && offer) {
-          const cost = Math.round(offer.costUsd * (1 - getUmrüstungCostDiscount(player, dataset)));
+          const cost = Math.round(offer.costUsd * (1 - getBuildingDiscount(player, currentQ, dataset)));
           if (!canAfford(cost, `Neue Hallen für „${factory.name}“`)) break;
           player.cashUsd -= cost;
           cashDeltaUsd -= cost;
           notePayment(`Neue Hallen für „${factory.name}“`, -cost);
           factory.expansionQuartersRemaining = offer.quarters;
+          manualOverrideKeys.add(`factory_size:${factory.id}`);
         }
         break;
       }
@@ -823,6 +815,7 @@ function applyPlayerCommandsInternal(
           cashDeltaUsd -= cost;
           notePayment(`Neue Schicht in „${factory.name}“ angelernt`, -cost);
           factory.shifts = shifts;
+          manualOverrideKeys.add(`factory_size:${factory.id}`);
           syncFactoryFigures(factory);
           const fitting = fitToCapacity(getPlantOrders(factory), factory.capacityPerQuarter);
           setPlantOrders(factory, fitting, player.models);
@@ -838,7 +831,7 @@ function applyPlayerCommandsInternal(
         if (!factory) break;
         let wanted = resolveWantedOrders(cmd, factory, player.models);
         let plan = planPlantOrders(factory, wanted, player.models);
-        const discount = getUmrüstungCostDiscount(player, dataset);
+        const discount = getBuildingDiscount(player, currentQ, dataset);
         const costUsd = Math.round(plan.setupCostUsd * (1 - discount));
         const label = `Neue Linie in „${factory.name}“`;
         if (costUsd > 0 && !canAfford(costUsd, label)) {
@@ -933,8 +926,12 @@ function applyPlayerCommandsInternal(
       }
 
       case 'setBudgets': {
+        const marketingBudgetUsd = Math.max(0, Math.round(cmd.payload.marketingBudgetUsd));
+        if (marketingBudgetUsd !== player.marketingBudgetUsd) {
+          manualOverrideKeys.add('marketing_budget');
+        }
         player.rdBudgetUsd = Math.max(0, Math.round(cmd.payload.rdBudgetUsd));
-        player.marketingBudgetUsd = Math.max(0, Math.round(cmd.payload.marketingBudgetUsd));
+        player.marketingBudgetUsd = marketingBudgetUsd;
         player.marketingFocus = cmd.payload.marketingFocus;
         manualOverrideKeys.add('rd_budget');
         break;
@@ -943,6 +940,13 @@ function applyPlayerCommandsInternal(
       case 'hireManager': {
         const arch = dataset.managers.find((m) => m.id === cmd.payload.archetypeId);
         if (arch && arch.availableFromYear <= state.date.year) {
+          const minPrestige = MIN_PRESTIGE_TO_HIRE[arch.tier];
+          if (player.globalImage.prestige < minPrestige) {
+            rejectedCommands.push(
+              `${arch.title} sagt ab: Ihre Marke braucht dafür ein Prestige von ${minPrestige}.`
+            );
+            break;
+          }
           player.managers[arch.role] = {
             role: arch.role,
             archetypeId: arch.id,
@@ -1304,15 +1308,10 @@ export function stepQuarter(
   }
 
   // Stage 3: Smart Automation (4 Department Managers)
-  const cashBeforeManagersUsd = nextState.playerCompany.cashUsd;
-  const managerActionLogs = executeManagers(nextState, manualOverrideKeys, dataset);
-  const managerCashDeltaUsd = nextState.playerCompany.cashUsd - cashBeforeManagersUsd;
-  if (managerCashDeltaUsd !== 0) {
-    oneOffPayments.push({
-      label: 'Kredittilgung durch die Finanzleitung',
-      amountUsd: managerCashDeltaUsd,
-      inResult: false,
-    });
+  const managerTurn = executeManagers(nextState, manualOverrideKeys, dataset);
+  const managerActionLogs = managerTurn.logs;
+  for (const { label, amountUsd } of managerTurn.payments) {
+    oneOffPayments.push({ label, amountUsd: -amountUsd, inResult: false });
   }
 
   // Stage 4: AI Competitor Moves

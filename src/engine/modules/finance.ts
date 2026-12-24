@@ -1,6 +1,7 @@
 import { MANAGER_MAP } from '../../data/index';
 import { computeFactoryValueUsd } from '../factoryTiers';
 import { RECEIVABLES_COLLATERAL, sumReceivablesUsd, type CarFinanceResult } from './carFinance';
+import { computePerkFactor, getManagerSkill } from './managerSkill';
 import type { CompanyState, LoanRecord } from '../types/gameState';
 import type { IncomeStatement } from '../types/report';
 
@@ -28,16 +29,10 @@ export interface QuarterFinanceParams {
 export function getCfoLoanSpreadDiscountPct(company: CompanyState): number {
   const financeMgr = company.managers.finance;
   if (!financeMgr) return 0;
-  const archetype = MANAGER_MAP.get(financeMgr.archetypeId);
-  if (!archetype || archetype.perkEffect.metric !== 'loan_spread_bps') {
-    // Fallback by tier if manager map wasn't matched
-    if (financeMgr.archetypeId.includes('veteran')) return 1.25;
-    if (financeMgr.archetypeId.includes('senior')) return 0.85;
-    if (financeMgr.archetypeId.includes('junior')) return 0.5;
-    return 0;
-  }
-  const raw = Math.abs(archetype.perkEffect.value);
-  return raw >= 5 ? raw / 100 : raw;
+  const perk = MANAGER_MAP.get(financeMgr.archetypeId)?.perkEffect;
+  if (perk?.metric !== 'loan_spread_bps') return 0;
+  const quarter = financeMgr.hiredQuarter ?? 0;
+  return (perk.value / 100) * computePerkFactor(getManagerSkill(company, financeMgr, quarter));
 }
 
 export function computeCreditSpreadPct(ratingScore: number, company?: CompanyState): number {

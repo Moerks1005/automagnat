@@ -1,6 +1,7 @@
 import { computeDeliveryCostUsd } from './shipping';
 import { FACTORY_TIERS, SHIFT_CONFIG, getTierUpgradeOffer, syncFactoryFigures } from '../factoryTiers';
 import { dropOrdersWithoutLine, getPlantOrders } from '../productionLines';
+import { getBuildingDiscount } from './managerSkill';
 import { computeCompanyCapabilities } from './skillsWorkforce';
 import { isInProduction } from './rd';
 import {
@@ -169,13 +170,10 @@ export function advanceFactoriesAndProduce(
       }
     }
 
-    const coo = company.managers.production;
-    if (coo && coo.enabled) {
-      const cooArchetype = dataset.managers.find((m) => m.id === coo.archetypeId);
-      if (cooArchetype && cooArchetype.perkEffect.metric === 'retooling_discount') {
-        productionCostMultiplier *= Math.max(0.85, 1 - cooArchetype.perkEffect.value * 0.6);
-      }
-    }
+    productionCostMultiplier *= Math.max(
+      0.85,
+      1 - getBuildingDiscount(company, currentQ, dataset) * 0.6,
+    );
 
     for (const factory of company.factories) {
       const tierCfg = FACTORY_TIERS[factory.tier];

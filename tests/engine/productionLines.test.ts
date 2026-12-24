@@ -213,9 +213,17 @@ describe('Linien', () => {
       enabled: true,
       rules: {},
     } as unknown as GameState['playerCompany']['managers']['production'];
-    for (const model of start.playerCompany.models) model.lastQuarterUnitsSold = 100;
+    start.playerCompany.globalImage.prestige = 100;
+    for (const model of start.playerCompany.models) {
+      model.lastQuarterUnitsSold = 100;
+      model.cumulativeUnitsSold = 100;
+    }
     const { plant } = step(start);
-    expect(unitsOf(plant)).toEqual({ a: 115, b: 115 });
+    // 100 cars plus the reserve of 15 %, give or take the manager's misjudgement
+    for (const units of Object.values(unitsOf(plant))) {
+      expect(units).toBeGreaterThan(100);
+      expect(units).toBeLessThan(130);
+    }
   });
 
   it('gives a forecast for each model of a plant', () => {

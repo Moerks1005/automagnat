@@ -6,12 +6,16 @@
     "title": "Vertriebsassistent",
     "availableFromYear": 1900,
     "quarterlySalaryUsd": 1200,
-    "perkDescription": "2 % mehr Verkäufe. Gibt Rabatt auf Autos, die seit 3 Quartalen im Lager stehen.",
+    "perkDescription": "Setzt Preise, öffnet Märkte, baut Händler aus und plant Werbung.",
     "perkEffect": { "metric": "sales_velocity", "value": 0.02 },
     "defaultRules": {
-      "autoPriceEnabled": false,
+      "autoPriceEnabled": true,
       "minTargetMarginPct": 10,
-      "clearanceDiscountThresholdQuarters": 3
+      "clearanceDiscountThresholdQuarters": 3,
+      "autoMarkets": true,
+      "autoDealers": true,
+      "autoAdvertising": true,
+      "investmentPct": 20
     }
   },
   {
@@ -21,12 +25,16 @@
     "title": "Vertriebsleiter",
     "availableFromYear": 1900,
     "quarterlySalaryUsd": 2400,
-    "perkDescription": "4 % mehr Verkäufe. Gibt Rabatt auf Autos, die zu lange im Lager stehen.",
+    "perkDescription": "Setzt Preise, öffnet Märkte, baut Händler aus und plant Werbung.",
     "perkEffect": { "metric": "sales_velocity", "value": 0.04 },
     "defaultRules": {
-      "autoPriceEnabled": false,
+      "autoPriceEnabled": true,
       "minTargetMarginPct": 14,
-      "clearanceDiscountThresholdQuarters": 2
+      "clearanceDiscountThresholdQuarters": 2,
+      "autoMarkets": true,
+      "autoDealers": true,
+      "autoAdvertising": true,
+      "investmentPct": 20
     }
   },
   {
@@ -36,12 +44,16 @@
     "title": "Verkaufsdirektor",
     "availableFromYear": 1908,
     "quarterlySalaryUsd": 3800,
-    "perkDescription": "6 % mehr Verkäufe. Achtet im Ausland darauf, dass jedes Auto Gewinn bringt.",
+    "perkDescription": "Setzt Preise, öffnet Märkte, baut Händler aus und plant Werbung.",
     "perkEffect": { "metric": "sales_velocity", "value": 0.06 },
     "defaultRules": {
       "autoPriceEnabled": true,
       "minTargetMarginPct": 16,
-      "clearanceDiscountThresholdQuarters": 2
+      "clearanceDiscountThresholdQuarters": 2,
+      "autoMarkets": true,
+      "autoDealers": true,
+      "autoAdvertising": true,
+      "investmentPct": 20
     }
   },
   {
@@ -51,12 +63,15 @@
     "title": "Werkmeister",
     "availableFromYear": 1900,
     "quarterlySalaryUsd": 1300,
-    "perkDescription": "2 % geringere Umrüstkosten. Hilft, Autos auf die Regionen zu verteilen.",
+    "perkDescription": "Plant Stückzahlen, verteilt Modelle auf Werke und Autos auf Märkte und baut Werke aus.",
     "perkEffect": { "metric": "retooling_discount", "value": 0.02 },
     "defaultRules": {
-      "autoAdjustVolume": false,
+      "autoAdjustVolume": true,
       "safetyBufferPct": 10,
-      "autoOptimizeExportRouting": true
+      "autoOptimizeExportRouting": true,
+      "autoAssignModels": true,
+      "autoExpand": true,
+      "investmentPct": 20
     }
   },
   {
@@ -66,12 +81,15 @@
     "title": "Werksleiter",
     "availableFromYear": 1900,
     "quarterlySalaryUsd": 2600,
-    "perkDescription": "3,5 % geringere Umrüstkosten. Passt die Stückzahl selbst an die Verkäufe an.",
+    "perkDescription": "Plant Stückzahlen, verteilt Modelle auf Werke und Autos auf Märkte und baut Werke aus.",
     "perkEffect": { "metric": "retooling_discount", "value": 0.035 },
     "defaultRules": {
       "autoAdjustVolume": true,
       "safetyBufferPct": 15,
-      "autoOptimizeExportRouting": true
+      "autoOptimizeExportRouting": true,
+      "autoAssignModels": true,
+      "autoExpand": true,
+      "investmentPct": 20
     }
   },
   {
@@ -81,12 +99,15 @@
     "title": "Produktionsvorstand",
     "availableFromYear": 1910,
     "quarterlySalaryUsd": 4000,
-    "perkDescription": "5 % geringere Umrüstkosten und weniger Ausschuss. Verteilt die Modelle selbst auf die Werke.",
+    "perkDescription": "Plant Stückzahlen, verteilt Modelle auf Werke und Autos auf Märkte und baut Werke aus.",
     "perkEffect": { "metric": "retooling_discount", "value": 0.05 },
     "defaultRules": {
       "autoAdjustVolume": true,
       "safetyBufferPct": 15,
-      "autoOptimizeExportRouting": true
+      "autoOptimizeExportRouting": true,
+      "autoAssignModels": true,
+      "autoExpand": true,
+      "investmentPct": 20
     }
   },
   {
@@ -96,7 +117,7 @@
     "title": "Entwicklungsingenieur",
     "availableFromYear": 1900,
     "quarterlySalaryUsd": 1400,
-    "perkDescription": "5 % schnellere Entwicklung. Warnt 4 Quartale vor neuen Gesetzen.",
+    "perkDescription": "Warnt 4 Quartale vor neuen Gesetzen.",
     "perkEffect": { "metric": "rd_speed", "value": 0.05 },
     "defaultRules": {
       "rdFocus": "balanced",
@@ -111,7 +132,7 @@
     "title": "Leitender Konstrukteur",
     "availableFromYear": 1900,
     "quarterlySalaryUsd": 2700,
-    "perkDescription": "8 % schnellere Entwicklung. Warnt 5 Quartale vor neuen Gesetzen.",
+    "perkDescription": "Warnt 5 Quartale vor neuen Gesetzen.",
     "perkEffect": { "metric": "rd_speed", "value": 0.08 },
     "defaultRules": {
       "rdFocus": "balanced",
@@ -126,7 +147,7 @@
     "title": "Chefingenieur",
     "availableFromYear": 1900,
     "quarterlySalaryUsd": 4200,
-    "perkDescription": "12 % schnellere Entwicklung. Warnt 6 Quartale vor neuen Gesetzen.",
+    "perkDescription": "Warnt 6 Quartale vor neuen Gesetzen.",
     "perkEffect": { "metric": "rd_speed", "value": 0.12 },
     "defaultRules": {
       "rdFocus": "balanced",
@@ -141,7 +162,7 @@
     "title": "Buchhalter",
     "availableFromYear": 1900,
     "quarterlySalaryUsd": 1150,
-    "perkDescription": "0,50 Prozentpunkte weniger Kreditzins. Behält die Kasse im Blick.",
+    "perkDescription": "Behält die Kasse im Blick.",
     "perkEffect": { "metric": "loan_spread_bps", "value": 50 },
     "defaultRules": {
       "minCashReserveUsd": 15000,
@@ -156,7 +177,7 @@
     "title": "Finanzdirektor",
     "availableFromYear": 1900,
     "quarterlySalaryUsd": 2350,
-    "perkDescription": "0,85 Prozentpunkte weniger Kreditzins. Zahlt teure Kredite selbst zurück.",
+    "perkDescription": "Zahlt teure Kredite selbst zurück.",
     "perkEffect": { "metric": "loan_spread_bps", "value": 85 },
     "defaultRules": {
       "minCashReserveUsd": 25000,
@@ -171,7 +192,7 @@
     "title": "Finanzvorstand",
     "availableFromYear": 1905,
     "quarterlySalaryUsd": 3900,
-    "perkDescription": "1,25 Prozentpunkte weniger Kreditzins. Plant Ihre Schulden vorausschauend.",
+    "perkDescription": "Plant Ihre Schulden vorausschauend.",
     "perkEffect": { "metric": "loan_spread_bps", "value": 125 },
     "defaultRules": {
       "minCashReserveUsd": 35000,

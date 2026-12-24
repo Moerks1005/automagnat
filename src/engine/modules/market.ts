@@ -17,6 +17,7 @@ import {
 } from './carValue';
 import { computeCreditUtility, getCarFinance } from './carFinance';
 import { computeRaceUtility } from './motorsport';
+import { getManagerPerk } from './managerSkill';
 import type {
   BodyStyleDefinition,
   BuyerSegment,
@@ -165,24 +166,7 @@ function getCompanyDemandMultiplier(company: CompanyState, currentQ: number): nu
       mult *= mod.demandMultiplier;
     }
   }
-  const salesMgr = company.managers.sales;
-  if (salesMgr) {
-    // Small sales manager bonus (2% - 6%)
-    if (salesMgr.archetypeId.includes('veteran')) mult *= 1.06;
-    else if (salesMgr.archetypeId.includes('senior')) mult *= 1.04;
-    else mult *= 1.02;
-  }
   return mult;
-}
-
-function getSalesVelocityBonus(company: CompanyState, dataset: StaticGameDataset): number {
-  const salesMgr = company.managers.sales;
-  if (!salesMgr) return 0;
-  const archetype = dataset.managers.find((m) => m.id === salesMgr.archetypeId);
-  if (archetype && archetype.perkEffect.metric === 'sales_velocity') {
-    return archetype.perkEffect.value;
-  }
-  return 0;
 }
 
 function getModelCampaignEffects(
@@ -583,7 +567,14 @@ export function runGlobalMarketSimulation(
       const effectiveReach = dealerReach * awarenessFactor;
 
       const velocityMult =
-        (1 + getSalesVelocityBonus(company, dataset)) *
+        (1 +
+          getManagerPerk(
+            company,
+            'sales',
+            'sales_velocity',
+            state.date.totalQuartersElapsed,
+            dataset
+          )) *
         getCompanyDemandMultiplier(company, state.date.totalQuartersElapsed);
 
       for (const model of company.models) {
@@ -929,6 +920,18 @@ export function runGlobalMarketSimulation(
         }
       }
     }
+  }
+
+  for (const model of state.playerCompany.models) {
+    const diagnostics = playerDiagnostics[model.id];
+    model.lastQuarterDemand = diagnostics
+      ? Object.fromEntries(
+          diagnostics.regions.map(({ regionId, interestedUnits, soldUnits, dealerCapacity }) => [
+            regionId,
+            { interestedUnits, soldUnits, dealerCapacity },
+          ])
+        )
+      : undefined;
   }
 
   return {
