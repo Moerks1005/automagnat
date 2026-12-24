@@ -1,5 +1,6 @@
 import { computeDeliveryCostUsd } from './shipping';
 import { FACTORY_TIERS, SHIFT_CONFIG, getTierUpgradeOffer, syncFactoryFigures } from '../factoryTiers';
+import { dropOrdersWithoutLine, getPlantOrders } from '../productionLines';
 import { computeCompanyCapabilities } from './skillsWorkforce';
 import { isInProduction } from './rd';
 import {
@@ -93,13 +94,16 @@ function distributeIntegerUnits(
   return result;
 }
 
-function completePendingTier(factory: FactoryState): void {
-  if (!factory.pendingTier) return;
+/** Returns the models for which the converted plant has no line */
+function completePendingTier(factory: FactoryState, company: CompanyState): string[] {
+  if (!factory.pendingTier) return [];
   factory.expansionLevel = getTierUpgradeOffer(factory, factory.pendingTier).expansionLevel;
   factory.tier = factory.pendingTier;
   factory.shifts = 1;
   factory.pendingTier = undefined;
+  const dropped = dropOrdersWithoutLine(factory, company.models);
   syncFactoryFigures(factory);
+  return dropped;
 }
 
 /** New halls are built beside the running plant and go into service all at once */
@@ -180,7 +184,7 @@ export function advanceFactoriesAndProduce(
         factory.lastQuarterProducedUnits = 0;
         factory.quartersRemaining = Math.max(0, factory.quartersRemaining - 1);
         if (factory.quartersRemaining === 0) {
-          completePendingTier(factory);
+          completePendingTier(factory, company);
           factory.status = 'active';
           if (company.isPlayer) factory.workforce ??= createNewcomerCrew();
           factoryLogsByCompany[company.id].push(
@@ -195,11 +199,17 @@ export function advanceFactoriesAndProduce(
         factory.lastQuarterProducedUnits = 0;
         factory.quartersRemaining = Math.max(0, factory.quartersRemaining - 1);
         if (factory.quartersRemaining === 0) {
-          completePendingTier(factory);
+          const dropped = completePendingTier(factory, company);
           factory.status = 'active';
           factoryLogsByCompany[company.id].push(
             `Umrüstung beendet: ${factory.name} (${FACTORY_TIERS[factory.tier].name}) nimmt Produktion auf.`,
           );
+          if (dropped.length > 0) {
+            const names = company.models.filter((m) => dropped.includes(m.id)).map((m) => m.name);
+            factoryLogsByCompany[company.id].push(
+              `${factory.name} hat zu wenige Linien und baut nicht mehr: ${names.join(', ')}.`,
+            );
+          }
         }
         continue;
       }
@@ -212,85 +222,74 @@ export function advanceFactoriesAndProduce(
       }
       factoryFixedCostsByCompany[company.id] += factory.fixedCostPerQuarterUsd;
 
-      const assignedModel = factory.assignedModelId
-        ? company.models.find((m) => m.id === factory.assignedModelId)
-        : undefined;
-
-      if (!assignedModel || factory.targetProductionUnits <= 0) {
+      const orders = getPlantOrders(factory);
+      const totalUnits = orders.reduce((sum, order) => sum + order.units, 0);
+      if (totalUnits <= 0) {
         if (factory.workforce) {
           workforceCostsUsd += advanceCrew(factory, getWorkforcePolicy(company), 0, state);
         }
+      }
+
+      // Lines being equipped stand still while the rest of the plant keeps building
+      const readyRuns: Array<{ model: VehicleModel; units: number }> = [];
+      let unitsInSetup = 0;
+      for (const order of orders) {
+        const model = company.models.find((m) => m.id === order.modelId);
+        if (order.setupQuarters) {
+          unitsInSetup += order.units;
+          order.setupQuarters -= 1;
+          if (order.setupQuarters === 0) {
+            order.setupQuarters = undefined;
+            factoryLogsByCompany[company.id].push(
+              `Neue Linie fertig: ${factory.name} kann jetzt „${model?.name ?? order.modelId}“ bauen.`,
+            );
+          }
+          continue;
+        }
+        if (model && order.units > 0 && isInProduction(model)) {
+          readyRuns.push({ model, units: order.units });
+        }
+      }
+      if (readyRuns.length === 0) {
         factory.lastQuarterProducedUnits = 0;
         continue;
       }
 
-      const rootId = assignedModel.parentModelId ?? assignedModel.id;
-      const activeFamilyModels = company.models.filter(
-        (m) => isInProduction(m) && (m.id === rootId || m.parentModelId === rootId),
-      );
-
-      let selectedSplits: Array<{ model: VehicleModel; weight: number }> = [];
-      if (factory.variantProductionSplit && activeFamilyModels.length > 0) {
-        selectedSplits = activeFamilyModels
-          .map((m) => ({
-            model: m,
-            weight: Math.max(0, factory.variantProductionSplit?.[m.id] ?? 0),
-          }))
-          .filter((entry) => entry.weight > 0);
-      }
-      if (selectedSplits.length === 0) {
-        if (!isInProduction(assignedModel)) {
-          factory.lastQuarterProducedUnits = 0;
-          continue;
-        }
-        selectedSplits = [{ model: assignedModel, weight: 100 }];
-      }
-
-      // Supplier disruption check (-35% capacity)
-      let hasDisruptedSupplier = false;
-      for (const { model: famModel } of selectedSplits) {
-        const modelSuppliers = getModelSupplierIds(famModel, company, dataset);
-        if (Array.from(modelSuppliers).some((sId) => disruptedSupplierIds.has(sId))) {
-          hasDisruptedSupplier = true;
-          break;
-        }
-      }
-
-      const effectiveCapacity = hasDisruptedSupplier
-        ? Math.floor(factory.capacityPerQuarter * 0.65)
-        : factory.capacityPerQuarter;
-
-      if (hasDisruptedSupplier) {
-        factoryLogsByCompany[company.id].push(
-          `${factory.name}: Zulieferer-Engpass drosselt Kapazität auf ${effectiveCapacity} Einheiten (-35 %).`,
+      const strikeShare = computeStrikeOutputShare(factory);
+      let plannedUnits = 0;
+      let producedUnits = 0;
+      const runs = readyRuns.map(({ model, units }) => {
+        // A supplier in trouble slows down the lines that need its parts (-35 % capacity)
+        const isDisrupted = Array.from(getModelSupplierIds(model, company, dataset)).some((sId) =>
+          disruptedSupplierIds.has(sId),
         );
-      }
-
-      const plannedUnits = Math.min(
-        Math.max(0, Math.floor(factory.targetProductionUnits)),
-        effectiveCapacity,
-      );
-      const producedUnits = Math.floor(plannedUnits * computeStrikeOutputShare(factory));
+        const lineCapacity = (factory.capacityPerQuarter * units) / totalUnits;
+        const usableCapacity = Math.floor(lineCapacity * (isDisrupted ? 0.65 : 1));
+        if (isDisrupted) {
+          const line = orders.length > 1 ? `${factory.name}, „${model.name}“` : factory.name;
+          factoryLogsByCompany[company.id].push(
+            `${line}: Zulieferer-Engpass drosselt Kapazität auf ${usableCapacity} Einheiten (-35 %).`,
+          );
+        }
+        const planned = Math.min(Math.floor(units), usableCapacity);
+        const produced = Math.floor(planned * strikeShare);
+        plannedUnits += planned;
+        producedUnits += produced;
+        return { model, units: produced };
+      });
       factory.lastQuarterProducedUnits = producedUnits;
 
       let crewCost = { labor: 1, material: 1 };
       if (company.isPlayer) {
         const policy = getWorkforcePolicy(company);
-        workforceCostsUsd += advanceCrew(factory, policy, plannedUnits, state);
+        // The people of a line in setup stay on and help to equip it
+        workforceCostsUsd += advanceCrew(factory, policy, plannedUnits + unitsInSetup, state);
         if (factory.workforce) crewCost = computeCrewCostFactors(factory.workforce, policy);
       }
 
       if (producedUnits <= 0) {
         continue;
       }
-
-      const unitsByModelId =
-        selectedSplits.length === 1
-          ? { [selectedSplits[0].model.id]: producedUnits }
-          : distributeIntegerUnits(
-              producedUnits,
-              selectedSplits.map((s) => ({ regionId: s.model.id, weight: s.weight })),
-            );
 
       // Export allocations
       const validWeights: Array<{ regionId: string; weight: number }> = [];
@@ -310,8 +309,7 @@ export function advanceFactoriesAndProduce(
 
       const factoryWageIndex = state.regionStates[factory.regionId]?.macro.wageIndex ?? 1.0;
 
-      for (const { model: targetModel } of selectedSplits) {
-        const modelUnits = unitsByModelId[targetModel.id] ?? 0;
+      for (const { model: targetModel, units: modelUnits } of runs) {
         if (modelUnits <= 0) continue;
 
         producedByCompanyModel[company.id][targetModel.id] =
@@ -337,7 +335,14 @@ export function advanceFactoriesAndProduce(
 
         cogsByCompany[company.id] += Math.round(modelUnits * effectiveUnitCost);
 
-        const allocations = distributeIntegerUnits(modelUnits, validWeights);
+        // Models of one plant can be on sale in different countries
+        const salesWeights = validWeights.filter(
+          ({ regionId }) => targetModel.regionalSalesEnabled[regionId] !== false,
+        );
+        const allocations = distributeIntegerUnits(
+          modelUnits,
+          runs.length > 1 && salesWeights.length > 0 ? salesWeights : validWeights,
+        );
 
         for (const [targetRegionId, qty] of Object.entries(allocations)) {
           if (qty <= 0) continue;

@@ -3,21 +3,14 @@ import { ArrowUpRight } from 'lucide-react';
 import { FACTORY_TIERS } from '../../engine/factoryTiers';
 import type { FactoryTierId } from '../../engine/types/dataSchemas';
 import type { FactoryState, VehicleModel } from '../../engine/types/gameState';
+import type { PlannedPlant } from '../lib/plantPlan';
+import { describeModelStatus } from './PlantOrdersEditor';
 import { EraCard, SliderField, TrafficBadge, formatCurrency, formatNumber } from './UiPrimitives';
 
-/** A plant with all orders of the current quarter already applied */
-export interface PlannedPlant {
-  base: FactoryState;
-  effectiveAssignedModelId: string | null;
-  effectiveTargetUnits: number;
-  queuedUpgradeTier: FactoryTierId | null;
-  isExpansionQueued: boolean;
-  queuedModelSwitch: boolean;
-  willRetoolOnModelSwitch: boolean;
-}
-
 export interface PlantGroup {
-  model: VehicleModel | null;
+  key: string;
+  /** Several plants only share a card when all of them build the same single model */
+  models: VehicleModel[];
   plants: PlannedPlant[];
 }
 
@@ -48,13 +41,16 @@ export function getFactoryStatusInfo(factory: FactoryState): {
 
 function describePlan(plant: PlannedPlant): string | null {
   const notes: string[] = [];
-  if (plant.queuedModelSwitch) {
-    const quarters = FACTORY_TIERS[plant.base.tier].retoolQuarters;
+  if (plant.standstillQuarters > 0) {
     notes.push(
-      plant.willRetoolOnModelSwitch
-        ? `Modellwechsel geplant, ${quarters} Quartal(e) Stillstand`
-        : 'Neue Zuweisung geplant'
+      `Modellwechsel geplant, ${plant.standstillQuarters} ${plant.standstillQuarters === 1 ? 'Quartal' : 'Quartale'} Stillstand`
     );
+  } else if (plant.newLines > 0) {
+    notes.push(
+      `${plant.newLines === 1 ? 'Neue Linie' : `${plant.newLines} neue Linien`} geplant (${formatCurrency(plant.setupCostUsd)})`
+    );
+  } else if (plant.hasNewModels) {
+    notes.push('Neue Zuweisung geplant');
   }
   if (plant.queuedUpgradeTier) {
     notes.push(`Umrüstung auf ${FACTORY_TIERS[plant.queuedUpgradeTier].name} geplant`);
@@ -76,6 +72,8 @@ export interface PlantGroupCardProps {
   onAssignModel: (modelId: string | null) => void;
   /** Compares planned output with expected buyers */
   demandHint?: React.ReactNode;
+  /** Replaces the shared control when the card holds a single plant */
+  editor?: React.ReactNode;
 }
 
 /** All plants building the same model, with one control for output and model */
@@ -87,10 +85,12 @@ export const PlantGroupCard: React.FC<PlantGroupCardProps> = ({
   onSetLoad,
   onAssignModel,
   demandHint,
+  editor,
 }) => {
-  const { model, plants } = group;
+  const { plants } = group;
+  const model = group.models[0] ?? null;
   const capacity = plants.reduce((sum, p) => sum + p.base.capacityPerQuarter, 0);
-  const target = plants.reduce((sum, p) => sum + p.effectiveTargetUnits, 0);
+  const target = plants.reduce((sum, p) => sum + p.plannedUnits, 0);
   const fixedCosts = plants.reduce((sum, p) => sum + p.base.fixedCostPerQuarterUsd, 0);
   const loadPct = capacity > 0 ? Math.round((target / capacity) * 100) : 0;
   const plantCount = `${plants.length} ${plants.length === 1 ? 'Werk' : 'Werke'}`;
@@ -98,7 +98,7 @@ export const PlantGroupCard: React.FC<PlantGroupCardProps> = ({
 
   return (
     <EraCard
-      title={model ? model.name : 'Ohne Auftrag'}
+      title={model ? group.models.map((m) => m.name).join(' + ') : 'Ohne Auftrag'}
       subtitle={
         model
           ? `${plantCount} · ${formatCurrency(fixedCosts, { compact: true })} Fixkosten pro Quartal`
@@ -107,13 +107,13 @@ export const PlantGroupCard: React.FC<PlantGroupCardProps> = ({
       variant={model ? 'default' : 'accent'}
     >
       <div className="space-y-3">
-        {models.length > 0 ? (
+        {editor ?? (models.length > 0 ? (
           <div>
             <label
               htmlFor={selectId}
               className="font-ui mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
             >
-              {plants.length === 1 ? 'Dieses Werk baut' : 'Alle diese Werke bauen'}
+              Alle diese Werke bauen
             </label>
             <select
               id={selectId}
@@ -125,8 +125,7 @@ export const PlantGroupCard: React.FC<PlantGroupCardProps> = ({
               {models.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
-                  {m.status === 'in_rd' ? ' (in Entwicklung)' : ''}
-                  {m.status === 'facelift' ? ' (wird überarbeitet)' : ''}
+                  {describeModelStatus(m)}
                 </option>
               ))}
             </select>
@@ -135,9 +134,9 @@ export const PlantGroupCard: React.FC<PlantGroupCardProps> = ({
           <p className="font-ui text-xs text-[var(--text-secondary)]">
             Sobald Ihr erstes Modell entworfen ist, können Sie es hier zuweisen.
           </p>
-        )}
+        ))}
 
-        {model && (
+        {!editor && model && (
           <SliderField
             label="Stückzahl pro Quartal"
             value={loadPct}
@@ -150,7 +149,7 @@ export const PlantGroupCard: React.FC<PlantGroupCardProps> = ({
             onChange={onSetLoad}
           />
         )}
-        {model && demandHint}
+        {!editor && model && demandHint}
 
         <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
           {plants.map((plant) => {
@@ -177,7 +176,7 @@ export const PlantGroupCard: React.FC<PlantGroupCardProps> = ({
                     <span className="font-ui block text-[11px] leading-snug text-[var(--text-muted)]">
                       {nameRegion(base.regionId)} · {FACTORY_TIERS[base.tier].name}
                       {model && base.status === 'active'
-                        ? ` · ${formatNumber(plant.effectiveTargetUnits)} von ${formatNumber(base.capacityPerQuarter)}`
+                        ? ` · ${formatNumber(plant.plannedUnits)} von ${formatNumber(base.capacityPerQuarter)}`
                         : ''}
                       {(base.shifts ?? 1) > 1 ? ` · ${base.shifts} Schichten` : ''}
                     </span>

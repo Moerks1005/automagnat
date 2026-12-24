@@ -64,6 +64,15 @@ import {
   grantPatentIfEligible,
   settlePatentRoyalties,
 } from './modules/patents';
+import {
+  buildsModel,
+  fitToCapacity,
+  getFamilyId,
+  getPlantOrders,
+  planPlantOrders,
+  resolveWantedOrders,
+  setPlantOrders,
+} from './productionLines';
 import { advanceFactoriesAndProduce } from './modules/production';
 import { evaluateQualityRecallsAndScandals } from './modules/qualityRisk';
 import {
@@ -367,17 +376,9 @@ function applyPlayerCommandsInternal(
             (c) => c.modelId !== model.id
           );
           for (const fac of player.factories) {
-            if (fac.variantProductionSplit && model.id in fac.variantProductionSplit) {
-              const nextSplit = { ...fac.variantProductionSplit };
-              delete nextSplit[model.id];
-              fac.variantProductionSplit =
-                Object.keys(nextSplit).length > 0 ? nextSplit : undefined;
-            }
-            if (fac.assignedModelId === model.id) {
-              fac.assignedModelId = null;
-              fac.targetProductionUnits = 0;
-              fac.variantProductionSplit = undefined;
-            }
+            if (!buildsModel(fac, model.id)) continue;
+            const remaining = getPlantOrders(fac).filter((order) => order.modelId !== model.id);
+            setPlantOrders(fac, remaining, player.models);
           }
         }
         break;
@@ -823,72 +824,42 @@ function applyPlayerCommandsInternal(
           notePayment(`Neue Schicht in „${factory.name}“ angelernt`, -cost);
           factory.shifts = shifts;
           syncFactoryFigures(factory);
-          factory.targetProductionUnits = Math.min(
-            factory.targetProductionUnits,
-            factory.capacityPerQuarter
-          );
+          const fitting = fitToCapacity(getPlantOrders(factory), factory.capacityPerQuarter);
+          setPlantOrders(factory, fitting, player.models);
         }
         break;
       }
 
-      case 'assignFactoryModel': {
-        const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
-        if (factory) {
-          const oldModel = factory.assignedModelId
-            ? player.models.find((m) => m.id === factory.assignedModelId)
-            : undefined;
-          const newModel = cmd.payload.modelId
-            ? player.models.find((m) => m.id === cmd.payload.modelId)
-            : undefined;
-          const sameFamily = Boolean(
-            oldModel &&
-              newModel &&
-              (oldModel.parentModelId ?? oldModel.id) === (newModel.parentModelId ?? newModel.id)
-          );
-          const switchingExistingModel =
-            factory.assignedModelId !== null &&
-            cmd.payload.modelId !== null &&
-            factory.assignedModelId !== cmd.payload.modelId &&
-            factory.status === 'active' &&
-            !sameFamily;
-          factory.assignedModelId = cmd.payload.modelId;
-          if (cmd.payload.modelId === null) {
-            factory.targetProductionUnits = 0;
-            factory.variantProductionSplit = undefined;
-          } else {
-            // A freshly assigned plant starts at full capacity instead of silently building nothing
-            if (factory.targetProductionUnits <= 0) {
-              factory.targetProductionUnits = factory.capacityPerQuarter;
-            }
-            if (!sameFamily) {
-              factory.variantProductionSplit = undefined;
-            }
-            if (switchingExistingModel) {
-              factory.status = 'retooling';
-              factory.quartersRemaining = FACTORY_TIERS[factory.tier].retoolQuarters;
-            }
-          }
-          manualOverrideKeys.add(`factory_model:${factory.id}`);
-        }
-        break;
-      }
-
-      case 'setFactoryProduction': {
-        const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
-        if (factory) {
-          factory.targetProductionUnits = Math.max(
-            0,
-            Math.min(factory.capacityPerQuarter, Math.round(cmd.payload.targetUnits))
-          );
-          manualOverrideKeys.add(`factory_prod:${factory.id}`);
-        }
-        break;
-      }
-
+      case 'setFactoryOrders':
+      case 'assignFactoryModel':
+      case 'setFactoryProduction':
       case 'setFactoryVariantSplit': {
         const factory = player.factories.find((f) => f.id === cmd.payload.factoryId);
-        if (factory) {
-          factory.variantProductionSplit = { ...cmd.payload.splits };
+        if (!factory) break;
+        let wanted = resolveWantedOrders(cmd, factory, player.models);
+        let plan = planPlantOrders(factory, wanted, player.models);
+        const discount = getUmrüstungCostDiscount(player, dataset);
+        const costUsd = Math.round(plan.setupCostUsd * (1 - discount));
+        const label = `Neue Linie in „${factory.name}“`;
+        if (costUsd > 0 && !canAfford(costUsd, label)) {
+          const existing = getPlantOrders(factory).map((o) => getFamilyId(o.modelId, player.models));
+          wanted = wanted.filter((o) => existing.includes(getFamilyId(o.modelId, player.models)));
+          plan = planPlantOrders(factory, wanted, player.models);
+        } else if (costUsd > 0) {
+          player.cashUsd -= costUsd;
+          cashDeltaUsd -= costUsd;
+          notePayment(label, -costUsd);
+        }
+        for (const modelId of plan.rejectedModelIds) {
+          const name = player.models.find((m) => m.id === modelId)?.name ?? modelId;
+          rejectedCommands.push(`Keine Linie frei: „${factory.name}“ kann „${name}“ nicht bauen.`);
+        }
+        setPlantOrders(factory, plan.orders, player.models);
+        if (cmd.type !== 'setFactoryProduction') {
+          manualOverrideKeys.add(`factory_model:${factory.id}`);
+        }
+        if (cmd.type === 'setFactoryOrders' || cmd.type === 'setFactoryProduction') {
+          manualOverrideKeys.add(`factory_prod:${factory.id}`);
         }
         break;
       }

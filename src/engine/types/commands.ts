@@ -150,6 +150,11 @@ export type PlayerCommand =
   | { type: 'upgradeFactory'; payload: { factoryId: string; targetTier: FactoryTierId } }
   | { type: 'expandFactory'; payload: { factoryId: string } }
   | { type: 'setFactoryShifts'; payload: { factoryId: string; shifts: 1 | 2 | 3 } }
+  /** Everything the plant should build from now on; models left out are no longer built */
+  | {
+      type: 'setFactoryOrders';
+      payload: { factoryId: string; orders: Array<{ modelId: string; units: number }> };
+    }
   | { type: 'assignFactoryModel'; payload: { factoryId: string; modelId: string | null } }
   | { type: 'setFactoryProduction'; payload: { factoryId: string; targetUnits: number } }
   | { type: 'setFactoryVariantSplit'; payload: { factoryId: string; splits: Record<string, number> } }

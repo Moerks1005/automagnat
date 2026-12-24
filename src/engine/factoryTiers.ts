@@ -14,6 +14,8 @@ export interface FactoryTierConfig {
   /** How often the plant can be doubled in size */
   maxExpansionLevel: number;
   maxShifts: 1 | 2 | 3;
+  /** Lines of a plant of basic size, each expansion adds one; null = builds any car by hand */
+  baseLines: number | null;
 }
 
 export const FACTORY_TIERS: Record<FactoryTierId, FactoryTierConfig> = {
@@ -24,11 +26,12 @@ export const FACTORY_TIERS: Record<FactoryTierId, FactoryTierConfig> = {
     fixedCostPerQuarterUsd: 4800,
     buildCostUsd: 18000,
     buildQuarters: 2,
-    retoolQuarters: 1,
+    retoolQuarters: 0,
     laborMultiplier: 1.15,
     availableFromYear: 1900,
     maxExpansionLevel: 2,
     maxShifts: 1,
+    baseLines: null,
   },
   batch_line: {
     id: 'batch_line',
@@ -42,6 +45,7 @@ export const FACTORY_TIERS: Record<FactoryTierId, FactoryTierConfig> = {
     availableFromYear: 1906,
     maxExpansionLevel: 3,
     maxShifts: 2,
+    baseLines: 2,
   },
   assembly_line: {
     id: 'assembly_line',
@@ -55,6 +59,7 @@ export const FACTORY_TIERS: Record<FactoryTierId, FactoryTierConfig> = {
     availableFromYear: 1913,
     maxExpansionLevel: 9,
     maxShifts: 3,
+    baseLines: 3,
   },
   automated_line: {
     id: 'automated_line',
@@ -68,6 +73,7 @@ export const FACTORY_TIERS: Record<FactoryTierId, FactoryTierConfig> = {
     availableFromYear: 1975,
     maxExpansionLevel: 8,
     maxShifts: 3,
+    baseLines: 4,
   },
 };
 
@@ -91,7 +97,10 @@ export const SHIFT_CONFIG: Record<FactoryShifts, ShiftConfig> = {
   3: { capacityFactor: 2.4, fixedCostFactor: 1.65, laborFactor: 1.2 },
 };
 
-type FactorySize = Pick<FactoryState, 'tier' | 'expansionLevel' | 'shifts'>;
+/** Foremen, tools and parts stores for every line beyond the first, as a share of the fixed costs */
+export const EXTRA_LINE_FIXED_COST_SHARE = 0.05;
+
+type FactorySize = Pick<FactoryState, 'tier' | 'expansionLevel' | 'shifts' | 'lineCount'>;
 
 export function computeFactoryCapacity(factory: FactorySize): number {
   return Math.round(
@@ -105,7 +114,8 @@ export function computeFactoryFixedCostUsd(factory: FactorySize): number {
   return Math.round(
     FACTORY_TIERS[factory.tier].fixedCostPerQuarterUsd *
       Math.pow(EXPANSION_FIXED_COST_GROWTH, factory.expansionLevel ?? 0) *
-      SHIFT_CONFIG[factory.shifts ?? 1].fixedCostFactor
+      SHIFT_CONFIG[factory.shifts ?? 1].fixedCostFactor *
+      (1 + EXTRA_LINE_FIXED_COST_SHARE * ((factory.lineCount ?? 1) - 1))
   );
 }
 
@@ -168,7 +178,12 @@ export function getTierUpgradeOffer(factory: FactoryState, targetTier: FactoryTi
   ) {
     expansionLevel += 1;
   }
-  const upgraded = { tier: targetTier, expansionLevel, shifts: 1 as const };
+  const upgraded = {
+    tier: targetTier,
+    expansionLevel,
+    shifts: 1 as const,
+    lineCount: factory.lineCount,
+  };
   return {
     costUsd: Math.round(computeFactoryValueUsd(upgraded) * 0.72),
     expansionLevel,

@@ -10,9 +10,10 @@ import {
   computeRegionBranchCount,
   syncCompanyDealerPresence,
 } from './modules/distribution';
+import { applyVariantSplit, setPlantOrders } from './productionLines';
 import { buildStartingAiSkillsAndStaff, defaultPlayerStaffTiers } from './modules/skillsWorkforce';
 import type { EraDefinition, StaticGameDataset } from './types/dataSchemas';
-import type { CompanyState, DealerNetworkTier, GameState } from './types/gameState';
+import type { CompanyState, DealerNetworkTier, FactoryState, GameState } from './types/gameState';
 
 function resolveEra(dataset: StaticGameDataset, year: number): EraDefinition {
   const exact = dataset.eras.find((e) => year >= e.startYear && year <= e.endYear);
@@ -111,10 +112,15 @@ function normalizeCompany(
     company.staffTiers = defaultPlayerStaffTiers();
   }
 
-  for (const fac of company.factories) {
-    if (fac.variantProductionSplit === undefined) {
-      fac.variantProductionSplit = undefined;
+  // Saves from before plants could build several models only knew a split between variants
+  for (const fac of company.factories as Array<
+    FactoryState & { variantProductionSplit?: Record<string, number> }
+  >) {
+    if (fac.variantProductionSplit) {
+      const orders = applyVariantSplit(fac, fac.variantProductionSplit, company.models);
+      setPlantOrders(fac, orders, company.models);
     }
+    delete fac.variantProductionSplit;
   }
 
   const homeMacro =

@@ -381,6 +381,14 @@ export type ModelFaceliftPlan = Pick<
   | 'platformSharingDiscountPct'
 >;
 
+/** One of the models a plant builds */
+export interface ProductionOrder {
+  modelId: string;
+  units: number;
+  /** Quarters until the line for this model is equipped; the rest of the plant keeps working */
+  setupQuarters?: number;
+}
+
 export interface FactoryState {
   id: string;
   regionId: string;
@@ -396,9 +404,13 @@ export interface FactoryState {
   /** The plant keeps producing while its new halls are built */
   expansionQuartersRemaining?: number;
   shifts?: 1 | 2 | 3;
+  /** The first model of the plant and its cars per quarter; see productionLines.ts for all of them */
   assignedModelId: string | null;
-  variantProductionSplit?: Record<string, number>;
   targetProductionUnits: number;
+  /** Further models built in the same plant (player only) */
+  additionalOrders?: ProductionOrder[];
+  /** Equipped lines, if there is more than one */
+  lineCount?: number;
   exportAllocations: Record<string, number>; // regionId -> Anteilgewicht (0..100)
   lastQuarterProducedUnits: number;
   /** Player only: rivals always pay the usual wages and have an average crew */

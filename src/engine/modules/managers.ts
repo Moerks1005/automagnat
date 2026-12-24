@@ -1,6 +1,7 @@
 import type { EraDefinition, StaticGameDataset } from '../types/dataSchemas';
-import type { CompanyState, GameState, VehicleModel } from '../types/gameState';
+import type { CompanyState, FactoryState, GameState, VehicleModel } from '../types/gameState';
 import type { ManagerActionLog } from '../types/report';
+import { fitToCapacity, getPlantOrders, setPlantOrders } from '../productionLines';
 import { computeFairValuePriceUsd } from './carValue';
 import { MIN_EXPORT_PROFIT_RATIO, computeExportProfitRatio } from './shipping';
 import { applyFaceliftToModel, isInProduction } from './rd';
@@ -118,48 +119,58 @@ export function executeManagers(
 
     const factoriesPerModel = new Map<string, number>();
     for (const f of company.factories) {
-      if (f.status === 'active' && f.assignedModelId) {
-        factoriesPerModel.set(
-          f.assignedModelId,
-          (factoriesPerModel.get(f.assignedModelId) ?? 0) + 1
-        );
+      if (f.status !== 'active') continue;
+      for (const { modelId } of getPlantOrders(f)) {
+        factoriesPerModel.set(modelId, (factoriesPerModel.get(modelId) ?? 0) + 1);
       }
     }
 
+    const planUnits = (factory: FactoryState, model: VehicleModel): number => {
+      let totalInventory = 0;
+      for (const rInv of Object.values(company.regionalInventory)) {
+        totalInventory += rInv[model.id] ?? 0;
+      }
+      if (model.lastQuarterUnitsSold === 0 && totalInventory === 0) {
+        return Math.max(5, Math.round(factory.capacityPerQuarter * 0.45));
+      }
+      const desiredStock = Math.round(model.lastQuarterUnitsSold * (1 + safetyBufferPct / 100));
+      const totalNeeded = Math.max(0, desiredStock - totalInventory);
+      const factoryCount = Math.max(1, factoriesPerModel.get(model.id) ?? 1);
+      return Math.min(factory.capacityPerQuarter, Math.round(totalNeeded / factoryCount));
+    };
+
     for (const factory of company.factories) {
-      if (factory.status !== 'active' || !factory.assignedModelId) continue;
-      const model = company.models.find((m) => m.id === factory.assignedModelId);
-      if (!model || (model.status !== 'active' && model.status !== 'facelift')) continue;
+      if (factory.status !== 'active') continue;
+      const orders = getPlantOrders(factory);
+      const builtModels = orders
+        .map((order) => company.models.find((m) => m.id === order.modelId))
+        .filter((m): m is VehicleModel => m?.status === 'active' || m?.status === 'facelift');
+      if (builtModels.length === 0) continue;
 
       if (autoAdjustVolume && !manualOverrideKeys.has(`factory_prod:${factory.id}`)) {
-        let totalInventory = 0;
-        for (const rInv of Object.values(company.regionalInventory)) {
-          totalInventory += rInv[model.id] ?? 0;
-        }
+        const wishes = orders.map((order) => {
+          const model = builtModels.find((m) => m.id === order.modelId);
+          return model ? { ...order, units: planUnits(factory, model) } : order;
+        });
+        const planned = fitToCapacity(wishes, factory.capacityPerQuarter);
+        const changes = planned
+          .map((order, i) => ({ ...order, previousUnits: orders[i].units }))
+          .filter((order) => Math.abs(order.units - order.previousUnits) >= 4);
 
-        const factoryCount = Math.max(1, factoriesPerModel.get(model.id) ?? 1);
-        let desiredProduction: number;
-
-        if (model.lastQuarterUnitsSold === 0 && totalInventory === 0) {
-          desiredProduction = Math.max(5, Math.round(factory.capacityPerQuarter * 0.45));
-        } else {
-          const desiredStock = Math.round(
-            model.lastQuarterUnitsSold * (1 + safetyBufferPct / 100)
-          );
-          const totalNeeded = Math.max(0, desiredStock - totalInventory);
-          desiredProduction = Math.min(
-            factory.capacityPerQuarter,
-            Math.round(totalNeeded / factoryCount)
-          );
-        }
-
-        if (Math.abs(desiredProduction - factory.targetProductionUnits) >= 4) {
-          const prev = factory.targetProductionUnits;
-          factory.targetProductionUnits = desiredProduction;
-          logs.push({
-            role: 'production',
-            message: `Produktionsziel in „${factory.name}“ (${model.name}) angepasst: ${prev} → ${desiredProduction} pro Quartal.`,
-          });
+        if (changes.length > 0) {
+          const isChanged = (modelId: string) => changes.some((c) => c.modelId === modelId);
+          // Small corrections are only worth it when they make room for a larger change
+          const next = orders.map((order, i) => (isChanged(order.modelId) ? planned[i] : order));
+          const fits =
+            next.reduce((sum, order) => sum + order.units, 0) <= factory.capacityPerQuarter;
+          setPlantOrders(factory, fits ? next : planned, company.models);
+          for (const { modelId, units, previousUnits } of changes) {
+            const name = company.models.find((m) => m.id === modelId)?.name ?? modelId;
+            logs.push({
+              role: 'production',
+              message: `Produktionsziel in „${factory.name}“ (${name}) angepasst: ${previousUnits} → ${units} pro Quartal.`,
+            });
+          }
         }
       }
 
@@ -168,17 +179,20 @@ export function executeManagers(
         let scoreSum = 0;
 
         for (const region of dataset.regions) {
-          if (!model.regionalSalesEnabled[region.id]) continue;
-          if (model.complianceByRegion[region.id]?.status === 'banned') continue;
           const presence = company.dealerPresence[region.id] ?? 0;
           if (presence < 0.05 && region.id !== factory.regionId) continue;
 
-          const profitRatio = computeExportProfitRatio(
-            model,
-            factory.regionId,
-            region.id,
-            state,
-            dataset
+          // Models of one plant share its routes, so the most profitable one decides
+          const profitRatio = Math.max(
+            ...builtModels
+              .filter(
+                (model) =>
+                  model.regionalSalesEnabled[region.id] &&
+                  model.complianceByRegion[region.id]?.status !== 'banned'
+              )
+              .map((model) =>
+                computeExportProfitRatio(model, factory.regionId, region.id, state, dataset)
+              )
           );
           if (profitRatio < MIN_EXPORT_PROFIT_RATIO) continue;
           const marketPull =

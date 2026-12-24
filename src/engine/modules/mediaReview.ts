@@ -5,6 +5,7 @@ import {
 } from '../../data/extraFeatures';
 import { computeCompanyCapabilities } from './skillsWorkforce';
 import { nextRandom, randomChance, randomRange } from '../prng';
+import { getFamilyId, getPlantOrders } from '../productionLines';
 import type {
   BodyStyleDefinition,
   BuyerSegment,
@@ -697,10 +698,10 @@ export function buildModelSalesDiagnostics(
   );
   const rootId = model.parentModelId ?? model.id;
   const hasProducingFactory = company.factories.some((f) => {
-    if (f.status !== 'active' || !f.assignedModelId || f.targetProductionUnits <= 0) return false;
-    const assigned = company.models.find((m) => m.id === f.assignedModelId);
-    if (!assigned) return false;
-    return assigned.id === model.id || (assigned.parentModelId ?? assigned.id) === rootId;
+    if (f.status !== 'active') return false;
+    return getPlantOrders(f).some(
+      (order) => order.units > 0 && getFamilyId(order.modelId, company.models) === rootId
+    );
   });
   if (model.status === 'active' && !hasProducingFactory && totalStock === 0) {
     items.push({

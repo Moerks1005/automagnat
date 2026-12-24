@@ -174,10 +174,11 @@ Regionale Käuferpräferenzen verändern sich automatisch über die Jahrzehnte:
 
 ### 6.1 Regionale Werke & Logistik
 - **Werksbau je Region:** Jede Fabrik hat eine Kapazität (Einheiten/Quartal), feste Betriebskosten, einen Lohnkosten-Multiplikator der Region sowie eine **Fertigungsstufe**:
-  - `workshop` (Manufaktur, ab 1900): Geringe Fixkosten, kleine Kapazität, flexible Umrüstung (1 Quartal).
-  - `batch_line` (Gruppenfertigung, ab 1908): Mittlere Stückkosten-Senkung, 2 Quartale Umrüstzeit.
-  - `assembly_line` (Fließbandfertigung, ab 1913 freischaltbar): Massive Stückkosten-Degression (-35 % Arbeitszeit) und hohes Volumen, aber hohe Fixkosten und lange Umrüstung (3–4 Quartale *Retooling*) — gefährlich in Absatzkrisen wie 1929!
+  - `workshop` (Manufaktur, ab 1900): Geringe Fixkosten, kleine Kapazität, baut beliebig viele Modelle nebeneinander ohne Umrüstung.
+  - `batch_line` (Gruppenfertigung, ab 1908): Mittlere Stückkosten-Senkung, 2 Quartale Umrüstzeit, Platz für 2 Linien.
+  - `assembly_line` (Fließbandfertigung, ab 1913 freischaltbar): Massive Stückkosten-Degression (-35 % Arbeitszeit) und hohes Volumen, aber hohe Fixkosten und lange Umrüstung (3–4 Quartale *Retooling*) — gefährlich in Absatzkrisen wie 1929! Platz für 3 Linien.
   - *(Später `automated_line` ab 1970er)*
+- **Linien:** Jede Linie baut eine Modellfamilie (Basismodell und Varianten), alle Linien teilen sich die Kapazität des Werks. Jeder Hallenausbau schafft Platz für eine weitere. Eine zusätzliche Linie kostet 8 % des Werkswerts, dauert so lange wie eine Umrüstung und erhöht die Fixkosten um 5 %; die übrigen Linien laufen weiter. Beim Modellwechsel steht nur die betroffene Linie still. Rivalen bauen weiterhin ein Modell je Werk.
 - **Export, Fracht & Zölle:** Beliefert ein Werk eine andere Region, fallen pro Fahrzeug entfernungsabhängige Frachtkosten sowie der aktuelle regionale Importzoll (`importTariffPct`) an. Lokale Werke umgehen Zölle und Transportkosten.
 
 ### 6.2 Make-or-Buy & Historische Zulieferer-Landschaft
