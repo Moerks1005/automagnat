@@ -95,7 +95,7 @@ import {
   estimateTechPointsPerQuarter,
   getPlannedSkillIds,
 } from '../lib/researchPlanView';
-import { EngineDrawing } from '../components/EngineDrawing';
+import { resolveComponentImage } from '../lib/componentImages';
 import {
   EraCard,
   SegmentedTabs,
@@ -2212,26 +2212,11 @@ export const RdTab: React.FC = () => {
           })()}
 
           {(() => {
-            const compImgFile =
-              compType === 'chassis'
-                ? chassisSpec.frameType === 'unibody'
-                  ? 'components/chassis_unibody.webp'
-                  : 'components/chassis_ladder.webp'
-                : compType === 'transmission'
-                  ? 'components/transmission_gearbox.webp'
-                  : engineSpec.cylinders >= 8
-                    ? 'components/engine_v8_luxury.webp'
-                    : engineSpec.cylinders >= 6
-                      ? 'components/engine_multi_ohv.webp'
-                      : 'components/engine_inline_sv.webp';
-            // The painting shows a big engine: small ones get a drawing with the right cylinder count
-            if (compType === 'engine' && engineSpec.cylinders < 4) {
-              return (
-                <div className="overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[#F5EFE4]">
-                  <EngineDrawing spec={engineSpec} />
-                </div>
-              );
-            }
+            const compImgFile = resolveComponentImage(compType, {
+              engine: engineSpec,
+              transmission: transSpec,
+              chassis: chassisSpec,
+            });
             return (
               <div
                 key={compImgFile}
